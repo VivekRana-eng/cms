@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/posts" class="btn btn-secondary">All Posts</a>
+<a href="/posts/{{ post.id }}/edit" class="btn btn-primary">Edit Post</a>
+{% endblock %}
+
+{% block content %}
+<article class="card article-preview-card">
+    {% if post.featured_image_url %}
+    <img src="{{ post.featured_image_url }}" alt="{{ post.title }}" class="article-cover">
+    {% endif %}
+
+    <header class="article-header">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge badge-{{ post.status }}">
+                <span class="badge-dot"></span>
+                {{ post.status | capitalize }}
+            </span>
+            {% if category_name %}
+            <span class="badge badge-category">{{ category_name }}</span>
+            {% endif %}
+        </div>
+        <h1>{{ post.title }}</h1>
+        <div class="article-meta">
+            <span>By <strong>{{ post.author or 'Admin' }}</strong></span>
+            <span>•</span>
+            <span class="mono">/{{ post.slug }}</span>
+            <span>•</span>
+            <span>Updated {{ post.updated_at | datetime }}</span>
+        </div>
+    </header>
+
+    <div class="article-body prose">
+        {{ post.content | markdown_safe | safe }}
+    </div>
+</article>
+{% endblock %}

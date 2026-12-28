@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/posts" class="btn btn-secondary">Back to Posts</a>
+{% if mode == 'edit' and post.id %}
+<a href="/posts/{{ post.id }}/preview" class="btn btn-secondary">Preview</a>
+{% endif %}
+<button type="submit" form="post-editor-form" class="btn btn-primary">
+    {% if mode == 'edit' %}Save Changes{% else %}Save Post{% endif %}
+</button>
+{% endblock %}
+
+{% block content %}
+<form
+    id="post-editor-form"
+    method="post"
+    action="{% if mode == 'edit' %}/posts/{{ post.id }}/edit{% else %}/posts/new{% endif %}"
+>
+    <div class="editor-layout">
+        <!-- Main Editor Column -->
+        <div class="card">
+            <div class="card-body">
+                <div class="form-group">
+                    <label class="label" for="post-title">Post Title</label>
+                    <input
+                        id="post-title"
+                        name="title"
+                        type="text"
+                        class="input input-title"
+                        placeholder="Write a compelling headline..."
+                        value="{{ post.title }}"
+                        data-slug-target="#post-slug"
+                        data-slug-locked="{% if mode == 'edit' %}true{% else %}false{% endif %}"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="label" for="post-slug">
+                        <span>URL Slug</span>
+                        <span class="label-hint">Auto-generated from title</span>
+                    </label>
+                    <div class="input-group">
+                        <input
+                            id="post-slug"
+                            name="slug"
+                            type="text"
+                            class="input input-mono"
+                            placeholder="my-awesome-post"
+                            value="{{ post.slug }}"
+                        >
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-slug-regen="#post-slug"
+                            title="Regenerate slug from title"
+                        >
+                            Regenerate
+                        </button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="label" for="post-content">
+                        <span>Content</span>
+                        <span class="label-hint">Markdown supported with live preview</span>
+                    </label>
+                    <div class="md-editor-shell">
+                        <div class="md-toolbar">
+                            <div class="md-tools" role="toolbar" aria-label="Formatting toolbar">
+                                <button type="button" class="md-btn" data-md-action="bold" title="Bold"><strong>B</strong></button>
+                                <button type="button" class="md-btn" data-md-action="italic" title="Italic"><em>I</em></button>
+                                <button type="button" class="md-btn" data-md-action="h2" title="Heading 2">H2</button>
+                                <button type="button" class="md-btn" data-md-action="h3" title="Heading 3">H3</button>
+                                <span class="md-sep"></span>
+                                <button type="button" class="md-btn" data-md-action="quote" title="Blockquote">&ldquo;</button>
+                                <button type="button" class="md-btn" data-md-action="code" title="Inline code">&lt;/&gt;</button>
+                                <button type="button" class="md-btn" data-md-action="codeblock" title="Code block">{ }</button>
+                                <span class="md-sep"></span>
+                                <button type="button" class="md-btn" data-md-action="ul" title="Bullet list">• List</button>
+                                <button type="button" class="md-btn" data-md-action="ol" title="Numbered list">1. List</button>
+                                <span class="md-sep"></span>
+                                <button type="button" class="md-btn" data-md-action="link" title="Insert link">Link</button>
+                                <button type="button" class="md-btn" data-md-action="image" title="Insert image from Media Library">Image</button>
+                                <button type="button" class="md-btn" data-md-action="hr" title="Horizontal rule">―</button>
+                            </div>
+                            <div class="md-mode-tabs" role="tablist">
+                                <button type="button" class="md-tab" data-md-mode="write">Write</button>
+                                <button type="button" class="md-tab active" data-md-mode="split">Split</button>
+                                <button type="button" class="md-tab" data-md-mode="preview">Preview</button>
+                            </div>
+                        </div>
+                        <div class="md-panes mode-split" id="md-panes">
+                            <div class="md-write-pane">
+                                <textarea
+                                    id="post-content"
+                                    name="content"
+                                    class="md-textarea"
+                                    placeholder="Start writing your story in Markdown..."
+                                >{{ post.content }}</textarea>
+                            </div>
+                            <div class="md-preview-pane prose" id="md-preview" aria-live="polite"></div>
+                        </div>
+                        <div class="md-footer">
+                            <span>Supports headings, bold/italic, lists, links, images &amp; fenced code blocks.</span>
+                            <span id="md-word-count">0 words · 0 chars</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Sidebar Metadata Column -->
+        <aside class="editor-side">
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Publishing</h2>
+                </div>
+                <div class="card-body">
+                    <div class="form-group">
+                        <span class="label">Status</span>
+                        <div class="status-toggle" role="radiogroup" aria-label="Post status">
+                            <input
+                                type="radio"
+                                id="status-draft"
+                                name="status"
+                                value="draft"
+                                {% if post.status != 'published' %}checked{% endif %}
+                            >
+                            <label for="status-draft">Draft</label>
+                            <input
+                                type="radio"
+                                id="status-published"
+                                name="status"
+                                value="published"
+                                {% if post.status == 'published' %}checked{% endif %}
+                            >
+                            <label for="status-published">Published</label>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="label" for="post-author">Author</label>
+                        <input
+                            id="post-author"
+                            name="author"
+                            type="text"
+                            class="input"
+                            placeholder="Author name"
+                            value="{{ post.author }}"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label class="label" for="post-category">Category</label>
+                        <select id="post-category" name="category" class="select">
+                            <option value="">Uncategorized</option>
+                            {% for cat in categories %}
+                            <option value="{{ cat.slug }}" {% if post.category == cat.slug %}selected{% endif %}>
+                                {{ cat.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        {% if not categories %}
+                        <p class="text-muted mt-3 mb-0" style="font-size:12px;">
+                            No categories yet. <a href="/categories" style="color:var(--primary);text-decoration:underline;">Create one</a>.
+                        </p>
+                        {% endif %}
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-full mt-3">
+                        {% if mode == 'edit' %}Update Post{% else %}Create Post{% endif %}
+                    </button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Featured Image</h2>
+                </div>
+                <div class="card-body">
+                    <div class="form-group">
+                        <label class="label" for="featured_image_url">Public Image URL</label>
+                        <input
+                            id="featured_image_url"
+                            name="featured_image_url"
+                            type="url"
+                            class="input input-mono"
+                            placeholder="https://...supabase.co/storage/..."
+                            value="{{ post.featured_image_url or '' }}"
+                        >
+                    </div>
+                    <button type="button" class="btn btn-secondary w-full" data-open-media-picker="featured">
+                        Choose / Upload from Media Library
+                    </button>
+                    <div class="image-preview-box" id="featured-image-preview">
+                        <span>No featured image selected</span>
+                    </div>
+                </div>
+            </div>
+
+            {% if mode == 'edit' and post.id %}
+            <div class="card">
+                <div class="card-body" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--text-muted);">
+                    <div><strong>Created:</strong> {{ post.created_at | datetime }}</div>
+                    <div><strong>Last updated:</strong> {{ post.updated_at | datetime }}</div>
+                    <button
+                        type="button"
+                        class="btn btn-danger-soft w-full mt-3"
+                        data-confirm-delete
+                        data-action="/posts/{{ post.id }}/delete"
+                        data-title="Delete post?"
+                        data-message="Are you sure you want to permanently delete &ldquo;{{ post.title }}&rdquo;?"
+                    >
+                        Delete Post
+                    </button>
+                </div>
+            </div>
+            {% endif %}
+        </aside>
+    </div>
+</form>
+
+<!-- Media Picker Modal -->
+<div class="modal-overlay" id="media-picker-modal" role="dialog" aria-modal="true" aria-labelledby="media-picker-title">
+    <div class="modal modal-lg">
+        <div class="modal-header">
+            <h3 id="media-picker-title">Select or Upload Image</h3>
+            <div style="display:flex;align-items:center;gap:8px;">
+                <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+                    Upload New
+                    <input type="file" id="media-picker-upload" accept="image/*" hidden>
+                </label>
+                <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+            </div>
+        </div>
+        <div class="modal-body">
+            <div class="picker-grid" id="media-picker-grid">
+                <p class="text-muted">Loading media...</p>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal>Close</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
