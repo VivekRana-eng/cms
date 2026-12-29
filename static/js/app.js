@@ -648,6 +648,25 @@
     }
 
     // ------------------------------------------------------------------
+    // Lazy click-to-play YouTube / Video Facades (fast initial paint)
+    // ------------------------------------------------------------------
+    document.addEventListener("click", (event) => {
+        const facade = event.target.closest(".video-facade");
+        if (!facade) return;
+        const embedUrl = facade.getAttribute("data-embed-url");
+        if (!embedUrl) return;
+        const iframe = document.createElement("iframe");
+        iframe.src = `${embedUrl}${embedUrl.includes("?") ? "&" : "?"}autoplay=1`;
+        iframe.title = facade.getAttribute("aria-label") || "Video player";
+        iframe.setAttribute("frameborder", "0");
+        iframe.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen");
+        iframe.setAttribute("allowfullscreen", "true");
+        iframe.style.width = "100%";
+        iframe.style.height = "100%";
+        facade.replaceWith(iframe);
+    });
+
+    // ------------------------------------------------------------------
     // Drag-and-Drop Upload Zone (Media Library page)
     // ------------------------------------------------------------------
     const dropzone = document.getElementById("media-dropzone");

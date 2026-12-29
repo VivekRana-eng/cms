@@ -1,10 +1,14 @@
-"""Supabase data access and authentication helpers for PulseCMS."""
+"""Supabase data access and authentication helpers for PulseCMS (optimized)."""
 
 from __future__ import annotations
 
+import hashlib
 import mimetypes
 import re
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -104,6 +108,49 @@ SECTION_LABELS = {
 }
 
 
+# ----------------------------------------------------------------------------
+# Lightweight thread-safe caches for TLS connection reuse & category sidebar
+# ----------------------------------------------------------------------------
+_CACHE_LOCK = threading.Lock()
+_CLIENT_CACHE: dict[str, tuple[float, Client]] = {}
+_CLIENT_CACHE_TTL = 300.0  # 5 minutes
+_CLIENT_CACHE_MAX = 32
+
+_CATEGORIES_CACHE: tuple[float, list[dict[str, Any]]] | None = None
+_CATEGORIES_CACHE_TTL = 60.0  # 1 minute (invalidated immediately on any write)
+
+
+def invalidate_categories_cache() -> None:
+    """Clear the cached categories list after any category mutation."""
+    global _CATEGORIES_CACHE
+    with _CACHE_LOCK:
+        _CATEGORIES_CACHE = None
+
+
+def _token_cache_key(token: str) -> str:
+    return hashlib.sha256(f"{settings.supabase_url}:{token}".encode("utf-8")).hexdigest()
+
+
+def _get_cached_client(cache_key: str) -> Client | None:
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        entry = _CLIENT_CACHE.get(cache_key)
+        if entry and (now - entry[0]) < _CLIENT_CACHE_TTL:
+            return entry[1]
+        if entry:
+            _CLIENT_CACHE.pop(cache_key, None)
+    return None
+
+
+def _set_cached_client(cache_key: str, client: Client) -> None:
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        if len(_CLIENT_CACHE) >= _CLIENT_CACHE_MAX:
+            oldest_key = min(_CLIENT_CACHE.items(), key=lambda kv: kv[1][0])[0]
+            _CLIENT_CACHE.pop(oldest_key, None)
+        _CLIENT_CACHE[cache_key] = (now, client)
+
+
 class CMSDatabaseError(Exception):
     """Raised when a Supabase request fails with a user-actionable message."""
 
@@ -175,36 +222,54 @@ def detect_media_type(filename_or_url: str, content_type: str | None = None) -> 
     return "other"
 
 
+def extract_youtube_id(url: str | None) -> str | None:
+    """Extract the YouTube video ID from common share/watch/embed URLs."""
+    if not url:
+        return None
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in {"http", "https"}:
+        return None
+    host = (parsed.netloc or "").lower().removeprefix("www.")
+    if host in {"youtube.com", "m.youtube.com"}:
+        if parsed.path == "/watch":
+            vid = parse_qs(parsed.query).get("v", [""])[0]
+            return vid or None
+        if parsed.path.startswith("/shorts/") or parsed.path.startswith("/embed/"):
+            vid = parsed.path.split("/", 2)[2].split("/", 1)[0]
+            return vid or None
+    elif host == "youtu.be":
+        vid = parsed.path.strip("/").split("/", 1)[0]
+        return vid or None
+    return None
+
+
+def get_youtube_thumbnail(url: str | None) -> str | None:
+    """Return a fast static thumbnail URL for YouTube links (lazy click-to-play)."""
+    vid = extract_youtube_id(url)
+    if not vid:
+        return None
+    return f"https://i.ytimg.com/vi/{quote(vid)}/hqdefault.jpg"
+
+
 def get_video_embed_url(url: str | None) -> str | None:
     """Convert YouTube/Vimeo/Loom share URLs into safe embed URLs, else None."""
     if not url:
         return None
     raw = url.strip()
+    yt_id = extract_youtube_id(raw)
+    if yt_id:
+        return f"https://www.youtube.com/embed/{quote(yt_id)}"
     parsed = urlparse(raw)
     if parsed.scheme not in {"http", "https"}:
         return None
     host = (parsed.netloc or "").lower().removeprefix("www.")
-
-    if host in {"youtube.com", "m.youtube.com"}:
-        if parsed.path == "/watch":
-            vid = parse_qs(parsed.query).get("v", [""])[0]
-            if vid:
-                return f"https://www.youtube.com/embed/{quote(vid)}"
-        if parsed.path.startswith("/shorts/") or parsed.path.startswith("/embed/"):
-            vid = parsed.path.split("/", 2)[2].split("/", 1)[0]
-            if vid:
-                return f"https://www.youtube.com/embed/{quote(vid)}"
-    elif host == "youtu.be":
-        vid = parsed.path.strip("/").split("/", 1)[0]
-        if vid:
-            return f"https://www.youtube.com/embed/{quote(vid)}"
-    elif host == "vimeo.com":
+    if host == "vimeo.com":
         vid = parsed.path.strip("/").split("/", 1)[0]
         if vid.isdigit():
             return f"https://player.vimeo.com/video/{vid}"
     elif host == "player.vimeo.com" and parsed.path.startswith("/video/"):
         return raw
-    elif host in {"loom.com", "www.loom.com"} and "/share/" in parsed.path:
+    elif host == "loom.com" and "/share/" in parsed.path:
         vid = parsed.path.split("/share/", 1)[1].split("/", 1)[0]
         if vid:
             return f"https://www.loom.com/embed/{quote(vid)}"
@@ -218,6 +283,62 @@ def is_valid_http_url(url: str | None) -> bool:
     return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
 
 
+def filter_blocks_list(
+    blocks: list[dict[str, Any]],
+    *,
+    block_type: str = "",
+    search: str = "",
+) -> list[dict[str, Any]]:
+    """Filter an already-fetched blocks list in memory without extra DB calls."""
+    rows = blocks
+    bt_clean = (block_type or "").strip().lower()
+    if bt_clean in VALID_BLOCK_TYPES:
+        if bt_clean == "text":
+            rows = [
+                b for b in rows if b.get("block_type") in {"text", "heading", "contact_info", "button"}
+            ]
+        else:
+            rows = [b for b in rows if b.get("block_type") == bt_clean]
+    q = (search or "").strip().lower()
+    if q:
+        rows = [
+            b
+            for b in rows
+            if q in (b.get("title") or "").lower()
+            or q in (b.get("subtitle") or "").lower()
+            or q in (b.get("content") or "").lower()
+            or q in (b.get("category") or "").lower()
+        ]
+    return rows
+
+
+def filter_media_list(
+    items: list[dict[str, Any]],
+    *,
+    media_type: str = "",
+    category: str = "",
+    search: str = "",
+) -> list[dict[str, Any]]:
+    """Filter an already-fetched media list in memory without extra DB calls."""
+    rows = items
+    mt_clean = (media_type or "").strip().lower()
+    if mt_clean in VALID_MEDIA_TYPES:
+        rows = [i for i in rows if (i.get("media_type") or "") == mt_clean]
+    cat_clean = (category or "").strip()
+    if cat_clean:
+        rows = [i for i in rows if (i.get("category") or "") == cat_clean]
+    q = (search or "").strip().lower()
+    if q:
+        rows = [
+            i
+            for i in rows
+            if q in (i.get("file_name") or "").lower()
+            or q in (i.get("caption") or "").lower()
+            or q in (i.get("alt_text") or "").lower()
+        ]
+    return rows
+
+
 def _is_missing_schema_error(exc: Exception) -> bool:
     code = str(getattr(exc, "code", "") or "")
     text = f"{getattr(exc, 'message', '')} {exc}".lower()
@@ -226,12 +347,11 @@ def _is_missing_schema_error(exc: Exception) -> bool:
         or "could not find the table" in text
         or "does not exist" in text
         or ("column" in text and "does not exist" in text)
-        or "could not find the" in text and "schema cache" in text
+        or ("could not find the" in text and "schema cache" in text)
     )
 
 
 def _extract_error_message(exc: Exception) -> str:
-    """Extract a concise, human-readable message from Supabase/PostgREST errors."""
     message = getattr(exc, "message", None)
     details = getattr(exc, "details", None)
     code = getattr(exc, "code", None)
@@ -281,14 +401,29 @@ def _ensure_sdk_ready() -> None:
 
 
 def get_base_client() -> Client:
-    """Create a fresh anonymous Supabase client for Auth or public read-only API."""
+    """Return a cached anonymous Supabase client (reuses TLS keep-alive pool)."""
     _ensure_sdk_ready()
-    return create_client(settings.supabase_url, settings.supabase_key)
+    key = _token_cache_key("__anon__")
+    cached = _get_cached_client(key)
+    if cached is not None:
+        return cached
+    client = create_client(settings.supabase_url, settings.supabase_key)
+    _set_cached_client(key, client)
+    return client
 
 
 def get_authenticated_client(access_token: str) -> Client:
-    """Create a Supabase client scoped to the signed-in admin user's JWT."""
+    """Return a cached Supabase client scoped to the signed-in admin's JWT.
+
+    Reuses the persistent HTTP/TLS connection pool per token hash to eliminate
+    repeated TLS handshakes on every dashboard click.
+    """
     _ensure_sdk_ready()
+    key = _token_cache_key(access_token)
+    cached = _get_cached_client(key)
+    if cached is not None:
+        return cached
+
     if ClientOptions is not None:
         options = ClientOptions(
             headers={"Authorization": f"Bearer {access_token}"},
@@ -296,12 +431,13 @@ def get_authenticated_client(access_token: str) -> Client:
             auto_refresh_token=False,
         )
         client = create_client(settings.supabase_url, settings.supabase_key, options=options)
-    else:  # pragma: no cover - legacy fallback
+    else:  # pragma: no cover
         client = create_client(settings.supabase_url, settings.supabase_key)
     try:
         client.postgrest.auth(access_token)
     except Exception:
         pass
+    _set_cached_client(key, client)
     return client
 
 
@@ -327,7 +463,9 @@ def sign_in_admin(email: str, password: str) -> AuthSession:
     if not email_clean or not password:
         raise CMSAuthError("Please enter both your email and password.")
     try:
-        client = get_base_client()
+        # Use a fresh auth client so login never mutates shared session state.
+        _ensure_sdk_ready()
+        client = create_client(settings.supabase_url, settings.supabase_key)
         response = client.auth.sign_in_with_password(
             {"email": email_clean, "password": password}
         )
@@ -350,7 +488,8 @@ def refresh_admin_session(refresh_token: str) -> AuthSession:
     if not refresh_token:
         raise CMSAuthError("Session expired. Please sign in again.")
     try:
-        client = get_base_client()
+        _ensure_sdk_ready()
+        client = create_client(settings.supabase_url, settings.supabase_key)
         response = client.auth.refresh_session(refresh_token)
         return _session_from_response(response)
     except Exception as exc:
@@ -358,26 +497,41 @@ def refresh_admin_session(refresh_token: str) -> AuthSession:
 
 
 def sign_out_admin(access_token: str) -> None:
-    """Best-effort sign out on Supabase Auth."""
-    if not access_token or not settings.is_configured or create_client is None:
+    """Best-effort sign out and drop cached client for the token."""
+    if not access_token:
+        return
+    with _CACHE_LOCK:
+        _CLIENT_CACHE.pop(_token_cache_key(access_token), None)
+    if not settings.is_configured or create_client is None:
         return
     try:
         client = get_authenticated_client(access_token)
         client.auth.sign_out()
     except Exception:
         pass
+    finally:
+        with _CACHE_LOCK:
+            _CLIENT_CACHE.pop(_token_cache_key(access_token), None)
+
+
+def _clone_category(cat: dict[str, Any]) -> dict[str, Any]:
+    out = dict(cat)
+    out.setdefault("description", "")
+    out.setdefault("section_type", "general")
+    out.setdefault("sort_order", 0)
+    out["post_count"] = int(out.get("post_count") or 0)
+    out["block_count"] = int(out.get("block_count") or 0)
+    out["media_count"] = int(out.get("media_count") or 0)
+    return out
 
 
 class CMSRepository:
-    """Repository encapsulating all PulseCMS CRUD operations against Supabase."""
+    """Optimized repository encapsulating all PulseCMS CRUD operations."""
 
     def __init__(self, client: Client, bucket: str | None = None) -> None:
         self.client = client
         self.bucket = bucket or settings.storage_bucket
 
-    # ------------------------------------------------------------------
-    # Safe category helpers (backwards-compatible with older schema)
-    # ------------------------------------------------------------------
     def _sort_categories(self, categories: list[dict[str, Any]]) -> list[dict[str, Any]]:
         def _key(cat: dict[str, Any]) -> tuple[int, str]:
             order = cat.get("sort_order")
@@ -390,78 +544,96 @@ class CMSRepository:
 
         return sorted(categories, key=_key)
 
-    def list_categories(self, include_counts: bool = False) -> list[dict[str, Any]]:
-        """List all categories ordered by sort_order then name."""
+    def _fetch_categories_raw(self, use_cache: bool = True) -> list[dict[str, Any]]:
+        global _CATEGORIES_CACHE
+        if use_cache:
+            now = time.monotonic()
+            with _CACHE_LOCK:
+                if _CATEGORIES_CACHE and (now - _CATEGORIES_CACHE[0]) < _CATEGORIES_CACHE_TTL:
+                    return [_clone_category(c) for c in _CATEGORIES_CACHE[1]]
+
         try:
             resp = self.client.table("categories").select("*").execute()
-            categories = resp.data or []
+            rows = self._sort_categories([_clone_category(c) for c in (resp.data or [])])
         except Exception as exc:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
 
-        for cat in categories:
-            cat.setdefault("description", "")
-            cat.setdefault("section_type", "general")
-            cat.setdefault("sort_order", 0)
-            cat.setdefault("post_count", 0)
-            cat.setdefault("block_count", 0)
-            cat.setdefault("media_count", 0)
+        if use_cache:
+            with _CACHE_LOCK:
+                _CATEGORIES_CACHE = (time.monotonic(), [_clone_category(c) for c in rows])
+        return rows
 
-        if include_counts and categories:
+    def _attach_counts(
+        self,
+        categories: list[dict[str, Any]],
+        *,
+        posts: list[dict[str, Any]] | None = None,
+        blocks: list[dict[str, Any]] | None = None,
+        media: list[dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
+        by_slug = {c["slug"]: c for c in categories if c.get("slug")}
+        for c in categories:
+            c["post_count"] = 0
+            c["block_count"] = 0
+            c["media_count"] = 0
+        for row in posts or []:
+            target = by_slug.get(row.get("category") or "")
+            if target is not None:
+                target["post_count"] += 1
+        for row in blocks or []:
+            target = by_slug.get(row.get("category") or "")
+            if target is not None:
+                target["block_count"] += 1
+        for row in media or []:
+            target = by_slug.get(row.get("category") or "")
+            if target is not None:
+                target["media_count"] += 1
+        return categories
+
+    def list_categories(
+        self,
+        include_counts: bool = False,
+        *,
+        use_cache: bool = True,
+    ) -> list[dict[str, Any]]:
+        """List all categories ordered cleanly, fetching counts in parallel when requested."""
+        if not include_counts:
+            return self._fetch_categories_raw(use_cache=use_cache)
+
+        def _q_posts() -> list[dict[str, Any]]:
             try:
-                posts_resp = self.client.table("posts").select("category").execute()
-                for row in posts_resp.data or []:
-                    key = row.get("category")
-                    if key:
-                        for cat in categories:
-                            if cat.get("slug") == key:
-                                cat["post_count"] += 1
+                return self.client.table("posts").select("category").execute().data or []
             except Exception:
-                pass
+                return []
 
+        def _q_blocks() -> list[dict[str, Any]]:
             try:
-                blocks_resp = self.client.table("content_blocks").select("category").execute()
-                for row in blocks_resp.data or []:
-                    key = row.get("category")
-                    if key:
-                        for cat in categories:
-                            if cat.get("slug") == key:
-                                cat["block_count"] += 1
+                return self.client.table("content_blocks").select("category").execute().data or []
             except Exception:
-                pass
+                return []
 
+        def _q_media() -> list[dict[str, Any]]:
             try:
-                media_resp = self.client.table("media").select("category").execute()
-                for row in media_resp.data or []:
-                    key = row.get("category")
-                    if key:
-                        for cat in categories:
-                            if cat.get("slug") == key:
-                                cat["media_count"] += 1
+                return self.client.table("media").select("category").execute().data or []
             except Exception:
-                pass
+                return []
 
-        return self._sort_categories(categories)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            f_cats = pool.submit(self._fetch_categories_raw, use_cache)
+            f_posts = pool.submit(_q_posts)
+            f_blocks = pool.submit(_q_blocks)
+            f_media = pool.submit(_q_media)
+            categories = f_cats.result()
+            return self._attach_counts(
+                categories,
+                posts=f_posts.result(),
+                blocks=f_blocks.result(),
+                media=f_media.result(),
+            )
 
     def get_category_by_slug(self, slug: str) -> dict[str, Any] | None:
-        """Fetch a single category by slug."""
-        try:
-            resp = (
-                self.client.table("categories")
-                .select("*")
-                .eq("slug", slug)
-                .limit(1)
-                .execute()
-            )
-        except Exception as exc:
-            raise CMSDatabaseError(_extract_error_message(exc)) from exc
-        rows = resp.data or []
-        if not rows:
-            return None
-        cat = rows[0]
-        cat.setdefault("description", "")
-        cat.setdefault("section_type", "general")
-        cat.setdefault("sort_order", 0)
-        return cat
+        categories = self._fetch_categories_raw(use_cache=True)
+        return next((c for c in categories if c.get("slug") == slug), None)
 
     def create_category(
         self,
@@ -471,7 +643,6 @@ class CMSRepository:
         section_type: str = "general",
         sort_order: int = 0,
     ) -> dict[str, Any]:
-        """Create a new dynamic website category."""
         name_clean = (name or "").strip()
         if not name_clean:
             raise CMSValidationError("Category name is required.")
@@ -491,7 +662,6 @@ class CMSRepository:
             resp = self.client.table("categories").insert(payload).execute()
         except Exception as exc:
             if _is_missing_schema_error(exc):
-                # Fallback for legacy 3-column categories table
                 try:
                     resp = (
                         self.client.table("categories")
@@ -502,6 +672,7 @@ class CMSRepository:
                     raise CMSDatabaseError(_extract_error_message(inner)) from inner
             else:
                 raise CMSDatabaseError(_extract_error_message(exc)) from exc
+        invalidate_categories_cache()
         rows = resp.data or []
         return rows[0] if rows else payload
 
@@ -514,7 +685,6 @@ class CMSRepository:
         section_type: str = "general",
         sort_order: int = 0,
     ) -> dict[str, Any]:
-        """Update a category's name, slug, description, and type."""
         name_clean = (name or "").strip()
         if not name_clean:
             raise CMSValidationError("Category name is required.")
@@ -550,85 +720,91 @@ class CMSRepository:
                     raise CMSDatabaseError(_extract_error_message(inner)) from inner
             else:
                 raise CMSDatabaseError(_extract_error_message(exc)) from exc
+        invalidate_categories_cache()
         rows = resp.data or []
         return rows[0] if rows else {"id": category_id, **payload}
 
     def delete_category(self, category_id: str) -> None:
-        """Delete a category (linked posts, pages, blocks, and media become uncategorized)."""
         try:
             self.client.table("categories").delete().eq("id", category_id).execute()
         except Exception as exc:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
+        invalidate_categories_cache()
 
     # ------------------------------------------------------------------
-    # Overview / Metrics
+    # Overview / Metrics (single parallel wave — zero duplicate queries!)
     # ------------------------------------------------------------------
     def get_overview(self, recent_limit: int = 6) -> dict[str, Any]:
-        """Fetch dashboard KPI counts across pages, sections, text, images, videos, and posts."""
+        """Fetch overview KPIs, sections, recent pages, posts, and media in ONE parallel wave."""
         schema_upgrade_needed = False
 
-        categories = self.list_categories(include_counts=True)
-        posts: list[dict[str, Any]] = []
-        pages: list[dict[str, Any]] = []
-        blocks: list[dict[str, Any]] = []
-        media: list[dict[str, Any]] = []
-
-        try:
-            posts_resp = (
+        def _q_posts() -> list[dict[str, Any]]:
+            return (
                 self.client.table("posts")
-                .select(
-                    "id,title,slug,author,status,category,featured_image_url,created_at,updated_at"
-                )
+                .select("id,title,slug,author,status,category,featured_image_url,updated_at")
                 .order("updated_at", desc=True)
                 .execute()
-            )
-            posts = posts_resp.data or []
-        except Exception as exc:
-            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+            ).data or []
 
-        try:
-            media_resp = (
+        def _q_media() -> list[dict[str, Any]]:
+            rows = (
                 self.client.table("media")
-                .select("*")
+                .select("id,file_name,file_url,media_type,category,uploaded_at")
                 .order("uploaded_at", desc=True)
                 .execute()
-            )
-            media = media_resp.data or []
-            for item in media:
+            ).data or []
+            for item in rows:
                 item.setdefault(
                     "media_type",
                     detect_media_type(item.get("file_url") or item.get("file_name") or ""),
                 )
+            return rows
+
+        def _q_pages() -> tuple[list[dict[str, Any]], bool]:
+            try:
+                rows = (
+                    self.client.table("pages")
+                    .select("id,title,slug,category,status,updated_at")
+                    .order("updated_at", desc=True)
+                    .execute()
+                ).data or []
+                return rows, False
+            except Exception as exc:
+                if _is_missing_schema_error(exc):
+                    return [], True
+                raise
+
+        def _q_blocks() -> tuple[list[dict[str, Any]], bool]:
+            try:
+                rows = (
+                    self.client.table("content_blocks")
+                    .select("id,category,block_type")
+                    .execute()
+                ).data or []
+                return rows, False
+            except Exception as exc:
+                if _is_missing_schema_error(exc):
+                    return [], True
+                raise
+
+        try:
+            with ThreadPoolExecutor(max_workers=5) as pool:
+                f_cats = pool.submit(self._fetch_categories_raw, True)
+                f_posts = pool.submit(_q_posts)
+                f_media = pool.submit(_q_media)
+                f_pages = pool.submit(_q_pages)
+                f_blocks = pool.submit(_q_blocks)
+
+                categories = f_cats.result()
+                posts = f_posts.result()
+                media = f_media.result()
+                pages, pages_missing = f_pages.result()
+                blocks, blocks_missing = f_blocks.result()
+                schema_upgrade_needed = pages_missing or blocks_missing
         except Exception as exc:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
 
-        try:
-            pages_resp = (
-                self.client.table("pages")
-                .select("*")
-                .order("updated_at", desc=True)
-                .execute()
-            )
-            pages = pages_resp.data or []
-        except Exception as exc:
-            if _is_missing_schema_error(exc):
-                schema_upgrade_needed = True
-            else:
-                raise CMSDatabaseError(_extract_error_message(exc)) from exc
-
-        try:
-            blocks_resp = (
-                self.client.table("content_blocks")
-                .select("id,page_id,category,block_type,title,status,updated_at")
-                .order("updated_at", desc=True)
-                .execute()
-            )
-            blocks = blocks_resp.data or []
-        except Exception as exc:
-            if _is_missing_schema_error(exc):
-                schema_upgrade_needed = True
-            else:
-                raise CMSDatabaseError(_extract_error_message(exc)) from exc
+        categories = self._attach_counts(categories, posts=posts, blocks=blocks, media=media)
 
         images_count = sum(1 for m in media if m.get("media_type") == "image")
         videos_count = sum(1 for m in media if m.get("media_type") == "video")
@@ -679,11 +855,10 @@ class CMSRepository:
         category: str = "",
         include_block_counts: bool = True,
     ) -> list[dict[str, Any]]:
-        """List dynamic website pages with optional filters."""
         try:
             query = (
                 self.client.table("pages")
-                .select("*")
+                .select("id,title,slug,description,category,status,sort_order,created_at,updated_at")
                 .order("sort_order")
                 .order("updated_at", desc=True)
             )
@@ -693,28 +868,34 @@ class CMSRepository:
             cat_clean = (category or "").strip()
             if cat_clean:
                 query = query.eq("category", cat_clean)
-            resp = query.execute()
+
+            if include_block_counts:
+                def _q_counts() -> list[dict[str, Any]]:
+                    try:
+                        return self.client.table("content_blocks").select("page_id").execute().data or []
+                    except Exception:
+                        return []
+
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    f_pages = pool.submit(lambda: query.execute().data or [])
+                    f_counts = pool.submit(_q_counts)
+                    pages = f_pages.result()
+                    counts_rows = f_counts.result()
+                counts: dict[str, int] = {}
+                for row in counts_rows:
+                    pid = row.get("page_id")
+                    if pid:
+                        counts[pid] = counts.get(pid, 0) + 1
+                for p in pages:
+                    p["block_count"] = counts.get(p.get("id", ""), 0)
+            else:
+                pages = query.execute().data or []
         except Exception as exc:
             if _is_missing_schema_error(exc):
                 raise CMSSchemaUpgradeNeeded(
                     "Dynamic pages table not found. Run supabase/migrations/20261229113000_dynamic_cms_upgrade.sql in Supabase SQL Editor."
                 ) from exc
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
-
-        pages = resp.data or []
-        if include_block_counts and pages:
-            try:
-                blocks_resp = self.client.table("content_blocks").select("page_id,block_type").execute()
-                counts: dict[str, int] = {}
-                for row in blocks_resp.data or []:
-                    pid = row.get("page_id")
-                    if pid:
-                        counts[pid] = counts.get(pid, 0) + 1
-                for p in pages:
-                    p["block_count"] = counts.get(p.get("id", ""), 0)
-            except Exception:
-                for p in pages:
-                    p["block_count"] = 0
 
         q = (search or "").strip().lower()
         if q:
@@ -846,7 +1027,7 @@ class CMSRepository:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
 
     # ------------------------------------------------------------------
-    # Content Blocks CRUD (Pages & Category Sections)
+    # Content Blocks CRUD
     # ------------------------------------------------------------------
     def list_blocks(
         self,
@@ -858,7 +1039,6 @@ class CMSRepository:
         status: str = "",
         search: str = "",
     ) -> list[dict[str, Any]]:
-        """List content blocks ordered by sort_order then created_at."""
         try:
             query = (
                 self.client.table("content_blocks")
@@ -886,18 +1066,7 @@ class CMSRepository:
                 ) from exc
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
 
-        blocks = resp.data or []
-        q = (search or "").strip().lower()
-        if q:
-            blocks = [
-                b
-                for b in blocks
-                if q in (b.get("title") or "").lower()
-                or q in (b.get("subtitle") or "").lower()
-                or q in (b.get("content") or "").lower()
-                or q in (b.get("category") or "").lower()
-            ]
-        return blocks
+        return filter_blocks_list(resp.data or [], search=search)
 
     def get_block(self, block_id: str) -> dict[str, Any] | None:
         try:
@@ -920,10 +1089,20 @@ class CMSRepository:
         category: str | None = None,
     ) -> int:
         try:
-            blocks = self.list_blocks(page_id=page_id, category=category if not page_id else None)
-            if not blocks:
+            query = (
+                self.client.table("content_blocks")
+                .select("sort_order")
+                .order("sort_order", desc=True)
+                .limit(1)
+            )
+            if page_id:
+                query = query.eq("page_id", page_id)
+            elif category:
+                query = query.eq("category", category)
+            rows = query.execute().data or []
+            if not rows:
                 return 1
-            return max(int(b.get("sort_order") or 0) for b in blocks) + 1
+            return int(rows[0].get("sort_order") or 0) + 1
         except Exception:
             return 1
 
@@ -1071,11 +1250,17 @@ class CMSRepository:
         return rows[0] if rows else {"id": block_id, **payload}
 
     def toggle_block_status(self, block_id: str) -> dict[str, Any] | None:
-        block = self.get_block(block_id)
-        if not block:
-            return None
-        next_status = "draft" if block.get("status") == "published" else "published"
         try:
+            rows = (
+                self.client.table("content_blocks")
+                .select("id,status")
+                .eq("id", block_id)
+                .limit(1)
+                .execute()
+            ).data or []
+            if not rows:
+                return None
+            next_status = "draft" if rows[0].get("status") == "published" else "published"
             resp = (
                 self.client.table("content_blocks")
                 .update(
@@ -1089,8 +1274,7 @@ class CMSRepository:
             )
         except Exception as exc:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
-        rows = resp.data or []
-        return rows[0] if rows else {**block, "status": next_status}
+        return (resp.data or [{"id": block_id, "status": next_status}])[0]
 
     def move_block(
         self,
@@ -1100,11 +1284,18 @@ class CMSRepository:
         scope_page_id: str | None = None,
         scope_category: str | None = None,
     ) -> None:
-        """Swap sort_order of a block with its neighbor in the same page or category."""
-        siblings = self.list_blocks(
-            page_id=scope_page_id,
-            category=scope_category if not scope_page_id else None,
+        query = (
+            self.client.table("content_blocks")
+            .select("id,sort_order,created_at")
+            .order("sort_order")
+            .order("created_at")
         )
+        if scope_page_id:
+            query = query.eq("page_id", scope_page_id)
+        elif scope_category:
+            query = query.eq("category", scope_category)
+        siblings = query.execute().data or []
+
         idx = next((i for i, b in enumerate(siblings) if b.get("id") == block_id), -1)
         if idx == -1:
             return
@@ -1112,7 +1303,6 @@ class CMSRepository:
         if swap_idx < 0 or swap_idx >= len(siblings):
             return
 
-        # Normalize sort order values cleanly first to avoid equal-order ties.
         for pos, item in enumerate(siblings, start=1):
             item["_new_order"] = pos
         siblings[idx]["_new_order"], siblings[swap_idx]["_new_order"] = (
@@ -1121,10 +1311,19 @@ class CMSRepository:
         )
 
         try:
-            for item in (siblings[idx], siblings[swap_idx]):
-                self.client.table("content_blocks").update(
-                    {"sort_order": item["_new_order"]}
-                ).eq("id", item["id"]).execute()
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futs = [
+                    pool.submit(
+                        lambda it: self.client.table("content_blocks")
+                        .update({"sort_order": it["_new_order"]})
+                        .eq("id", it["id"])
+                        .execute(),
+                        item,
+                    )
+                    for item in (siblings[idx], siblings[swap_idx])
+                ]
+                for fut in futs:
+                    fut.result()
         except Exception as exc:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
 
@@ -1135,16 +1334,23 @@ class CMSRepository:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
 
     # ------------------------------------------------------------------
-    # Posts CRUD (Blog / Articles — kept intact)
+    # Posts CRUD (selective columns on list view)
     # ------------------------------------------------------------------
     def list_posts(
         self,
         search: str = "",
         status: str = "",
         category: str = "",
+        *,
+        include_content: bool = False,
     ) -> list[dict[str, Any]]:
+        columns = (
+            "*"
+            if include_content
+            else "id,title,slug,author,status,category,featured_image_url,created_at,updated_at"
+        )
         try:
-            query = self.client.table("posts").select("*").order("updated_at", desc=True)
+            query = self.client.table("posts").select(columns).order("updated_at", desc=True)
             status_clean = (status or "").strip().lower()
             if status_clean in VALID_STATUSES:
                 query = query.eq("status", status_clean)
@@ -1283,7 +1489,7 @@ class CMSRepository:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
 
     # ------------------------------------------------------------------
-    # Media Library (Images, Videos, Documents & External Video URLs)
+    # Media Library
     # ------------------------------------------------------------------
     def list_media(
         self,
@@ -1292,7 +1498,6 @@ class CMSRepository:
         category: str = "",
         search: str = "",
     ) -> list[dict[str, Any]]:
-        """List uploaded and external media items ordered newest first."""
         try:
             resp = (
                 self.client.table("media")
@@ -1315,24 +1520,9 @@ class CMSRepository:
             item.setdefault("caption", "")
             item.setdefault("is_external", False)
 
-        mt_clean = (media_type or "").strip().lower()
-        if mt_clean in VALID_MEDIA_TYPES:
-            items = [i for i in items if (i.get("media_type") or "") == mt_clean]
-
-        cat_clean = (category or "").strip()
-        if cat_clean:
-            items = [i for i in items if (i.get("category") or "") == cat_clean]
-
-        q = (search or "").strip().lower()
-        if q:
-            items = [
-                i
-                for i in items
-                if q in (i.get("file_name") or "").lower()
-                or q in (i.get("caption") or "").lower()
-                or q in (i.get("alt_text") or "").lower()
-            ]
-        return items
+        return filter_media_list(
+            items, media_type=media_type, category=category, search=search
+        )
 
     def upload_media(
         self,
@@ -1344,7 +1534,6 @@ class CMSRepository:
         alt_text: str = "",
         caption: str = "",
     ) -> dict[str, Any]:
-        """Validate, upload an image/video/document to Supabase Storage, and record in `media`."""
         if not content:
             raise CMSValidationError("The selected file is empty.")
         if len(content) > settings.max_upload_bytes:
@@ -1438,7 +1627,6 @@ class CMSRepository:
         alt_text: str = "",
         caption: str = "",
     ) -> dict[str, Any]:
-        """Save an external image or video URL (YouTube, Vimeo, direct MP4, CDN)."""
         url_clean = (file_url or "").strip()
         if not is_valid_http_url(url_clean):
             raise CMSValidationError("Please provide a valid URL starting with http:// or https://.")
@@ -1485,7 +1673,6 @@ class CMSRepository:
         return None
 
     def delete_media(self, media_id: str) -> None:
-        """Delete a media record and remove its object from Supabase Storage if hosted there."""
         try:
             resp = (
                 self.client.table("media")

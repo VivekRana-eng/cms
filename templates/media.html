@@ -83,10 +83,16 @@
     <div class="media-card">
         <div class="media-preview">
             {% if item.media_type == 'video' %}
-                {% if embed_url %}
+                {% set yt_thumb = item.file_url | yt_thumb %}
+                {% if embed_url and yt_thumb %}
+                <button type="button" class="video-facade" data-embed-url="{{ embed_url }}" aria-label="Play {{ item.file_name }}">
+                    <img src="{{ yt_thumb }}" alt="{{ item.file_name }}" loading="lazy">
+                    <span class="video-facade-play">▶</span>
+                </button>
+                {% elif embed_url %}
                 <iframe src="{{ embed_url }}" title="{{ item.file_name }}" frameborder="0" allowfullscreen loading="lazy" style="width:100%;height:100%;"></iframe>
                 {% else %}
-                <video src="{{ item.file_url }}" controls preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#0f172a;"></video>
+                <video src="{{ item.file_url }}" controls preload="none" style="width:100%;height:100%;object-fit:cover;background:#0f172a;"></video>
                 {% endif %}
             {% elif item.media_type == 'document' %}
                 <a href="{{ item.file_url }}" target="_blank" rel="noopener noreferrer" class="media-type-placeholder" style="width:100%;height:100%;">PDF Document</a>

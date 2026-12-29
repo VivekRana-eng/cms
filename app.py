@@ -5,12 +5,14 @@ from __future__ import annotations
 import html
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -25,9 +27,12 @@ from db import (
     CMSRepository,
     CMSSchemaUpgradeNeeded,
     CMSValidationError,
+    filter_blocks_list,
+    filter_media_list,
     get_authenticated_client,
     get_base_client,
     get_video_embed_url,
+    get_youtube_thumbnail,
     refresh_admin_session,
     sign_in_admin,
     sign_out_admin,
@@ -53,6 +58,21 @@ FLASH_COOKIE_NAME = "pulsecms_flash"
 serializer = URLSafeTimedSerializer(settings.session_secret, salt="pulsecms-session-v1")
 
 app = FastAPI(title=settings.app_name, docs_url="/api/docs", redoc_url=None)
+app.add_middleware(GZipMiddleware, minimum_size=500)
+
+
+@app.middleware("http")
+async def add_cache_headers(request: Request, call_next: Any) -> Response:
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers.setdefault("Cache-Control", "public, max-age=86400")
+    elif request.url.path.startswith("/api/public/"):
+        response.headers.setdefault(
+            "Cache-Control", "public, max-age=30, stale-while-revalidate=60"
+        )
+    return response
+
+
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
@@ -116,6 +136,7 @@ templates.env.filters["datetime"] = format_datetime
 templates.env.filters["date_short"] = format_date_short
 templates.env.filters["markdown_safe"] = render_markdown_safe
 templates.env.filters["video_embed"] = get_video_embed_url
+templates.env.filters["yt_thumb"] = get_youtube_thumbnail
 
 
 # ----------------------------------------------------------------------------
@@ -511,12 +532,12 @@ async def section_workspace(
     category_obj: dict[str, Any] | None = None
     blocks: list[dict[str, Any]] = []
     all_blocks: list[dict[str, Any]] = []
-    section_media: list[dict[str, Any]] = []
     schema_upgrade_needed = False
     error: str | None = None
 
     try:
-        categories = repo.list_categories(include_counts=True)
+        # Single fast cached categories fetch + single blocks fetch (eliminated 5 redundant calls!)
+        categories = repo.list_categories(include_counts=False)
         category_obj = next((c for c in categories if c.get("slug") == category_slug), None)
         if not category_obj:
             return _redirect_with_flash(
@@ -526,14 +547,9 @@ async def section_workspace(
                 session=session,
                 refreshed=refreshed,
             )
-        section_media = repo.list_media(category=category_slug)
         try:
             all_blocks = repo.list_blocks(category=category_slug)
-            blocks = repo.list_blocks(
-                category=category_slug,
-                block_type=type,
-                search=q,
-            )
+            blocks = filter_blocks_list(all_blocks, block_type=type, search=q)
         except CMSSchemaUpgradeNeeded as exc:
             schema_upgrade_needed = True
             error = str(exc)
@@ -563,7 +579,6 @@ async def section_workspace(
             "labels": labels,
             "blocks": blocks,
             "counts": counts,
-            "section_media": section_media,
             "filter_type": type,
             "filter_q": q,
             "schema_upgrade_needed": schema_upgrade_needed,
@@ -723,13 +738,18 @@ async def page_builder(request: Request, page_id: str) -> Response:
     schema_upgrade_needed = False
 
     try:
-        categories = repo.list_categories()
-        page = repo.get_page(page_id)
-        if not page:
-            return _redirect_with_flash(
-                "/pages", "Page not found.", "error", session=session, refreshed=refreshed
-            )
-        blocks = repo.list_blocks(page_id=page_id)
+        # Parallel fetch of page metadata + its blocks in 1 round-trip
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f_cats = pool.submit(repo.list_categories)
+            f_page = pool.submit(repo.get_page, page_id)
+            f_blocks = pool.submit(repo.list_blocks, page_id=page_id)
+            categories = f_cats.result()
+            page = f_page.result()
+            if not page:
+                return _redirect_with_flash(
+                    "/pages", "Page not found.", "error", session=session, refreshed=refreshed
+                )
+            blocks = f_blocks.result()
     except CMSSchemaUpgradeNeeded as exc:
         schema_upgrade_needed = True
         error = str(exc)
@@ -1564,9 +1584,15 @@ async def media_page(
     media_items: list[dict[str, Any]] = []
     error: str | None = None
     try:
-        categories = repo.list_categories()
-        all_media = repo.list_media()
-        media_items = repo.list_media(media_type=type, category=category, search=q)
+        # Single media fetch + cached categories (cut /media round-trips from 3 to 1!)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_cats = pool.submit(repo.list_categories)
+            f_media = pool.submit(repo.list_media)
+            categories = f_cats.result()
+            all_media = f_media.result()
+        media_items = filter_media_list(
+            all_media, media_type=type, category=category, search=q
+        )
     except CMSDatabaseError as exc:
         error = str(exc)
 
@@ -1774,8 +1800,11 @@ async def api_public_overview() -> JSONResponse:
         return _public_cors_json({"error": "Supabase is not configured."}, status_code=503)
     try:
         repo = _public_repo()
-        categories = repo.list_categories(include_counts=False)
-        pages = repo.list_pages(status="published", include_block_counts=True)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_cats = pool.submit(repo.list_categories, False)
+            f_pages = pool.submit(repo.list_pages, status="published", include_block_counts=True)
+            categories = f_cats.result()
+            pages = f_pages.result()
     except CMSDatabaseError as exc:
         return _public_cors_json({"error": str(exc)}, status_code=500)
     return _public_cors_json({"categories": categories, "pages": pages})
@@ -1787,11 +1816,15 @@ async def api_public_section(category_slug: str) -> JSONResponse:
         return _public_cors_json({"error": "Supabase is not configured."}, status_code=503)
     try:
         repo = _public_repo()
-        category = repo.get_category_by_slug(category_slug)
-        if not category:
-            return _public_cors_json({"error": "Section category not found."}, status_code=404)
-        blocks = repo.list_blocks(category=category_slug, status="published")
-        media = repo.list_media(category=category_slug)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f_cat = pool.submit(repo.get_category_by_slug, category_slug)
+            f_blocks = pool.submit(repo.list_blocks, category=category_slug, status="published")
+            f_media = pool.submit(repo.list_media, category=category_slug)
+            category = f_cat.result()
+            if not category:
+                return _public_cors_json({"error": "Section category not found."}, status_code=404)
+            blocks = f_blocks.result()
+            media = f_media.result()
     except CMSDatabaseError as exc:
         return _public_cors_json({"error": str(exc)}, status_code=500)
     return _public_cors_json(

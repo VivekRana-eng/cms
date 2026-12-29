@@ -78,12 +78,20 @@
         {% if block.block_type in ('image', 'video', 'card') and block.media_url %}
         <div class="block-media-col">
             {% if block.block_type == 'video' %}
-                {% if embed_url %}
+                {% set yt_thumb = block.media_url | yt_thumb %}
+                {% if embed_url and yt_thumb %}
+                <div class="video-frame">
+                    <button type="button" class="video-facade" data-embed-url="{{ embed_url }}" aria-label="Play {{ block.title or 'Video' }}">
+                        <img src="{{ block.thumbnail_url or yt_thumb }}" alt="{{ block.title or 'Video thumbnail' }}" loading="lazy">
+                        <span class="video-facade-play">▶</span>
+                    </button>
+                </div>
+                {% elif embed_url %}
                 <div class="video-frame">
                     <iframe src="{{ embed_url }}" title="{{ block.title or 'Video' }}" frameborder="0" allowfullscreen loading="lazy"></iframe>
                 </div>
                 {% else %}
-                <video src="{{ block.media_url }}" {% if block.thumbnail_url %}poster="{{ block.thumbnail_url }}"{% endif %} controls preload="metadata" class="block-video"></video>
+                <video src="{{ block.media_url }}" {% if block.thumbnail_url %}poster="{{ block.thumbnail_url }}"{% endif %} controls preload="none" class="block-video"></video>
                 {% endif %}
             {% else %}
                 <img src="{{ block.media_url }}" alt="{{ block.title or 'Block media' }}" class="block-image" loading="lazy">
