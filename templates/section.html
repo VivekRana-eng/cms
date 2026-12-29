@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% set current_url = '/sections/' ~ (category.slug if category else '') ~ (('?type=' ~ filter_type) if filter_type else '') %}
+{% set default_page_id = '' %}
+{% set default_category = category.slug if category else '' %}
+
+{% block topbar_actions %}
+{% if category %}
+<button type="button" class="btn btn-secondary" data-copy-api="/api/public/sections/{{ category.slug }}">
+    Copy JSON API
+</button>
+<a href="/pages/new?category={{ category.slug }}" class="btn btn-secondary">+ New Page</a>
+<button type="button" class="btn btn-primary" data-open-block-modal="text">+ Add Content</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if category %}
+<!-- Section Header Card -->
+<div class="card" style="margin-bottom:20px;">
+    <div class="card-body" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                <span class="badge badge-category">{{ category.section_type | capitalize }} Section</span>
+                <span class="mono text-muted">GET /api/public/sections/{{ category.slug }}</span>
+            </div>
+            <p class="text-muted mb-0" style="font-size:13.5px;">
+                {{ category.description or labels.card_hint }}
+            </p>
+        </div>
+
+        <div class="quick-add-row">
+            <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="text">+ Text</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="image">+ Image</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="video">+ Video</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="card">+ Card / Item</button>
+            {% if category.section_type == 'contact' %}
+            <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="contact_info">+ Contact Info</button>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="filter-bar" style="border-top:1px solid var(--border);border-bottom:none;border-radius:0 0 var(--radius-lg) var(--radius-lg);justify-content:space-between;">
+        <div class="pill-tabs">
+            <a href="/sections/{{ category.slug }}" class="pill-tab {% if not filter_type %}active{% endif %}">All ({{ counts.all }})</a>
+            <a href="/sections/{{ category.slug }}?type=text" class="pill-tab {% if filter_type == 'text' %}active{% endif %}">Text ({{ counts.text }})</a>
+            <a href="/sections/{{ category.slug }}?type=image" class="pill-tab {% if filter_type == 'image' %}active{% endif %}">Images ({{ counts.image }})</a>
+            <a href="/sections/{{ category.slug }}?type=video" class="pill-tab {% if filter_type == 'video' %}active{% endif %}">Videos ({{ counts.video }})</a>
+            <a href="/sections/{{ category.slug }}?type=card" class="pill-tab {% if filter_type == 'card' %}active{% endif %}">Cards ({{ counts.card }})</a>
+        </div>
+
+        <form method="get" action="/sections/{{ category.slug }}" style="display:flex;gap:8px;align-items:center;">
+            {% if filter_type %}<input type="hidden" name="type" value="{{ filter_type }}">{% endif %}
+            <input type="search" name="q" class="input" style="width:200px;" placeholder="Search this section..." value="{{ filter_q }}">
+            <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+        </form>
+    </div>
+</div>
+
+<!-- Content Blocks List -->
+{% if blocks %}
+<div class="blocks-stack">
+    {% for block in blocks %}
+        {% set allow_reorder = (not filter_type and not filter_q) %}
+        {% set scope_page_id = '' %}
+        {% set scope_category = category.slug %}
+        {% set show_category_badge = false %}
+        {% set loop_first = loop.first %}
+        {% set loop_last = loop.last %}
+        {% include "_block_card.html" %}
+    {% endfor %}
+</div>
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <h3>No {{ filter_type or 'content' }} blocks in {{ category.name }} yet</h3>
+        <p>{{ labels.card_hint }}</p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" data-open-block-modal="text">+ Add Text</button>
+            <button type="button" class="btn btn-secondary" data-open-block-modal="image">+ Add Image</button>
+            <button type="button" class="btn btn-secondary" data-open-block-modal="video">+ Add Video</button>
+            <button type="button" class="btn btn-secondary" data-open-block-modal="card">+ Add Card / Item</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% include "_block_modal.html" %}
+{% endif %}
+{% endblock %}

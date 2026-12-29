@@ -1,87 +1,142 @@
 {% extends "base.html" %}
 
+{% block topbar_actions %}
+<a href="/media" class="btn btn-secondary">Upload Media</a>
+<a href="/pages/new" class="btn btn-primary">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Add New Page
+</a>
+{% endblock %}
+
 {% block content %}
-<!-- KPI Metrics -->
-<section class="metrics-grid" aria-label="Content Metrics">
-    <div class="metric-card">
+<!-- Top KPI Grid: Pages, Text, Images, Videos, Categories, Posts -->
+<section class="metrics-grid metrics-grid-6" aria-label="Content Metrics">
+    <a href="/pages" class="metric-card metric-link">
         <div class="metric-top">
-            <span class="metric-label">Total Posts</span>
+            <span class="metric-label">Pages</span>
             <div class="metric-icon indigo">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                    <polyline points="14 2 14 8 20 8"/>
-                </svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
             </div>
         </div>
-        <div class="metric-value">{{ metrics.total_posts }}</div>
-        <div class="metric-foot">All blog posts &amp; pages in Supabase</div>
-    </div>
+        <div class="metric-value">{{ metrics.total_pages }}</div>
+        <div class="metric-foot">{{ metrics.published_pages }} published</div>
+    </a>
 
-    <div class="metric-card">
+    <a href="/text-blocks" class="metric-card metric-link">
         <div class="metric-top">
-            <span class="metric-label">Published Posts</span>
-            <div class="metric-icon emerald">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                    <polyline points="22 4 12 14.01 9 11.01"/>
-                </svg>
-            </div>
-        </div>
-        <div class="metric-value">{{ metrics.published_posts }}</div>
-        <div class="metric-foot">
-            {{ metrics.published_ratio }}% publish rate
-            <div class="progress-track">
-                <div class="progress-fill" style="width: {{ metrics.published_ratio }}%;"></div>
-            </div>
-        </div>
-    </div>
-
-    <div class="metric-card">
-        <div class="metric-top">
-            <span class="metric-label">Drafts</span>
-            <div class="metric-icon amber">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 20h9"/>
-                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-                </svg>
-            </div>
-        </div>
-        <div class="metric-value">{{ metrics.draft_posts }}</div>
-        <div class="metric-foot">Waiting for review or publication</div>
-    </div>
-
-    <div class="metric-card">
-        <div class="metric-top">
-            <span class="metric-label">Total Categories</span>
+            <span class="metric-label">Text Blocks</span>
             <div class="metric-icon sky">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
-                    <line x1="7" y1="7" x2="7.01" y2="7"/>
-                </svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            </div>
+        </div>
+        <div class="metric-value">{{ metrics.text_blocks }}</div>
+        <div class="metric-foot">Copy, cards &amp; contact</div>
+    </a>
+
+    <a href="/media?type=image" class="metric-card metric-link">
+        <div class="metric-top">
+            <span class="metric-label">Images</span>
+            <div class="metric-icon emerald">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            </div>
+        </div>
+        <div class="metric-value">{{ metrics.images_count }}</div>
+        <div class="metric-foot">In image library</div>
+    </a>
+
+    <a href="/media?type=video" class="metric-card metric-link">
+        <div class="metric-top">
+            <span class="metric-label">Videos</span>
+            <div class="metric-icon purple">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+            </div>
+        </div>
+        <div class="metric-value">{{ metrics.videos_count }}</div>
+        <div class="metric-foot">Uploaded &amp; embeds</div>
+    </a>
+
+    <a href="/categories" class="metric-card metric-link">
+        <div class="metric-top">
+            <span class="metric-label">Categories</span>
+            <div class="metric-icon amber">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
             </div>
         </div>
         <div class="metric-value">{{ metrics.total_categories }}</div>
-        <div class="metric-foot">Organized content taxonomies</div>
+        <div class="metric-foot">Website sections</div>
+    </a>
+
+    <a href="/posts" class="metric-card metric-link">
+        <div class="metric-top">
+            <span class="metric-label">Blog Posts</span>
+            <div class="metric-icon rose">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            </div>
+        </div>
+        <div class="metric-value">{{ metrics.total_posts }}</div>
+        <div class="metric-foot">{{ metrics.published_posts }} live · {{ metrics.draft_posts }} draft</div>
+    </a>
+</section>
+
+<!-- Dynamic Website Sections Hub -->
+<section class="card" style="margin-bottom:22px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Website Sections (Dynamic Categories)</h2>
+            <p class="card-subtitle">Manage text, images, videos, and cards inside every section — or add new categories anytime.</p>
+        </div>
+        <a href="/categories" class="btn btn-secondary btn-sm">Manage Categories</a>
+    </div>
+    <div class="card-body">
+        {% if categories %}
+        <div class="section-hub-grid">
+            {% for cat in categories %}
+            <a href="/sections/{{ cat.slug }}" class="section-hub-card">
+                <div class="section-hub-head">
+                    <span class="section-hub-name">{{ cat.name }}</span>
+                    <span class="badge badge-category mono">/{{ cat.slug }}</span>
+                </div>
+                <p class="section-hub-desc">{{ cat.description or 'Add text, images, videos, and items for this section.' }}</p>
+                <div class="section-hub-stats">
+                    <span><strong>{{ cat.block_count | default(0) }}</strong> blocks</span>
+                    <span>•</span>
+                    <span><strong>{{ cat.media_count | default(0) }}</strong> media</span>
+                    <span>•</span>
+                    <span><strong>{{ cat.post_count | default(0) }}</strong> posts</span>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <h3>No categories yet</h3>
+            <p>Run the upgrade SQL migration or create your first website category (About, Staff, Projects, Services, Contact).</p>
+            <a href="/categories" class="btn btn-primary">Create Category</a>
+        </div>
+        {% endif %}
     </div>
 </section>
 
-<!-- Recent Posts + Quick Panel -->
+<!-- Dynamic Pages + Recent Media -->
 <section class="overview-grid">
     <div class="card">
         <div class="card-header">
             <div>
-                <h2 class="card-title">Recent Posts</h2>
-                <p class="card-subtitle">Latest updates across drafts and published content</p>
+                <h2 class="card-title">Dynamic Pages</h2>
+                <p class="card-subtitle">No hardcoded pages — add new pages whenever your website needs one</p>
             </div>
-            <a href="/posts" class="btn btn-secondary btn-sm">View all</a>
+            <div style="display:flex;gap:8px;">
+                <a href="/pages" class="btn btn-secondary btn-sm">All Pages</a>
+                <a href="/pages/new" class="btn btn-primary btn-sm">+ Add New Page</a>
+            </div>
         </div>
 
-        {% if recent_posts %}
+        {% if recent_pages %}
         <div class="table-wrap">
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Title</th>
+                        <th>Page</th>
                         <th>Category</th>
                         <th>Status</th>
                         <th>Updated</th>
@@ -89,44 +144,22 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for post in recent_posts %}
+                    {% for pg in recent_pages %}
                     <tr>
                         <td>
-                            <div class="post-cell">
-                                {% if post.featured_image_url %}
-                                <img src="{{ post.featured_image_url }}" alt="" class="post-thumb">
-                                {% else %}
-                                <div class="post-thumb-placeholder" aria-hidden="true">
-                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
-                                        <rect x="3" y="3" width="18" height="18" rx="2"/>
-                                        <circle cx="8.5" cy="8.5" r="1.5"/>
-                                        <polyline points="21 15 16 10 5 21"/>
-                                    </svg>
-                                </div>
-                                {% endif %}
-                                <div>
-                                    <a href="/posts/{{ post.id }}/edit" class="post-title-link">{{ post.title }}</a>
-                                    <span class="post-slug">/{{ post.slug }}</span>
-                                </div>
-                            </div>
+                            <a href="/pages/{{ pg.id }}" class="post-title-link">{{ pg.title }}</a>
+                            <span class="post-slug">/{{ pg.slug }}</span>
                         </td>
                         <td>
-                            {% if post.category %}
-                            <span class="badge badge-category">{{ categories_map.get(post.category, post.category) }}</span>
+                            {% if pg.category %}
+                            <span class="badge badge-category">{{ categories_map.get(pg.category, pg.category) }}</span>
                             {% else %}
-                            <span class="text-muted">Uncategorized</span>
+                            <span class="text-muted">General</span>
                             {% endif %}
                         </td>
-                        <td>
-                            <span class="badge badge-{{ post.status }}">
-                                <span class="badge-dot"></span>
-                                {{ post.status | capitalize }}
-                            </span>
-                        </td>
-                        <td class="text-muted" style="white-space:nowrap;">{{ post.updated_at | date_short }}</td>
-                        <td class="text-right">
-                            <a href="/posts/{{ post.id }}/edit" class="btn btn-secondary btn-sm">Edit</a>
-                        </td>
+                        <td><span class="badge badge-{{ pg.status }}"><span class="badge-dot"></span>{{ pg.status | capitalize }}</span></td>
+                        <td class="text-muted" style="white-space:nowrap;">{{ pg.updated_at | date_short }}</td>
+                        <td class="text-right"><a href="/pages/{{ pg.id }}" class="btn btn-secondary btn-sm">Build</a></td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -134,13 +167,9 @@
         </div>
         {% else %}
         <div class="empty-state">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
-            </svg>
-            <h3>No posts yet</h3>
-            <p>Create your first blog post or page to start populating your CMS.</p>
-            <a href="/posts/new" class="btn btn-primary">Create First Post</a>
+            <h3>No dynamic pages created yet</h3>
+            <p>Pages aren't pre-defined — click <strong>Add New Page</strong> to create one and compose it with text, image, video, and card blocks.</p>
+            <a href="/pages/new" class="btn btn-primary">Add New Page</a>
         </div>
         {% endif %}
     </div>
@@ -150,10 +179,12 @@
             <div class="card-header">
                 <h2 class="card-title">Quick Actions</h2>
             </div>
-            <div class="card-body" style="display:flex;flex-direction:column;gap:10px;">
-                <a href="/posts/new" class="btn btn-primary w-full">Write a New Post</a>
-                <a href="/media" class="btn btn-secondary w-full">Upload Media Asset</a>
-                <a href="/categories" class="btn btn-secondary w-full">Manage Categories</a>
+            <div class="card-body" style="display:flex;flex-direction:column;gap:9px;">
+                <a href="/pages/new" class="btn btn-primary w-full">+ Add New Page</a>
+                <a href="/media?type=image" class="btn btn-secondary w-full">Upload Images</a>
+                <a href="/media?type=video" class="btn btn-secondary w-full">Add Videos / Embeds</a>
+                <a href="/text-blocks" class="btn btn-secondary w-full">Manage Text &amp; Copy</a>
+                <a href="/posts/new" class="btn btn-ghost w-full">Write Blog Post</a>
             </div>
         </div>
 
@@ -167,12 +198,18 @@
                 <div class="recent-media-grid">
                     {% for item in recent_media %}
                     <a href="{{ item.file_url }}" target="_blank" rel="noopener noreferrer" class="recent-media-thumb" title="{{ item.file_name }}">
+                        {% if item.media_type == 'video' %}
+                        <div class="media-type-placeholder">▶ Video</div>
+                        {% elif item.media_type == 'document' %}
+                        <div class="media-type-placeholder">PDF</div>
+                        {% else %}
                         <img src="{{ item.file_url }}" alt="{{ item.file_name }}" loading="lazy">
+                        {% endif %}
                     </a>
                     {% endfor %}
                 </div>
                 {% else %}
-                <p class="text-muted mb-0" style="font-size:13px;">No images uploaded yet. Upload assets to your Supabase <code>{{ storage_bucket }}</code> bucket.</p>
+                <p class="text-muted mb-0" style="font-size:13px;">No media yet. Upload images, videos, or add YouTube/Vimeo links.</p>
                 {% endif %}
             </div>
         </div>

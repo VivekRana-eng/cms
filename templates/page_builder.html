@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% set current_url = '/pages/' ~ (page.id if page else '') %}
+{% set default_page_id = page.id if page else '' %}
+{% set default_category = page.category if page else '' %}
+
+{% block topbar_actions %}
+<a href="/pages" class="btn btn-secondary">All Pages</a>
+{% if page %}
+<button type="button" class="btn btn-secondary" data-copy-api="/api/public/pages/{{ page.slug }}">Copy JSON API</button>
+<a href="/pages/{{ page.id }}/preview" class="btn btn-secondary">Preview Page</a>
+<button type="button" class="btn btn-primary" data-open-block-modal="text">+ Add Block</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if page %}
+<div class="editor-layout">
+    <!-- Left: Blocks Canvas -->
+    <div>
+        <div class="card" style="margin-bottom:18px;">
+            <div class="card-body" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div>
+                    <span class="label-hint">Add any content block to this page:</span>
+                    <div class="quick-add-row" style="margin-top:6px;">
+                        <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="heading">+ Heading</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="text">+ Text</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="image">+ Image</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="video">+ Video</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="card">+ Card</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="button">+ Button</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-open-block-modal="contact_info">+ Contact</button>
+                    </div>
+                </div>
+                <span class="badge badge-{{ page.status }}"><span class="badge-dot"></span>{{ page.status | capitalize }}</span>
+            </div>
+        </div>
+
+        {% if blocks %}
+        <div class="blocks-stack">
+            {% for block in blocks %}
+                {% set allow_reorder = true %}
+                {% set scope_page_id = page.id %}
+                {% set scope_category = '' %}
+                {% set show_category_badge = true %}
+                {% set loop_first = loop.first %}
+                {% set loop_last = loop.last %}
+                {% include "_block_card.html" %}
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="card">
+            <div class="empty-state">
+                <h3>This page has no blocks yet</h3>
+                <p>Use the quick-add buttons above to stack headings, text, images, videos, cards, buttons, or contact info.</p>
+                <button type="button" class="btn btn-primary" data-open-block-modal="heading">+ Add First Block</button>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Right: Page Settings Sidebar -->
+    <aside class="editor-side">
+        <div class="card">
+            <div class="card-header">
+                <h2 class="card-title">Page Settings</h2>
+            </div>
+            <div class="card-body">
+                <form action="/pages/{{ page.id }}/edit" method="post">
+                    <div class="form-group">
+                        <label class="label" for="ep-title">Title</label>
+                        <input id="ep-title" name="title" type="text" class="input" value="{{ page.title }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="ep-slug">URL Slug</label>
+                        <input id="ep-slug" name="slug" type="text" class="input input-mono" value="{{ page.slug }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="ep-status">Status</label>
+                        <select id="ep-status" name="status" class="select">
+                            <option value="draft" {% if page.status != 'published' %}selected{% endif %}>Draft</option>
+                            <option value="published" {% if page.status == 'published' %}selected{% endif %}>Published</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="ep-cat">Category</label>
+                        <select id="ep-cat" name="category" class="select">
+                            <option value="">None / Standalone</option>
+                            {% for cat in categories %}
+                            <option value="{{ cat.slug }}" {% if page.category == cat.slug %}selected{% endif %}>{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="ep-desc">Description</label>
+                        <textarea id="ep-desc" name="description" class="textarea" rows="2">{{ page.description or '' }}</textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="ep-seo-title">SEO Title</label>
+                        <input id="ep-seo-title" name="seo_title" type="text" class="input" value="{{ page.seo_title or '' }}">
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="ep-seo-desc">SEO Description</label>
+                        <input id="ep-seo-desc" name="seo_description" type="text" class="input" value="{{ page.seo_description or '' }}">
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="ep-order">Sort Order</label>
+                        <input id="ep-order" name="sort_order" type="number" class="input" value="{{ page.sort_order | default(0) }}">
+                    </div>
+                    <button type="submit" class="btn btn-primary w-full">Save Settings</button>
+                </form>
+
+                <button
+                    type="button"
+                    class="btn btn-danger-soft w-full mt-3"
+                    data-confirm-delete
+                    data-action="/pages/{{ page.id }}/delete"
+                    data-title="Delete page?"
+                    data-message="Delete &ldquo;{{ page.title }}&rdquo; and all blocks inside it?"
+                >
+                    Delete Page
+                </button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-body" style="font-size:12px;color:var(--text-muted);">
+                <strong>Public API Endpoint:</strong>
+                <div class="mono" style="margin-top:4px;word-break:break-all;">/api/public/pages/{{ page.slug }}</div>
+            </div>
+        </div>
+    </aside>
+</div>
+
+{% include "_block_modal.html" %}
+{% endif %}
+{% endblock %}

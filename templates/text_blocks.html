@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% set current_url = '/text-blocks' ~ (('?category=' ~ filter_category) if filter_category else '') %}
+{% set default_page_id = '' %}
+{% set default_category = filter_category or '' %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-primary" data-open-block-modal="text">+ Add Text Block</button>
+{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px;">
+    <form method="get" action="/text-blocks" class="filter-bar" style="border-radius:var(--radius-lg);border-bottom:none;">
+        <div class="search-input-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" name="q" class="input" placeholder="Search headlines, copy, bios, or contact info..." value="{{ filter_q }}">
+        </div>
+        <select name="category" class="select" style="width:auto;min-width:170px;">
+            <option value="">All sections / categories</option>
+            {% for cat in categories %}
+            <option value="{{ cat.slug }}" {% if filter_category == cat.slug %}selected{% endif %}>{{ cat.name }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-secondary">Filter</button>
+        {% if filter_q or filter_category %}
+        <a href="/text-blocks" class="btn btn-ghost">Reset</a>
+        {% endif %}
+    </form>
+</div>
+
+{% if blocks %}
+<div class="blocks-stack">
+    {% for block in blocks %}
+        {% set allow_reorder = false %}
+        {% set scope_page_id = '' %}
+        {% set scope_category = '' %}
+        {% set show_category_badge = true %}
+        {% set loop_first = loop.first %}
+        {% set loop_last = loop.last %}
+        {% include "_block_card.html" %}
+    {% endfor %}
+</div>
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <h3>No text blocks yet</h3>
+        <p>Add reusable copy, headlines, bios, project descriptions, service text, or contact details grouped by category.</p>
+        <button type="button" class="btn btn-primary" data-open-block-modal="text">+ Add Text Block</button>
+    </div>
+</div>
+{% endif %}
+
+{% include "_block_modal.html" %}
+{% endblock %}

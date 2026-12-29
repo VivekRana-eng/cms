@@ -45,9 +45,9 @@ def load_settings() -> Settings:
     }
 
     try:
-        max_upload_mb = int(os.getenv("MAX_UPLOAD_MB", "10"))
+        max_upload_mb = int(os.getenv("MAX_UPLOAD_MB", "50"))
     except ValueError:
-        max_upload_mb = 10
+        max_upload_mb = 50
 
     return Settings(
         supabase_url=supabase_url,

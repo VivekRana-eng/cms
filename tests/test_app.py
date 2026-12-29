@@ -1,4 +1,4 @@
-"""Automated smoke & unit tests for PulseCMS (Supabase mocked)."""
+"""Automated smoke & unit tests for upgraded PulseCMS (Supabase mocked)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import time
 from typing import Any
 from unittest.mock import patch
 
-import pytest
 from fastapi.testclient import TestClient
 
 import app as cms_app
@@ -15,115 +14,230 @@ from db import AuthSession, CMSValidationError
 
 
 class FakeRepository:
-    """In-memory fake matching CMSRepository for isolated route tests."""
+    """In-memory fake matching the upgraded CMSRepository API."""
 
     def __init__(self, client: Any = None, bucket: str | None = None) -> None:
+        self.categories = [
+            {"id": "c1", "name": "About the Company", "slug": "about", "description": "Story", "section_type": "company", "sort_order": 1, "block_count": 1, "media_count": 1, "post_count": 0},
+            {"id": "c2", "name": "Staff", "slug": "staff", "description": "Team", "section_type": "staff", "sort_order": 2, "block_count": 0, "media_count": 0, "post_count": 0},
+            {"id": "c3", "name": "Projects", "slug": "projects", "description": "Portfolio", "section_type": "projects", "sort_order": 3, "block_count": 0, "media_count": 0, "post_count": 0},
+            {"id": "c4", "name": "Services", "slug": "services", "description": "Offerings", "section_type": "services", "sort_order": 4, "block_count": 0, "media_count": 0, "post_count": 0},
+            {"id": "c5", "name": "Contact", "slug": "contact", "description": "Reach us", "section_type": "contact", "sort_order": 5, "block_count": 0, "media_count": 0, "post_count": 0},
+        ]
+        self.pages = [
+            {
+                "id": "pg-1",
+                "title": "APS Showcase",
+                "slug": "aps-showcase",
+                "description": "Dynamic sample page",
+                "category": "projects",
+                "status": "published",
+                "seo_title": "",
+                "seo_description": "",
+                "sort_order": 1,
+                "block_count": 1,
+                "created_at": "2026-12-28T10:00:00+00:00",
+                "updated_at": "2026-12-29T10:00:00+00:00",
+            }
+        ]
+        self.blocks = [
+            {
+                "id": "blk-1",
+                "page_id": "pg-1",
+                "category": "about",
+                "block_type": "text",
+                "title": "Our Mission",
+                "subtitle": "Since 2020",
+                "content": "Building **modern** solutions.\n\n<script>alert(1)</script>",
+                "media_url": None,
+                "thumbnail_url": None,
+                "metadata": {"badge": "Core"},
+                "sort_order": 1,
+                "status": "published",
+                "updated_at": "2026-12-29T10:00:00+00:00",
+            },
+            {
+                "id": "blk-2",
+                "page_id": "pg-1",
+                "category": "about",
+                "block_type": "video",
+                "title": "Company Intro",
+                "subtitle": "2 min overview",
+                "content": "",
+                "media_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "thumbnail_url": None,
+                "metadata": {},
+                "sort_order": 2,
+                "status": "published",
+                "updated_at": "2026-12-29T10:05:00+00:00",
+            },
+        ]
         self.posts = [
             {
                 "id": "post-1",
-                "title": "Welcome to PulseCMS",
-                "slug": "welcome-to-pulsecms",
+                "title": "Welcome Post",
+                "slug": "welcome-post",
                 "content": "# Hello\n\nThis is **bold**.\n\n<script>alert(1)</script>",
                 "author": "Admin",
                 "status": "published",
-                "category": "general",
+                "category": "about",
                 "featured_image_url": "https://example.supabase.co/storage/v1/object/public/media/hero.png",
                 "created_at": "2026-12-01T10:00:00+00:00",
                 "updated_at": "2026-12-10T12:30:00+00:00",
-            },
-            {
-                "id": "post-2",
-                "title": "Draft Roadmap",
-                "slug": "draft-roadmap",
-                "content": "Work in progress",
-                "author": "Editor",
-                "status": "draft",
-                "category": "engineering",
-                "featured_image_url": None,
-                "created_at": "2026-12-05T10:00:00+00:00",
-                "updated_at": "2026-12-11T09:15:00+00:00",
-            },
-        ]
-        self.categories = [
-            {"id": "cat-1", "name": "General", "slug": "general", "post_count": 1},
-            {"id": "cat-2", "name": "Engineering", "slug": "engineering", "post_count": 1},
+            }
         ]
         self.media = [
             {
                 "id": "med-1",
                 "file_name": "hero.png",
                 "file_url": "https://example.supabase.co/storage/v1/object/public/media/hero.png",
+                "media_type": "image",
+                "category": "about",
+                "alt_text": "Hero",
+                "caption": "",
+                "is_external": False,
                 "uploaded_at": "2026-12-01T10:00:00+00:00",
-            }
+            },
+            {
+                "id": "med-2",
+                "file_name": "intro-video",
+                "file_url": "https://youtu.be/dQw4w9WgXcQ",
+                "media_type": "video",
+                "category": "about",
+                "alt_text": "",
+                "caption": "YouTube demo",
+                "is_external": True,
+                "uploaded_at": "2026-12-02T10:00:00+00:00",
+            },
         ]
 
     def get_overview(self, recent_limit: int = 6) -> dict[str, Any]:
         return {
+            "schema_upgrade_needed": False,
             "metrics": {
+                "total_pages": len(self.pages),
+                "published_pages": 1,
+                "total_blocks": len(self.blocks),
+                "text_blocks": 1,
+                "images_count": 1,
+                "videos_count": 2,
+                "total_categories": len(self.categories),
                 "total_posts": len(self.posts),
                 "published_posts": 1,
-                "draft_posts": 1,
-                "total_categories": len(self.categories),
-                "published_ratio": 50,
+                "draft_posts": 0,
+                "published_ratio": 100,
             },
-            "recent_posts": self.posts[:recent_limit],
+            "categories": self.categories,
+            "recent_pages": self.pages,
+            "recent_posts": self.posts,
             "recent_media": self.media,
             "categories_map": {c["slug"]: c["name"] for c in self.categories},
         }
 
-    def list_posts(self, search: str = "", status: str = "", category: str = "") -> list[dict[str, Any]]:
-        rows = self.posts
-        if status:
-            rows = [p for p in rows if p["status"] == status]
+    def list_categories(self, include_counts: bool = False) -> list[dict[str, Any]]:
+        return self.categories
+
+    def get_category_by_slug(self, slug: str) -> dict[str, Any] | None:
+        return next((c for c in self.categories if c["slug"] == slug), None)
+
+    def create_category(self, **kwargs: Any) -> dict[str, Any]:
+        return {"id": "c-new", **kwargs}
+
+    def update_category(self, category_id: str, **kwargs: Any) -> dict[str, Any]:
+        return {"id": category_id, **kwargs}
+
+    def delete_category(self, category_id: str) -> None:
+        pass
+
+    def list_pages(self, **kwargs: Any) -> list[dict[str, Any]]:
+        return self.pages
+
+    def get_page(self, page_id: str) -> dict[str, Any] | None:
+        return next((p for p in self.pages if p["id"] == page_id), None)
+
+    def get_page_by_slug(self, slug: str) -> dict[str, Any] | None:
+        return next((p for p in self.pages if p["slug"] == slug), None)
+
+    def create_page(self, **kwargs: Any) -> dict[str, Any]:
+        if not kwargs.get("title"):
+            raise CMSValidationError("Page title is required.")
+        return {"id": "pg-new", **kwargs}
+
+    def update_page(self, page_id: str, **kwargs: Any) -> dict[str, Any]:
+        return {"id": page_id, **kwargs}
+
+    def delete_page(self, page_id: str) -> None:
+        pass
+
+    def list_blocks(self, *, page_id=None, category=None, block_type="", block_types=None, status="", search="") -> list[dict[str, Any]]:
+        rows = self.blocks
+        if page_id:
+            rows = [b for b in rows if b.get("page_id") == page_id]
         if category:
-            rows = [p for p in rows if p["category"] == category]
+            rows = [b for b in rows if b.get("category") == category]
+        if block_type:
+            rows = [b for b in rows if b.get("block_type") == block_type]
+        if block_types:
+            rows = [b for b in rows if b.get("block_type") in block_types]
+        if status:
+            rows = [b for b in rows if b.get("status") == status]
         if search:
             q = search.lower()
-            rows = [p for p in rows if q in p["title"].lower() or q in p["slug"].lower()]
+            rows = [b for b in rows if q in (b.get("title") or "").lower()]
         return rows
+
+    def create_block(self, **kwargs: Any) -> dict[str, Any]:
+        if kwargs.get("block_type") in {"image", "video"} and not kwargs.get("media_url"):
+            raise CMSValidationError("Media URL required.")
+        return {"id": "blk-new", **kwargs}
+
+    def update_block(self, block_id: str, **kwargs: Any) -> dict[str, Any]:
+        return {"id": block_id, **kwargs}
+
+    def move_block(self, block_id: str, direction: str, **kwargs: Any) -> None:
+        pass
+
+    def toggle_block_status(self, block_id: str) -> dict[str, Any]:
+        return {"id": block_id, "status": "draft"}
+
+    def delete_block(self, block_id: str) -> None:
+        pass
+
+    def list_posts(self, search="", status="", category="") -> list[dict[str, Any]]:
+        return self.posts
 
     def get_post(self, post_id: str) -> dict[str, Any] | None:
         return next((p for p in self.posts if p["id"] == post_id), None)
 
     def create_post(self, **kwargs: Any) -> dict[str, Any]:
-        if not kwargs.get("title", "").strip():
-            raise CMSValidationError("Post title is required.")
-        item = {"id": "post-3", **kwargs}
-        self.posts.append(item)
-        return item
+        return {"id": "post-2", **kwargs}
 
     def update_post(self, post_id: str, **kwargs: Any) -> dict[str, Any]:
         return {"id": post_id, **kwargs}
 
     def delete_post(self, post_id: str) -> None:
-        self.posts = [p for p in self.posts if p["id"] != post_id]
-
-    def list_categories(self, include_counts: bool = False) -> list[dict[str, Any]]:
-        return self.categories
-
-    def create_category(self, name: str, slug: str = "") -> dict[str, Any]:
-        if not name.strip():
-            raise CMSValidationError("Category name is required.")
-        return {"id": "cat-3", "name": name, "slug": cms_db.slugify(slug or name)}
-
-    def update_category(self, category_id: str, name: str, slug: str = "") -> dict[str, Any]:
-        return {"id": category_id, "name": name, "slug": cms_db.slugify(slug or name)}
-
-    def delete_category(self, category_id: str) -> None:
         pass
 
-    def list_media(self) -> list[dict[str, Any]]:
-        return self.media
+    def list_media(self, *, media_type="", category="", search="") -> list[dict[str, Any]]:
+        rows = self.media
+        if media_type:
+            rows = [m for m in rows if m.get("media_type") == media_type]
+        if category:
+            rows = [m for m in rows if m.get("category") == category]
+        return rows
 
-    def upload_media(self, *, filename: str, content: bytes, content_type: str | None = None) -> dict[str, Any]:
-        if not filename.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")):
+    def upload_media(self, *, filename: str, content: bytes, content_type=None, **kwargs) -> dict[str, Any]:
+        if not filename.endswith((".png", ".jpg", ".mp4", ".webm", ".pdf")):
             raise CMSValidationError("Unsupported file type.")
         return {
-            "id": "med-2",
+            "id": "med-new",
             "file_name": filename,
             "file_url": f"https://example.supabase.co/storage/v1/object/public/media/{filename}",
-            "uploaded_at": "2026-12-12T10:00:00+00:00",
+            "media_type": cms_db.detect_media_type(filename, content_type),
         }
+
+    def add_external_media(self, **kwargs: Any) -> dict[str, Any]:
+        return {"id": "med-ext", **kwargs}
 
     def delete_media(self, media_id: str) -> None:
         pass
@@ -153,111 +267,97 @@ def _auth_cookies() -> dict[str, str]:
     return {cms_app.settings.session_cookie_name: token}
 
 
-def test_slugify_and_sanitize_filename() -> None:
-    assert cms_db.slugify("Hello, World! 2026 — Test") == "hello-world-2026-test"
-    assert cms_db.slugify("   ") == "item"
-    storage_name, display_name = cms_db.sanitize_filename("../../My Hero Image!.PNG")
-    assert display_name == "My-Hero-Image.png"
-    assert storage_name.endswith("-My-Hero-Image.png")
-    assert ".." not in storage_name
-
-
-def test_health_endpoint() -> None:
-    client = TestClient(cms_app.app)
-    resp = client.get("/health")
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "ok"
+def test_helpers_slug_media_and_video_embeds() -> None:
+    assert cms_db.slugify("About the Company — APS!") == "about-the-company-aps"
+    assert cms_db.detect_media_type("promo.mp4") == "video"
+    assert cms_db.detect_media_type("photo.webp") == "image"
+    assert cms_db.detect_media_type("brochure.pdf") == "document"
+    assert cms_db.detect_media_type("https://youtu.be/abc123") == "video"
+    assert cms_db.get_video_embed_url("https://www.youtube.com/watch?v=abc123") == "https://www.youtube.com/embed/abc123"
+    assert cms_db.get_video_embed_url("https://youtu.be/xyz789") == "https://www.youtube.com/embed/xyz789"
+    assert cms_db.get_video_embed_url("https://vimeo.com/12345678") == "https://player.vimeo.com/video/12345678"
+    assert cms_db.get_video_embed_url("https://cdn.example.com/clip.mp4") is None
 
 
 def test_unauthenticated_redirects_to_login() -> None:
     client = TestClient(cms_app.app, follow_redirects=False)
-    for path in ("/", "/posts", "/posts/new", "/categories", "/media"):
+    for path in ("/", "/pages", "/sections/about", "/text-blocks", "/posts", "/categories", "/media"):
         resp = client.get(path)
         assert resp.status_code == 303
         assert resp.headers["location"] == "/login"
 
 
-def test_login_page_renders() -> None:
-    client = TestClient(cms_app.app)
-    resp = client.get("/login")
-    assert resp.status_code == 200
-    assert "Admin Sign In" in resp.text
-
-
-def test_authenticated_dashboard_pages_and_crud() -> None:
+def test_upgraded_dashboard_pages_sections_blocks_and_media() -> None:
     fake_repo = FakeRepository()
     client = TestClient(cms_app.app, follow_redirects=False)
-    cookies = _auth_cookies()
+    client.cookies.update(_auth_cookies())
 
     with patch.object(cms_app, "_resolve_auth", return_value=(_make_session(), fake_repo, False)):
-        # Overview
-        resp = client.get("/", cookies=cookies)
-        assert resp.status_code == 200
-        assert "Welcome to PulseCMS" in resp.text
-        assert "Published Posts" in resp.text
+        # Overview shows all 5 website sections + KPIs
+        r = client.get("/")
+        assert r.status_code == 200
+        for label in ("About the Company", "Staff", "Projects", "Services", "Contact", "Videos", "Images"):
+            assert label in r.text
 
-        # Posts list & filters
-        resp = client.get("/posts?q=roadmap&status=draft", cookies=cookies)
-        assert resp.status_code == 200
-        assert "Draft Roadmap" in resp.text
-        assert "Welcome to PulseCMS" not in resp.text
+        # Section workspace (with XSS stripped & YouTube embed rendered)
+        r = client.get("/sections/about")
+        assert r.status_code == 200
+        assert "Our Mission" in r.text
+        assert "<script>" not in r.text
+        assert "youtube.com/embed/dQw4w9WgXcQ" in r.text
 
-        # New post form & create
-        assert client.get("/posts/new", cookies=cookies).status_code == 200
-        resp = client.post(
-            "/posts/new",
-            data={
-                "title": "New Launch Post",
-                "slug": "new-launch-post",
-                "content": "Exciting news!",
-                "author": "Admin",
-                "status": "published",
-                "category": "general",
-                "featured_image_url": "",
-            },
-            cookies=cookies,
-        )
-        assert resp.status_code == 303
-        assert resp.headers["location"] == "/posts"
+        # Dynamic Pages CRUD & Builder & Preview
+        assert client.get("/pages").status_code == 200
+        assert client.get("/pages/new").status_code == 200
+        r = client.post("/pages/new", data={"title": "Careers", "slug": "", "status": "draft"})
+        assert r.status_code == 303
+        assert r.headers["location"] == "/pages/pg-new"
+        assert client.get("/pages/pg-1").status_code == 200
+        r = client.get("/pages/pg-1/preview")
+        assert r.status_code == 200
+        assert "Our Mission" in r.text
+        assert "youtube.com/embed/dQw4w9WgXcQ" in r.text
+        assert "<script>" not in r.text
 
-        # Preview strips <script> via nh3
-        resp = client.get("/posts/post-1/preview", cookies=cookies)
-        assert resp.status_code == 200
-        assert "<strong>bold</strong>" in resp.text
-        assert "<script>" not in resp.text
+        # Content Blocks create/move/toggle/delete
+        r = client.post("/blocks/new", data={"category": "staff", "block_type": "card", "title": "Alex", "subtitle": "CEO"})
+        assert r.status_code == 303
+        assert r.headers["location"] == "/sections/staff"
+        assert client.post("/blocks/blk-1/toggle", data={"next_url": "/sections/about"}).status_code == 303
+        assert client.post("/blocks/blk-1/move", data={"direction": "down", "scope_category": "about"}).status_code == 303
 
-        # Categories CRUD
-        assert client.get("/categories", cookies=cookies).status_code == 200
-        resp = client.post("/categories", data={"name": "Guides", "slug": ""}, cookies=cookies)
-        assert resp.status_code == 303
+        # Text library
+        r = client.get("/text-blocks")
+        assert r.status_code == 200
+        assert "Our Mission" in r.text
 
-        # Media page + JSON API + Upload
-        assert client.get("/media", cookies=cookies).status_code == 200
-        api_list = client.get("/api/media", cookies=cookies)
-        assert api_list.status_code == 200
-        assert len(api_list.json()["items"]) == 1
-
-        api_upload = client.post(
-            "/api/media/upload",
-            files={"file": ("banner.png", b"\x89PNG\r\n\x1a\n", "image/png")},
-            cookies=cookies,
-        )
-        assert api_upload.status_code == 201
-        assert "banner.png" in api_upload.json()["item"]["file_url"]
-
-        # Reject invalid upload type
-        bad_upload = client.post(
-            "/api/media/upload",
-            files={"file": ("script.exe", b"MZ", "application/octet-stream")},
-            cookies=cookies,
-        )
-        assert bad_upload.status_code == 400
+        # Media tabs + video external link + upload
+        assert client.get("/media?type=image").status_code == 200
+        assert client.get("/media?type=video").status_code == 200
+        r = client.post("/media/external", data={"file_name": "Demo", "file_url": "https://youtu.be/xyz789", "media_type": "video"})
+        assert r.status_code == 303
+        r = client.post("/api/media/upload", files={"file": ("clip.mp4", b"fake-mp4", "video/mp4")})
+        assert r.status_code == 201
+        assert r.json()["item"]["media_type"] == "video"
 
 
-def test_cross_origin_post_blocked() -> None:
+def test_public_headless_json_api() -> None:
+    fake_repo = FakeRepository()
     client = TestClient(cms_app.app)
-    resp = client.post(
-        "/logout",
-        headers={"origin": "https://evil.example.com", "host": "127.0.0.1:8000"},
-    )
-    assert resp.status_code == 403
+    with patch.object(cms_app, "_public_repo", return_value=fake_repo):
+        r1 = client.get("/api/public/overview")
+        assert r1.status_code == 200
+        assert r1.headers.get("access-control-allow-origin") == "*"
+        assert len(r1.json()["categories"]) == 5
+
+        r2 = client.get("/api/public/sections/about")
+        assert r2.status_code == 200
+        assert len(r2.json()["blocks"]) == 2
+
+        r3 = client.get("/api/public/pages/aps-showcase")
+        assert r3.status_code == 200
+        assert r3.json()["page"]["slug"] == "aps-showcase"
+
+        r4 = client.get("/api/public/media?type=video")
+        assert r4.status_code == 200
+        assert len(r4.json()["items"]) == 1

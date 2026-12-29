@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/pages/new" class="btn btn-primary">+ Add New Page</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <form method="get" action="/pages" class="filter-bar">
+        <div class="search-input-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" name="q" class="input" placeholder="Search page title or slug..." value="{{ filter_q }}">
+        </div>
+        <select name="status" class="select" style="width:auto;min-width:140px;">
+            <option value="">All statuses</option>
+            <option value="published" {% if filter_status == 'published' %}selected{% endif %}>Published</option>
+            <option value="draft" {% if filter_status == 'draft' %}selected{% endif %}>Draft</option>
+        </select>
+        <select name="category" class="select" style="width:auto;min-width:160px;">
+            <option value="">All categories</option>
+            {% for cat in categories %}
+            <option value="{{ cat.slug }}" {% if filter_category == cat.slug %}selected{% endif %}>{{ cat.name }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-secondary">Apply</button>
+        {% if filter_q or filter_status or filter_category %}
+        <a href="/pages" class="btn btn-ghost">Reset</a>
+        {% endif %}
+    </form>
+
+    {% if pages %}
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Page</th>
+                    <th>Category</th>
+                    <th>Blocks</th>
+                    <th>Status</th>
+                    <th>Updated</th>
+                    <th class="text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pg in pages %}
+                <tr>
+                    <td>
+                        <a href="/pages/{{ pg.id }}" class="post-title-link">{{ pg.title }}</a>
+                        <span class="post-slug">/{{ pg.slug }}</span>
+                    </td>
+                    <td>
+                        {% if pg.category %}
+                        <span class="badge badge-category">{{ categories_map.get(pg.category, pg.category) }}</span>
+                        {% else %}
+                        <span class="text-muted">General</span>
+                        {% endif %}
+                    </td>
+                    <td><strong>{{ pg.block_count | default(0) }}</strong> blocks</td>
+                    <td><span class="badge badge-{{ pg.status }}"><span class="badge-dot"></span>{{ pg.status | capitalize }}</span></td>
+                    <td class="text-muted" style="white-space:nowrap;">{{ pg.updated_at | date_short }}</td>
+                    <td>
+                        <div class="row-actions">
+                            <a href="/pages/{{ pg.id }}/preview" class="btn btn-ghost btn-sm">Preview</a>
+                            <a href="/pages/{{ pg.id }}" class="btn btn-primary btn-sm">Build Page</a>
+                            <button
+                                type="button"
+                                class="btn btn-danger-soft btn-sm"
+                                data-confirm-delete
+                                data-action="/pages/{{ pg.id }}/delete"
+                                data-title="Delete page?"
+                                data-message="Delete &ldquo;{{ pg.title }}&rdquo; and all content blocks inside it? This cannot be undone."
+                            >
+                                Delete
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <h3>No pages created yet</h3>
+        <p>Your website has a dynamic structure — no pages are pre-defined. Click <strong>Add New Page</strong> whenever you need a new page, then add text, image, video, and card blocks inside it.</p>
+        <a href="/pages/new" class="btn btn-primary">+ Add New Page</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

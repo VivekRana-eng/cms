@@ -1,0 +1,131 @@
+{# Reusable content block card used in Section Workspace & Page Builder #}
+{% set meta = block.metadata or {} %}
+{% set embed_url = block.media_url | video_embed %}
+<article class="block-card block-type-{{ block.block_type }}">
+    <div class="block-card-header">
+        <div class="block-card-meta">
+            <span class="badge badge-type-{{ block.block_type }}">{{ block.block_type.replace('_', ' ') | upper }}</span>
+            <span class="badge badge-{{ block.status }}"><span class="badge-dot"></span>{{ block.status | capitalize }}</span>
+            {% if block.category and show_category_badge %}
+            <span class="badge badge-category">{{ categories_map.get(block.category, block.category) }}</span>
+            {% endif %}
+        </div>
+
+        <div class="block-card-actions">
+            {% if allow_reorder %}
+            <form method="post" action="/blocks/{{ block.id }}/move" style="display:inline;">
+                <input type="hidden" name="direction" value="up">
+                <input type="hidden" name="scope_page_id" value="{{ scope_page_id or '' }}">
+                <input type="hidden" name="scope_category" value="{{ scope_category or '' }}">
+                <input type="hidden" name="next_url" value="{{ current_url }}">
+                <button type="submit" class="btn btn-ghost btn-icon" title="Move up" {% if loop_first %}disabled{% endif %}>↑</button>
+            </form>
+            <form method="post" action="/blocks/{{ block.id }}/move" style="display:inline;">
+                <input type="hidden" name="direction" value="down">
+                <input type="hidden" name="scope_page_id" value="{{ scope_page_id or '' }}">
+                <input type="hidden" name="scope_category" value="{{ scope_category or '' }}">
+                <input type="hidden" name="next_url" value="{{ current_url }}">
+                <button type="submit" class="btn btn-ghost btn-icon" title="Move down" {% if loop_last %}disabled{% endif %}>↓</button>
+            </form>
+            {% endif %}
+
+            <form method="post" action="/blocks/{{ block.id }}/toggle" style="display:inline;">
+                <input type="hidden" name="next_url" value="{{ current_url }}">
+                <button type="submit" class="btn btn-ghost btn-sm" title="Toggle draft/published">
+                    {% if block.status == 'published' %}Set Draft{% else %}Publish{% endif %}
+                </button>
+            </form>
+
+            <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-edit-block
+                data-id="{{ block.id }}"
+                data-page-id="{{ block.page_id or '' }}"
+                data-category="{{ block.category or '' }}"
+                data-block-type="{{ block.block_type }}"
+                data-title="{{ block.title or '' }}"
+                data-subtitle="{{ block.subtitle or '' }}"
+                data-content="{{ block.content or '' }}"
+                data-media-url="{{ block.media_url or '' }}"
+                data-thumbnail-url="{{ block.thumbnail_url or '' }}"
+                data-status="{{ block.status or 'published' }}"
+                data-cta-label="{{ meta.get('cta_label', '') }}"
+                data-cta-url="{{ meta.get('cta_url', '') }}"
+                data-email="{{ meta.get('email', '') }}"
+                data-phone="{{ meta.get('phone', '') }}"
+                data-location="{{ meta.get('location', '') }}"
+                data-badge="{{ meta.get('badge', '') }}"
+            >
+                Edit
+            </button>
+
+            <button
+                type="button"
+                class="btn btn-danger-soft btn-sm"
+                data-confirm-delete
+                data-action="/blocks/{{ block.id }}/delete"
+                data-next="{{ current_url }}"
+                data-title="Delete content block?"
+                data-message="Remove this {{ block.block_type.replace('_', ' ') }} block? This cannot be undone."
+            >
+                Delete
+            </button>
+        </div>
+    </div>
+
+    <div class="block-card-body">
+        {% if block.block_type in ('image', 'video', 'card') and block.media_url %}
+        <div class="block-media-col">
+            {% if block.block_type == 'video' %}
+                {% if embed_url %}
+                <div class="video-frame">
+                    <iframe src="{{ embed_url }}" title="{{ block.title or 'Video' }}" frameborder="0" allowfullscreen loading="lazy"></iframe>
+                </div>
+                {% else %}
+                <video src="{{ block.media_url }}" {% if block.thumbnail_url %}poster="{{ block.thumbnail_url }}"{% endif %} controls preload="metadata" class="block-video"></video>
+                {% endif %}
+            {% else %}
+                <img src="{{ block.media_url }}" alt="{{ block.title or 'Block media' }}" class="block-image" loading="lazy">
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="block-text-col">
+            {% if meta.get('badge') %}
+            <span class="badge badge-category" style="margin-bottom:6px;">{{ meta.get('badge') }}</span>
+            {% endif %}
+            {% if block.title %}
+            <h3 class="block-title">{{ block.title }}</h3>
+            {% endif %}
+            {% if block.subtitle %}
+            <div class="block-subtitle">{{ block.subtitle }}</div>
+            {% endif %}
+            {% if block.content %}
+            <div class="prose block-prose">{{ block.content | markdown_safe | safe }}</div>
+            {% endif %}
+
+            {% if meta.get('email') or meta.get('phone') or meta.get('location') %}
+            <div class="contact-chips">
+                {% if meta.get('email') %}<span class="contact-chip">Email: {{ meta.get('email') }}</span>{% endif %}
+                {% if meta.get('phone') %}<span class="contact-chip">Phone: {{ meta.get('phone') }}</span>{% endif %}
+                {% if meta.get('location') %}<span class="contact-chip">Location: {{ meta.get('location') }}</span>{% endif %}
+            </div>
+            {% endif %}
+
+            {% if meta.get('cta_url') %}
+            <div style="margin-top:10px;">
+                <a href="{{ meta.get('cta_url') }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+                    {{ meta.get('cta_label') or 'Open Link' }} →
+                </a>
+            </div>
+            {% endif %}
+
+            {% if block.media_url and block.block_type == 'card' and (block.media_url | video_embed) %}
+            <div style="margin-top:8px;">
+                <a href="{{ block.media_url }}" target="_blank" rel="noopener noreferrer" class="text-muted mono" style="text-decoration:underline;">{{ block.media_url }}</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</article>

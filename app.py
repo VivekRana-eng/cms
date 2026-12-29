@@ -1,4 +1,4 @@
-"""PulseCMS — FastAPI Web Dashboard backed by Supabase (PostgreSQL + Auth + Storage)."""
+"""PulseCMS — Dynamic Modular CMS Dashboard (FastAPI + Jinja2 + Supabase)."""
 
 from __future__ import annotations
 
@@ -18,12 +18,16 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from config import settings
 from db import (
+    SECTION_LABELS,
     AuthSession,
     CMSAuthError,
     CMSDatabaseError,
     CMSRepository,
+    CMSSchemaUpgradeNeeded,
     CMSValidationError,
     get_authenticated_client,
+    get_base_client,
+    get_video_embed_url,
     refresh_admin_session,
     sign_in_admin,
     sign_out_admin,
@@ -57,7 +61,6 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 # Template Filters
 # ----------------------------------------------------------------------------
 def format_datetime(value: str | None, fmt: str = "%b %d, %Y · %H:%M") -> str:
-    """Format ISO-8601 timestamps from Supabase into readable dates."""
     if not value:
         return "—"
     try:
@@ -69,12 +72,11 @@ def format_datetime(value: str | None, fmt: str = "%b %d, %Y · %H:%M") -> str:
 
 
 def format_date_short(value: str | None) -> str:
-    """Format ISO-8601 timestamps as short dates."""
     return format_datetime(value, fmt="%b %d, %Y")
 
 
 def render_markdown_safe(source: str | None) -> str:
-    """Render Markdown to sanitized HTML to prevent XSS in post previews."""
+    """Render Markdown to sanitized HTML to prevent XSS."""
     text = source or ""
     if not text.strip():
         return "<p class='empty-preview'>No content written yet.</p>"
@@ -113,6 +115,7 @@ def render_markdown_safe(source: str | None) -> str:
 templates.env.filters["datetime"] = format_datetime
 templates.env.filters["date_short"] = format_date_short
 templates.env.filters["markdown_safe"] = render_markdown_safe
+templates.env.filters["video_embed"] = get_video_embed_url
 
 
 # ----------------------------------------------------------------------------
@@ -204,7 +207,6 @@ def _redirect_to_login(message: str | None = None, category: str = "info") -> Re
 
 
 def _require_same_origin(request: Request) -> None:
-    """Protect cookie-authenticated POST endpoints from cross-site requests."""
     origin = request.headers.get("origin")
     if not origin:
         return
@@ -214,8 +216,14 @@ def _require_same_origin(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Cross-origin request rejected.")
 
 
+def _safe_next_url(raw_next: str | None, fallback: str = "/") -> str:
+    target = (raw_next or "").strip()
+    if target.startswith("/") and not target.startswith("//"):
+        return target
+    return fallback
+
+
 def _resolve_auth(request: Request) -> tuple[AuthSession | None, CMSRepository | None, bool]:
-    """Return (session, repo, needs_cookie_refresh)."""
     if not settings.is_configured:
         return None, None, False
     session = _read_session(request)
@@ -237,12 +245,22 @@ def _resolve_auth(request: Request) -> tuple[AuthSession | None, CMSRepository |
     return session, CMSRepository(client), refreshed
 
 
+def _load_sidebar_categories(repo: CMSRepository | None) -> list[dict[str, Any]]:
+    if repo is None:
+        return []
+    try:
+        return repo.list_categories(include_counts=False)
+    except Exception:
+        return []
+
+
 def _render(
     request: Request,
     template_name: str,
     context: dict[str, Any],
     *,
     session: AuthSession | None = None,
+    repo: CMSRepository | None = None,
     refreshed: bool = False,
     status_code: int = 200,
     flash_override: dict[str, str] | None = None,
@@ -250,6 +268,10 @@ def _render(
     flash, should_clear_flash = _pop_flash(request)
     if flash_override is not None:
         flash = flash_override
+
+    sidebar_categories = context.get("sidebar_categories")
+    if sidebar_categories is None and session is not None and repo is not None:
+        sidebar_categories = _load_sidebar_categories(repo)
 
     base_context = {
         "request": request,
@@ -259,6 +281,11 @@ def _render(
         "current_user": {"id": session.user_id, "email": session.email} if session else None,
         "flash": flash,
         "active_nav": context.get("active_nav", "overview"),
+        "sidebar_categories": sidebar_categories or [],
+        "categories_map": {
+            c["slug"]: c["name"] for c in (sidebar_categories or []) if c.get("slug")
+        },
+        "schema_upgrade_needed": context.get("schema_upgrade_needed", False),
     }
     base_context.update(context)
 
@@ -296,12 +323,47 @@ def _default_author(session: AuthSession) -> str:
     return session.email.split("@", 1)[0].replace(".", " ").title()
 
 
+def _parse_metadata(
+    *,
+    cta_label: str = "",
+    cta_url: str = "",
+    email: str = "",
+    phone: str = "",
+    location: str = "",
+    badge: str = "",
+) -> dict[str, str]:
+    meta: dict[str, str] = {}
+    if cta_label.strip():
+        meta["cta_label"] = cta_label.strip()
+    if cta_url.strip():
+        meta["cta_url"] = cta_url.strip()
+    if email.strip():
+        meta["email"] = email.strip()
+    if phone.strip():
+        meta["phone"] = phone.strip()
+    if location.strip():
+        meta["location"] = location.strip()
+    if badge.strip():
+        meta["badge"] = badge.strip()
+    return meta
+
+
+def _public_cors_json(payload: dict[str, Any], status_code: int = 200) -> JSONResponse:
+    resp = JSONResponse(payload, status_code=status_code)
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    resp.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
+    return resp
+
+
+def _public_repo() -> CMSRepository:
+    return CMSRepository(get_base_client())
+
+
 # ----------------------------------------------------------------------------
 # Health Check
 # ----------------------------------------------------------------------------
 @app.get("/health")
 async def health() -> JSONResponse:
-    """Lightweight health and configuration check endpoint."""
     return JSONResponse(
         {
             "status": "ok",
@@ -344,7 +406,7 @@ async def login_submit(
             {
                 "page_title": "Sign In",
                 "email": email,
-                "error": "Supabase is not configured yet. Copy .env.example to .env and add your SUPABASE_URL and SUPABASE_KEY.",
+                "error": "Supabase is not configured yet. Add SUPABASE_URL and SUPABASE_KEY to .env or Vercel Environment Variables.",
             },
             status_code=503,
         )
@@ -384,13 +446,22 @@ async def overview(request: Request) -> Response:
 
     error: str | None = None
     data: dict[str, Any] = {
+        "schema_upgrade_needed": False,
         "metrics": {
+            "total_pages": 0,
+            "published_pages": 0,
+            "total_blocks": 0,
+            "text_blocks": 0,
+            "images_count": 0,
+            "videos_count": 0,
+            "total_categories": 0,
             "total_posts": 0,
             "published_posts": 0,
             "draft_posts": 0,
-            "total_categories": 0,
             "published_ratio": 0,
         },
+        "categories": [],
+        "recent_pages": [],
         "recent_posts": [],
         "recent_media": [],
         "categories_map": {},
@@ -406,19 +477,645 @@ async def overview(request: Request) -> Response:
         {
             "page_title": "Overview",
             "active_nav": "overview",
+            "schema_upgrade_needed": data["schema_upgrade_needed"],
+            "sidebar_categories": data["categories"],
             "metrics": data["metrics"],
+            "categories": data["categories"],
+            "recent_pages": data["recent_pages"],
             "recent_posts": data["recent_posts"],
             "recent_media": data["recent_media"],
             "categories_map": data["categories_map"],
             "error": error,
         },
         session=session,
+        repo=repo,
         refreshed=refreshed,
     )
 
 
 # ----------------------------------------------------------------------------
-# Posts Management (List, Create, Edit, Preview, Delete)
+# Dynamic Website Sections (About, Staff, Projects, Services, Contact, ...)
+# ----------------------------------------------------------------------------
+@app.get("/sections/{category_slug}", response_class=HTMLResponse)
+async def section_workspace(
+    request: Request,
+    category_slug: str,
+    type: str = "",
+    q: str = "",
+) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    categories: list[dict[str, Any]] = []
+    category_obj: dict[str, Any] | None = None
+    blocks: list[dict[str, Any]] = []
+    all_blocks: list[dict[str, Any]] = []
+    section_media: list[dict[str, Any]] = []
+    schema_upgrade_needed = False
+    error: str | None = None
+
+    try:
+        categories = repo.list_categories(include_counts=True)
+        category_obj = next((c for c in categories if c.get("slug") == category_slug), None)
+        if not category_obj:
+            return _redirect_with_flash(
+                "/categories",
+                f'Category "{category_slug}" not found.',
+                "error",
+                session=session,
+                refreshed=refreshed,
+            )
+        section_media = repo.list_media(category=category_slug)
+        try:
+            all_blocks = repo.list_blocks(category=category_slug)
+            blocks = repo.list_blocks(
+                category=category_slug,
+                block_type=type,
+                search=q,
+            )
+        except CMSSchemaUpgradeNeeded as exc:
+            schema_upgrade_needed = True
+            error = str(exc)
+    except CMSDatabaseError as exc:
+        error = str(exc)
+
+    sec_type = (category_obj or {}).get("section_type", "general")
+    labels = SECTION_LABELS.get(sec_type, SECTION_LABELS["general"])
+
+    counts = {
+        "all": len(all_blocks),
+        "text": sum(1 for b in all_blocks if b.get("block_type") in {"text", "heading", "contact_info", "button"}),
+        "image": sum(1 for b in all_blocks if b.get("block_type") == "image"),
+        "video": sum(1 for b in all_blocks if b.get("block_type") == "video"),
+        "card": sum(1 for b in all_blocks if b.get("block_type") == "card"),
+    }
+
+    return _render(
+        request,
+        "section.html",
+        {
+            "page_title": (category_obj or {}).get("name", category_slug),
+            "active_nav": f"section:{category_slug}",
+            "sidebar_categories": categories,
+            "categories": categories,
+            "category": category_obj,
+            "labels": labels,
+            "blocks": blocks,
+            "counts": counts,
+            "section_media": section_media,
+            "filter_type": type,
+            "filter_q": q,
+            "schema_upgrade_needed": schema_upgrade_needed,
+            "error": error,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+# ----------------------------------------------------------------------------
+# Dynamic Pages Builder (Add New Page — no hardcoded pages)
+# ----------------------------------------------------------------------------
+@app.get("/pages", response_class=HTMLResponse)
+async def list_pages(
+    request: Request,
+    q: str = "",
+    status: str = "",
+    category: str = "",
+) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    categories: list[dict[str, Any]] = []
+    pages: list[dict[str, Any]] = []
+    schema_upgrade_needed = False
+    error: str | None = None
+
+    try:
+        categories = repo.list_categories()
+        pages = repo.list_pages(search=q, status=status, category=category)
+    except CMSSchemaUpgradeNeeded as exc:
+        schema_upgrade_needed = True
+        error = str(exc)
+    except CMSDatabaseError as exc:
+        error = str(exc)
+
+    categories_map = {c["slug"]: c["name"] for c in categories if c.get("slug")}
+
+    return _render(
+        request,
+        "pages.html",
+        {
+            "page_title": "Pages",
+            "active_nav": "pages",
+            "sidebar_categories": categories,
+            "categories": categories,
+            "categories_map": categories_map,
+            "pages": pages,
+            "filter_q": q,
+            "filter_status": status,
+            "filter_category": category,
+            "schema_upgrade_needed": schema_upgrade_needed,
+            "error": error,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+@app.get("/pages/new", response_class=HTMLResponse)
+async def new_page_form(request: Request, category: str = "") -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    categories = _load_sidebar_categories(repo)
+    return _render(
+        request,
+        "page_new.html",
+        {
+            "page_title": "Add New Page",
+            "active_nav": "pages",
+            "sidebar_categories": categories,
+            "categories": categories,
+            "preset_category": category,
+            "error": None,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/pages/new", response_class=HTMLResponse)
+async def create_page_submit(
+    request: Request,
+    title: str = Form(""),
+    slug: str = Form(""),
+    description: str = Form(""),
+    category: str = Form(""),
+    status: str = Form("draft"),
+    seo_title: str = Form(""),
+    seo_description: str = Form(""),
+    sort_order: int = Form(0),
+) -> Response:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    try:
+        created = repo.create_page(
+            title=title,
+            slug=slug,
+            description=description,
+            category=category,
+            status=status,
+            seo_title=seo_title,
+            seo_description=seo_description,
+            sort_order=sort_order,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        categories = _load_sidebar_categories(repo)
+        return _render(
+            request,
+            "page_new.html",
+            {
+                "page_title": "Add New Page",
+                "active_nav": "pages",
+                "sidebar_categories": categories,
+                "categories": categories,
+                "preset_category": category,
+                "schema_upgrade_needed": isinstance(exc, CMSSchemaUpgradeNeeded),
+                "error": str(exc),
+            },
+            session=session,
+            repo=repo,
+            refreshed=refreshed,
+            status_code=400,
+        )
+
+    page_id = created.get("id")
+    dest = f"/pages/{page_id}" if page_id else "/pages"
+    return _redirect_with_flash(
+        dest,
+        f'Page "{created.get("title", title)}" created! Now add text, image, video, or card blocks.',
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.get("/pages/{page_id}", response_class=HTMLResponse)
+async def page_builder(request: Request, page_id: str) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    categories: list[dict[str, Any]] = []
+    page: dict[str, Any] | None = None
+    blocks: list[dict[str, Any]] = []
+    error: str | None = None
+    schema_upgrade_needed = False
+
+    try:
+        categories = repo.list_categories()
+        page = repo.get_page(page_id)
+        if not page:
+            return _redirect_with_flash(
+                "/pages", "Page not found.", "error", session=session, refreshed=refreshed
+            )
+        blocks = repo.list_blocks(page_id=page_id)
+    except CMSSchemaUpgradeNeeded as exc:
+        schema_upgrade_needed = True
+        error = str(exc)
+    except CMSDatabaseError as exc:
+        return _redirect_with_flash("/pages", str(exc), "error", session=session, refreshed=refreshed)
+
+    return _render(
+        request,
+        "page_builder.html",
+        {
+            "page_title": f"Page · {page.get('title', '')}" if page else "Page Builder",
+            "active_nav": "pages",
+            "sidebar_categories": categories,
+            "categories": categories,
+            "page": page,
+            "blocks": blocks,
+            "labels": SECTION_LABELS["general"],
+            "schema_upgrade_needed": schema_upgrade_needed,
+            "error": error,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/pages/{page_id}/edit")
+async def edit_page_submit(
+    request: Request,
+    page_id: str,
+    title: str = Form(""),
+    slug: str = Form(""),
+    description: str = Form(""),
+    category: str = Form(""),
+    status: str = Form("draft"),
+    seo_title: str = Form(""),
+    seo_description: str = Form(""),
+    sort_order: int = Form(0),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    try:
+        updated = repo.update_page(
+            page_id,
+            title=title,
+            slug=slug,
+            description=description,
+            category=category,
+            status=status,
+            seo_title=seo_title,
+            seo_description=seo_description,
+            sort_order=sort_order,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            f"/pages/{page_id}", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        f"/pages/{page_id}",
+        f'Page "{updated.get("title", title)}" settings updated.',
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.get("/pages/{page_id}/preview", response_class=HTMLResponse)
+async def preview_page(request: Request, page_id: str) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    try:
+        categories = repo.list_categories()
+        page = repo.get_page(page_id)
+        if not page:
+            return _redirect_with_flash(
+                "/pages", "Page not found.", "error", session=session, refreshed=refreshed
+            )
+        blocks = repo.list_blocks(page_id=page_id)
+    except CMSDatabaseError as exc:
+        return _redirect_with_flash("/pages", str(exc), "error", session=session, refreshed=refreshed)
+
+    categories_map = {c["slug"]: c["name"] for c in categories if c.get("slug")}
+    return _render(
+        request,
+        "page_preview.html",
+        {
+            "page_title": f"Preview · {page.get('title', '')}",
+            "active_nav": "pages",
+            "sidebar_categories": categories,
+            "page": page,
+            "blocks": blocks,
+            "category_name": categories_map.get(page.get("category") or "", page.get("category")),
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/pages/{page_id}/delete")
+async def delete_page(request: Request, page_id: str) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    try:
+        repo.delete_page(page_id)
+    except CMSDatabaseError as exc:
+        return _redirect_with_flash("/pages", str(exc), "error", session=session, refreshed=refreshed)
+
+    return _redirect_with_flash(
+        "/pages", "Page and its blocks deleted.", "success", session=session, refreshed=refreshed
+    )
+
+
+# ----------------------------------------------------------------------------
+# Content Blocks CRUD (Shared by Pages Builder & Category Sections)
+# ----------------------------------------------------------------------------
+@app.post("/blocks/new")
+async def create_block_submit(
+    request: Request,
+    page_id: str = Form(""),
+    category: str = Form(""),
+    block_type: str = Form("text"),
+    title: str = Form(""),
+    subtitle: str = Form(""),
+    content: str = Form(""),
+    media_url: str = Form(""),
+    thumbnail_url: str = Form(""),
+    status: str = Form("published"),
+    cta_label: str = Form(""),
+    cta_url: str = Form(""),
+    email: str = Form(""),
+    phone: str = Form(""),
+    location: str = Form(""),
+    badge: str = Form(""),
+    next_url: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    fallback = f"/pages/{page_id}" if page_id else (f"/sections/{category}" if category else "/")
+    redirect_to = _safe_next_url(next_url, fallback)
+    metadata = _parse_metadata(
+        cta_label=cta_label,
+        cta_url=cta_url,
+        email=email,
+        phone=phone,
+        location=location,
+        badge=badge,
+    )
+
+    try:
+        repo.create_block(
+            page_id=page_id or None,
+            category=category or None,
+            block_type=block_type,
+            title=title,
+            subtitle=subtitle,
+            content=content,
+            media_url=media_url,
+            thumbnail_url=thumbnail_url,
+            metadata=metadata,
+            status=status,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            redirect_to, str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        redirect_to,
+        f"{block_type.replace('_', ' ').title()} block added.",
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/blocks/{block_id}/edit")
+async def edit_block_submit(
+    request: Request,
+    block_id: str,
+    page_id: str = Form(""),
+    category: str = Form(""),
+    block_type: str = Form("text"),
+    title: str = Form(""),
+    subtitle: str = Form(""),
+    content: str = Form(""),
+    media_url: str = Form(""),
+    thumbnail_url: str = Form(""),
+    status: str = Form("published"),
+    cta_label: str = Form(""),
+    cta_url: str = Form(""),
+    email: str = Form(""),
+    phone: str = Form(""),
+    location: str = Form(""),
+    badge: str = Form(""),
+    next_url: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    fallback = f"/pages/{page_id}" if page_id else (f"/sections/{category}" if category else "/text-blocks")
+    redirect_to = _safe_next_url(next_url, fallback)
+    metadata = _parse_metadata(
+        cta_label=cta_label,
+        cta_url=cta_url,
+        email=email,
+        phone=phone,
+        location=location,
+        badge=badge,
+    )
+
+    try:
+        repo.update_block(
+            block_id,
+            page_id=page_id or None,
+            category=category or None,
+            block_type=block_type,
+            title=title,
+            subtitle=subtitle,
+            content=content,
+            media_url=media_url,
+            thumbnail_url=thumbnail_url,
+            metadata=metadata,
+            status=status,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            redirect_to, str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        redirect_to, "Block updated.", "success", session=session, refreshed=refreshed
+    )
+
+
+@app.post("/blocks/{block_id}/move")
+async def move_block_submit(
+    request: Request,
+    block_id: str,
+    direction: str = Form("up"),
+    scope_page_id: str = Form(""),
+    scope_category: str = Form(""),
+    next_url: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    fallback = f"/pages/{scope_page_id}" if scope_page_id else (
+        f"/sections/{scope_category}" if scope_category else "/"
+    )
+    redirect_to = _safe_next_url(next_url, fallback)
+    try:
+        repo.move_block(
+            block_id,
+            direction="up" if direction == "up" else "down",
+            scope_page_id=scope_page_id or None,
+            scope_category=scope_category or None,
+        )
+    except CMSDatabaseError as exc:
+        return _redirect_with_flash(
+            redirect_to, str(exc), "error", session=session, refreshed=refreshed
+        )
+    return _redirect_with_flash(
+        redirect_to, "Block order updated.", "info", session=session, refreshed=refreshed
+    )
+
+
+@app.post("/blocks/{block_id}/toggle")
+async def toggle_block_submit(
+    request: Request,
+    block_id: str,
+    next_url: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    redirect_to = _safe_next_url(next_url, "/")
+    try:
+        updated = repo.toggle_block_status(block_id)
+        label = (updated or {}).get("status", "updated")
+    except CMSDatabaseError as exc:
+        return _redirect_with_flash(
+            redirect_to, str(exc), "error", session=session, refreshed=refreshed
+        )
+    return _redirect_with_flash(
+        redirect_to, f"Block marked as {label}.", "success", session=session, refreshed=refreshed
+    )
+
+
+@app.post("/blocks/{block_id}/delete")
+async def delete_block_submit(
+    request: Request,
+    block_id: str,
+    next_url: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    redirect_to = _safe_next_url(next_url, "/")
+    try:
+        repo.delete_block(block_id)
+    except CMSDatabaseError as exc:
+        return _redirect_with_flash(
+            redirect_to, str(exc), "error", session=session, refreshed=refreshed
+        )
+    return _redirect_with_flash(
+        redirect_to, "Block deleted.", "success", session=session, refreshed=refreshed
+    )
+
+
+# ----------------------------------------------------------------------------
+# Text Blocks Library (All reusable text/copy/contact snippets across categories)
+# ----------------------------------------------------------------------------
+@app.get("/text-blocks", response_class=HTMLResponse)
+async def text_blocks_page(
+    request: Request,
+    category: str = "",
+    q: str = "",
+) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    categories: list[dict[str, Any]] = []
+    blocks: list[dict[str, Any]] = []
+    schema_upgrade_needed = False
+    error: str | None = None
+
+    try:
+        categories = repo.list_categories()
+        blocks = repo.list_blocks(
+            category=category or None,
+            block_types=["text", "heading", "contact_info", "button", "card"],
+            search=q,
+        )
+    except CMSSchemaUpgradeNeeded as exc:
+        schema_upgrade_needed = True
+        error = str(exc)
+    except CMSDatabaseError as exc:
+        error = str(exc)
+
+    categories_map = {c["slug"]: c["name"] for c in categories if c.get("slug")}
+
+    return _render(
+        request,
+        "text_blocks.html",
+        {
+            "page_title": "Text & Copy Library",
+            "active_nav": "text_blocks",
+            "sidebar_categories": categories,
+            "categories": categories,
+            "categories_map": categories_map,
+            "blocks": blocks,
+            "filter_category": category,
+            "filter_q": q,
+            "schema_upgrade_needed": schema_upgrade_needed,
+            "error": error,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+# ----------------------------------------------------------------------------
+# Posts Management (Blog / Articles — kept intact)
 # ----------------------------------------------------------------------------
 @app.get("/posts", response_class=HTMLResponse)
 async def list_posts(
@@ -448,6 +1145,7 @@ async def list_posts(
         {
             "page_title": "All Posts",
             "active_nav": "posts",
+            "sidebar_categories": categories,
             "posts": posts,
             "categories": categories,
             "categories_map": categories_map,
@@ -457,6 +1155,7 @@ async def list_posts(
             "error": error,
         },
         session=session,
+        repo=repo,
         refreshed=refreshed,
     )
 
@@ -467,13 +1166,7 @@ async def new_post_form(request: Request) -> Response:
     if not session or not repo:
         return _redirect_to_login()
 
-    categories: list[dict[str, Any]] = []
-    error: str | None = None
-    try:
-        categories = repo.list_categories()
-    except CMSDatabaseError as exc:
-        error = str(exc)
-
+    categories = _load_sidebar_categories(repo)
     post = {
         "id": None,
         "title": "",
@@ -490,12 +1183,14 @@ async def new_post_form(request: Request) -> Response:
         {
             "page_title": "Create Post",
             "active_nav": "new_post",
+            "sidebar_categories": categories,
             "mode": "create",
             "post": post,
             "categories": categories,
-            "error": error,
+            "error": None,
         },
         session=session,
+        repo=repo,
         refreshed=refreshed,
     )
 
@@ -538,23 +1233,21 @@ async def create_post_submit(
             featured_image_url=featured_image_url,
         )
     except (CMSValidationError, CMSDatabaseError) as exc:
-        categories = []
-        try:
-            categories = repo.list_categories()
-        except CMSDatabaseError:
-            pass
+        categories = _load_sidebar_categories(repo)
         return _render(
             request,
             "post_form.html",
             {
                 "page_title": "Create Post",
                 "active_nav": "new_post",
+                "sidebar_categories": categories,
                 "mode": "create",
                 "post": form_post,
                 "categories": categories,
                 "error": str(exc),
             },
             session=session,
+            repo=repo,
             refreshed=refreshed,
             status_code=400,
         )
@@ -592,12 +1285,14 @@ async def edit_post_form(request: Request, post_id: str) -> Response:
         {
             "page_title": f"Edit Post · {post.get('title', '')}",
             "active_nav": "posts",
+            "sidebar_categories": categories,
             "mode": "edit",
             "post": post,
             "categories": categories,
             "error": None,
         },
         session=session,
+        repo=repo,
         refreshed=refreshed,
     )
 
@@ -642,23 +1337,21 @@ async def edit_post_submit(
             featured_image_url=featured_image_url,
         )
     except (CMSValidationError, CMSDatabaseError) as exc:
-        categories = []
-        try:
-            categories = repo.list_categories()
-        except CMSDatabaseError:
-            pass
+        categories = _load_sidebar_categories(repo)
         return _render(
             request,
             "post_form.html",
             {
                 "page_title": "Edit Post",
                 "active_nav": "posts",
+                "sidebar_categories": categories,
                 "mode": "edit",
                 "post": form_post,
                 "categories": categories,
                 "error": str(exc),
             },
             session=session,
+            repo=repo,
             refreshed=refreshed,
             status_code=400,
         )
@@ -696,10 +1389,12 @@ async def preview_post(request: Request, post_id: str) -> Response:
         {
             "page_title": f"Preview · {post.get('title', '')}",
             "active_nav": "posts",
+            "sidebar_categories": categories,
             "post": post,
             "category_name": categories_map.get(post.get("category") or "", post.get("category")),
         },
         session=session,
+        repo=repo,
         refreshed=refreshed,
     )
 
@@ -743,10 +1438,12 @@ async def categories_page(request: Request) -> Response:
         {
             "page_title": "Categories",
             "active_nav": "categories",
+            "sidebar_categories": categories,
             "categories": categories,
             "error": error,
         },
         session=session,
+        repo=repo,
         refreshed=refreshed,
     )
 
@@ -756,6 +1453,9 @@ async def create_category(
     request: Request,
     name: str = Form(""),
     slug: str = Form(""),
+    description: str = Form(""),
+    section_type: str = Form("general"),
+    sort_order: int = Form(0),
 ) -> RedirectResponse:
     _require_same_origin(request)
     session, repo, refreshed = _resolve_auth(request)
@@ -763,7 +1463,13 @@ async def create_category(
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
     try:
-        created = repo.create_category(name=name, slug=slug)
+        created = repo.create_category(
+            name=name,
+            slug=slug,
+            description=description,
+            section_type=section_type,
+            sort_order=sort_order,
+        )
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
             "/categories", str(exc), "error", session=session, refreshed=refreshed
@@ -784,6 +1490,9 @@ async def edit_category(
     category_id: str,
     name: str = Form(""),
     slug: str = Form(""),
+    description: str = Form(""),
+    section_type: str = Form("general"),
+    sort_order: int = Form(0),
 ) -> RedirectResponse:
     _require_same_origin(request)
     session, repo, refreshed = _resolve_auth(request)
@@ -791,7 +1500,14 @@ async def edit_category(
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
     try:
-        updated = repo.update_category(category_id=category_id, name=name, slug=slug)
+        updated = repo.update_category(
+            category_id=category_id,
+            name=name,
+            slug=slug,
+            description=description,
+            section_type=section_type,
+            sort_order=sort_order,
+        )
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
             "/categories", str(exc), "error", session=session, refreshed=refreshed
@@ -822,7 +1538,7 @@ async def delete_category(request: Request, category_id: str) -> RedirectRespons
 
     return _redirect_with_flash(
         "/categories",
-        "Category deleted. Any linked posts are now uncategorized.",
+        "Category deleted. Any linked content is now uncategorized.",
         "success",
         session=session,
         refreshed=refreshed,
@@ -830,57 +1546,105 @@ async def delete_category(request: Request, category_id: str) -> RedirectRespons
 
 
 # ----------------------------------------------------------------------------
-# Media Library & Storage Upload
+# Upgraded Media Library (Images, Videos, Documents & External Video URLs)
 # ----------------------------------------------------------------------------
 @app.get("/media", response_class=HTMLResponse)
-async def media_page(request: Request) -> Response:
+async def media_page(
+    request: Request,
+    type: str = "",
+    category: str = "",
+    q: str = "",
+) -> Response:
     session, repo, refreshed = _resolve_auth(request)
     if not session or not repo:
         return _redirect_to_login()
 
+    categories: list[dict[str, Any]] = []
+    all_media: list[dict[str, Any]] = []
     media_items: list[dict[str, Any]] = []
     error: str | None = None
     try:
-        media_items = repo.list_media()
+        categories = repo.list_categories()
+        all_media = repo.list_media()
+        media_items = repo.list_media(media_type=type, category=category, search=q)
     except CMSDatabaseError as exc:
         error = str(exc)
+
+    counts = {
+        "all": len(all_media),
+        "image": sum(1 for m in all_media if m.get("media_type") == "image"),
+        "video": sum(1 for m in all_media if m.get("media_type") == "video"),
+        "document": sum(1 for m in all_media if m.get("media_type") == "document"),
+    }
+    categories_map = {c["slug"]: c["name"] for c in categories if c.get("slug")}
+
+    active_nav = "media"
+    if type == "image":
+        active_nav = "media_images"
+    elif type == "video":
+        active_nav = "media_videos"
+
+    title_map = {
+        "image": "Images Library",
+        "video": "Videos Library",
+        "document": "Documents Library",
+    }
 
     return _render(
         request,
         "media.html",
         {
-            "page_title": "Media Library",
-            "active_nav": "media",
+            "page_title": title_map.get(type, "Media Library"),
+            "active_nav": active_nav,
+            "sidebar_categories": categories,
+            "categories": categories,
+            "categories_map": categories_map,
             "media_items": media_items,
+            "counts": counts,
+            "filter_type": type,
+            "filter_category": category,
+            "filter_q": q,
             "max_upload_mb": settings.max_upload_bytes // (1024 * 1024),
             "error": error,
         },
         session=session,
+        repo=repo,
         refreshed=refreshed,
     )
 
 
 @app.post("/media/upload")
-async def media_upload(request: Request, file: UploadFile = File(...)) -> RedirectResponse:
+async def media_upload(
+    request: Request,
+    file: UploadFile = File(...),
+    category: str = Form(""),
+    alt_text: str = Form(""),
+    caption: str = Form(""),
+    next_url: str = Form(""),
+) -> RedirectResponse:
     _require_same_origin(request)
     session, repo, refreshed = _resolve_auth(request)
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
+    redirect_to = _safe_next_url(next_url, "/media")
     try:
         content = await file.read(settings.max_upload_bytes + 1)
         uploaded = repo.upload_media(
             filename=file.filename or "upload.png",
             content=content,
             content_type=file.content_type,
+            category=category,
+            alt_text=alt_text,
+            caption=caption,
         )
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
-            "/media", str(exc), "error", session=session, refreshed=refreshed
+            redirect_to, str(exc), "error", session=session, refreshed=refreshed
         )
 
     return _redirect_with_flash(
-        "/media",
+        redirect_to,
         f'Uploaded "{uploaded.get("file_name", file.filename)}".',
         "success",
         session=session,
@@ -888,35 +1652,82 @@ async def media_upload(request: Request, file: UploadFile = File(...)) -> Redire
     )
 
 
-@app.post("/media/{media_id}/delete")
-async def media_delete(request: Request, media_id: str) -> RedirectResponse:
+@app.post("/media/external")
+async def media_add_external(
+    request: Request,
+    file_name: str = Form(""),
+    file_url: str = Form(""),
+    media_type: str = Form("video"),
+    category: str = Form(""),
+    caption: str = Form(""),
+    next_url: str = Form(""),
+) -> RedirectResponse:
     _require_same_origin(request)
     session, repo, refreshed = _resolve_auth(request)
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
+    redirect_to = _safe_next_url(next_url, "/media?type=video")
+    try:
+        saved = repo.add_external_media(
+            file_name=file_name,
+            file_url=file_url,
+            media_type=media_type,
+            category=category,
+            caption=caption,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            redirect_to, str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        redirect_to,
+        f'Added "{saved.get("file_name", "external media")}" to library.',
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/media/{media_id}/delete")
+async def media_delete(
+    request: Request,
+    media_id: str,
+    next_url: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    redirect_to = _safe_next_url(next_url, "/media")
     try:
         repo.delete_media(media_id)
     except CMSDatabaseError as exc:
         return _redirect_with_flash(
-            "/media", str(exc), "error", session=session, refreshed=refreshed
+            redirect_to, str(exc), "error", session=session, refreshed=refreshed
         )
 
     return _redirect_with_flash(
-        "/media", "Media file deleted.", "success", session=session, refreshed=refreshed
+        redirect_to, "Media item deleted.", "success", session=session, refreshed=refreshed
     )
 
 
 # ----------------------------------------------------------------------------
-# Lightweight JSON API for Post Editor Media Picker & Inline Uploads
+# Authenticated JSON API for Pickers & Inline Uploads
 # ----------------------------------------------------------------------------
 @app.get("/api/media")
-async def api_list_media(request: Request) -> JSONResponse:
+async def api_list_media(
+    request: Request,
+    type: str = "",
+    category: str = "",
+) -> JSONResponse:
     session, repo, refreshed = _resolve_auth(request)
     if not session or not repo:
         return JSONResponse({"error": "Authentication required."}, status_code=401)
     try:
-        items = repo.list_media()
+        items = repo.list_media(media_type=type, category=category)
     except CMSDatabaseError as exc:
         return JSONResponse({"error": str(exc)}, status_code=500)
     response = JSONResponse({"items": items})
@@ -926,7 +1737,11 @@ async def api_list_media(request: Request) -> JSONResponse:
 
 
 @app.post("/api/media/upload")
-async def api_upload_media(request: Request, file: UploadFile = File(...)) -> JSONResponse:
+async def api_upload_media(
+    request: Request,
+    file: UploadFile = File(...),
+    category: str = Form(""),
+) -> JSONResponse:
     _require_same_origin(request)
     session, repo, refreshed = _resolve_auth(request)
     if not session or not repo:
@@ -937,6 +1752,7 @@ async def api_upload_media(request: Request, file: UploadFile = File(...)) -> JS
             filename=file.filename or "upload.png",
             content=content,
             content_type=file.content_type,
+            category=category,
         )
     except CMSValidationError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
@@ -947,3 +1763,80 @@ async def api_upload_media(request: Request, file: UploadFile = File(...)) -> JS
     if refreshed:
         _set_session_cookie(response, session)
     return response
+
+
+# ----------------------------------------------------------------------------
+# Public Read-Only Headless CMS JSON API (for your dynamic frontend website)
+# ----------------------------------------------------------------------------
+@app.get("/api/public/overview")
+async def api_public_overview() -> JSONResponse:
+    if not settings.is_configured:
+        return _public_cors_json({"error": "Supabase is not configured."}, status_code=503)
+    try:
+        repo = _public_repo()
+        categories = repo.list_categories(include_counts=False)
+        pages = repo.list_pages(status="published", include_block_counts=True)
+    except CMSDatabaseError as exc:
+        return _public_cors_json({"error": str(exc)}, status_code=500)
+    return _public_cors_json({"categories": categories, "pages": pages})
+
+
+@app.get("/api/public/sections/{category_slug}")
+async def api_public_section(category_slug: str) -> JSONResponse:
+    if not settings.is_configured:
+        return _public_cors_json({"error": "Supabase is not configured."}, status_code=503)
+    try:
+        repo = _public_repo()
+        category = repo.get_category_by_slug(category_slug)
+        if not category:
+            return _public_cors_json({"error": "Section category not found."}, status_code=404)
+        blocks = repo.list_blocks(category=category_slug, status="published")
+        media = repo.list_media(category=category_slug)
+    except CMSDatabaseError as exc:
+        return _public_cors_json({"error": str(exc)}, status_code=500)
+    return _public_cors_json(
+        {
+            "category": category,
+            "blocks": blocks,
+            "media": media,
+        }
+    )
+
+
+@app.get("/api/public/pages")
+async def api_public_pages(category: str = "") -> JSONResponse:
+    if not settings.is_configured:
+        return _public_cors_json({"error": "Supabase is not configured."}, status_code=503)
+    try:
+        repo = _public_repo()
+        pages = repo.list_pages(status="published", category=category, include_block_counts=True)
+    except CMSDatabaseError as exc:
+        return _public_cors_json({"error": str(exc)}, status_code=500)
+    return _public_cors_json({"pages": pages})
+
+
+@app.get("/api/public/pages/{slug}")
+async def api_public_page_detail(slug: str) -> JSONResponse:
+    if not settings.is_configured:
+        return _public_cors_json({"error": "Supabase is not configured."}, status_code=503)
+    try:
+        repo = _public_repo()
+        page = repo.get_page_by_slug(slug)
+        if not page or page.get("status") != "published":
+            return _public_cors_json({"error": "Published page not found."}, status_code=404)
+        blocks = repo.list_blocks(page_id=page["id"], status="published")
+    except CMSDatabaseError as exc:
+        return _public_cors_json({"error": str(exc)}, status_code=500)
+    return _public_cors_json({"page": page, "blocks": blocks})
+
+
+@app.get("/api/public/media")
+async def api_public_media(type: str = "", category: str = "") -> JSONResponse:
+    if not settings.is_configured:
+        return _public_cors_json({"error": "Supabase is not configured."}, status_code=503)
+    try:
+        repo = _public_repo()
+        items = repo.list_media(media_type=type, category=category)
+    except CMSDatabaseError as exc:
+        return _public_cors_json({"error": str(exc)}, status_code=500)
+    return _public_cors_json({"items": items})

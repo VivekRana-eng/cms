@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/pages" class="btn btn-secondary">All Pages</a>
+<a href="/pages/{{ page.id }}" class="btn btn-primary">Back to Builder</a>
+{% endblock %}
+
+{% block content %}
+<article class="card article-preview-card">
+    <header class="article-header">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge badge-{{ page.status }}"><span class="badge-dot"></span>{{ page.status | capitalize }}</span>
+            {% if category_name %}
+            <span class="badge badge-category">{{ category_name }}</span>
+            {% endif %}
+            <span class="mono text-muted">/{{ page.slug }}</span>
+        </div>
+        <h1>{{ page.title }}</h1>
+        {% if page.description %}
+        <p class="text-muted" style="margin:6px 0 0;font-size:15px;">{{ page.description }}</p>
+        {% endif %}
+    </header>
+
+    <div class="article-body">
+        {% if blocks %}
+            {% for block in blocks %}
+            {% set meta = block.metadata or {} %}
+            {% set embed_url = block.media_url | video_embed %}
+            <section class="preview-block">
+                {% if block.block_type == 'heading' %}
+                    <h2 style="margin:0 0 6px;font-size:24px;letter-spacing:-0.02em;">{{ block.title }}</h2>
+                    {% if block.subtitle %}<p class="text-muted" style="margin:0;">{{ block.subtitle }}</p>{% endif %}
+                {% elif block.block_type == 'image' and block.media_url %}
+                    <figure style="margin:0;">
+                        <img src="{{ block.media_url }}" alt="{{ block.title or 'Image' }}" style="width:100%;border-radius:var(--radius-md);">
+                        {% if block.title or block.content %}
+                        <figcaption class="text-muted" style="font-size:13px;margin-top:8px;">
+                            {% if block.title %}<strong>{{ block.title }}</strong> — {% endif %}{{ block.content }}
+                        </figcaption>
+                        {% endif %}
+                    </figure>
+                {% elif block.block_type == 'video' and block.media_url %}
+                    {% if block.title %}<h3 style="margin:0 0 8px;">{{ block.title }}</h3>{% endif %}
+                    {% if embed_url %}
+                    <div class="video-frame" style="aspect-ratio:16/9;">
+                        <iframe src="{{ embed_url }}" title="{{ block.title or 'Video' }}" frameborder="0" allowfullscreen loading="lazy"></iframe>
+                    </div>
+                    {% else %}
+                    <video src="{{ block.media_url }}" {% if block.thumbnail_url %}poster="{{ block.thumbnail_url }}"{% endif %} controls style="width:100%;border-radius:var(--radius-md);background:#0f172a;"></video>
+                    {% endif %}
+                    {% if block.content %}<div class="prose" style="margin-top:8px;">{{ block.content | markdown_safe | safe }}</div>{% endif %}
+                {% elif block.block_type == 'button' %}
+                    <a href="{{ meta.get('cta_url') or block.media_url or '#' }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                        {{ meta.get('cta_label') or block.title or 'Click Here' }} →
+                    </a>
+                {% else %}
+                    {% if block.block_type == 'card' and block.media_url %}
+                    <img src="{{ block.media_url }}" alt="{{ block.title }}" style="width:100%;max-height:260px;object-fit:cover;border-radius:var(--radius-md);margin-bottom:12px;">
+                    {% endif %}
+                    {% if block.title %}<h3 style="margin:0 0 4px;">{{ block.title }}</h3>{% endif %}
+                    {% if block.subtitle %}<div class="block-subtitle">{{ block.subtitle }}</div>{% endif %}
+                    {% if block.content %}<div class="prose">{{ block.content | markdown_safe | safe }}</div>{% endif %}
+                    {% if meta.get('email') or meta.get('phone') or meta.get('location') %}
+                    <div class="contact-chips" style="margin-top:10px;">
+                        {% if meta.get('email') %}<span class="contact-chip">Email: {{ meta.get('email') }}</span>{% endif %}
+                        {% if meta.get('phone') %}<span class="contact-chip">Phone: {{ meta.get('phone') }}</span>{% endif %}
+                        {% if meta.get('location') %}<span class="contact-chip">Location: {{ meta.get('location') }}</span>{% endif %}
+                    </div>
+                    {% endif %}
+                    {% if meta.get('cta_url') %}
+                    <div style="margin-top:12px;">
+                        <a href="{{ meta.get('cta_url') }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+                            {{ meta.get('cta_label') or 'Learn More' }} →
+                        </a>
+                    </div>
+                    {% endif %}
+                {% endif %}
+            </section>
+            {% endfor %}
+        {% else %}
+        <div class="empty-state">
+            <h3>No content blocks yet</h3>
+            <a href="/pages/{{ page.id }}" class="btn btn-primary">Add Blocks</a>
+        </div>
+        {% endif %}
+    </div>
+</article>
+{% endblock %}

@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/pages" class="btn btn-secondary">Back to Pages</a>
+{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:720px;margin:0 auto;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Create a Dynamic Page</h2>
+            <p class="card-subtitle">After creating the page, you'll add any mix of Text, Heading, Image, Video, Card, Button, or Contact blocks.</p>
+        </div>
+    </div>
+    <div class="card-body">
+        <form action="/pages/new" method="post">
+            <div class="form-group">
+                <label class="label" for="page-title">Page Title</label>
+                <input
+                    id="page-title"
+                    name="title"
+                    type="text"
+                    class="input input-title"
+                    placeholder="e.g. Home, About Us, APS Careers, Solar Project..."
+                    data-slug-target="#page-slug"
+                    required
+                    autofocus
+                >
+            </div>
+
+            <div class="form-row-2">
+                <div class="form-group">
+                    <label class="label" for="page-slug">
+                        <span>URL Slug</span>
+                        <span class="label-hint">Auto-generated</span>
+                    </label>
+                    <input id="page-slug" name="slug" type="text" class="input input-mono" placeholder="about-us">
+                </div>
+                <div class="form-group">
+                    <label class="label" for="page-category">Linked Category (Optional)</label>
+                    <select id="page-category" name="category" class="select">
+                        <option value="">None / Standalone</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat.slug }}" {% if preset_category == cat.slug %}selected{% endif %}>{{ cat.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="label" for="page-desc">Short Description (Optional)</label>
+                <textarea id="page-desc" name="description" class="textarea" rows="2" placeholder="What is this page about?"></textarea>
+            </div>
+
+            <div class="form-row-2">
+                <div class="form-group">
+                    <label class="label" for="page-status">Status</label>
+                    <select id="page-status" name="status" class="select">
+                        <option value="draft" selected>Draft</option>
+                        <option value="published">Published</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="label" for="page-order">Sort Order</label>
+                    <input id="page-order" name="sort_order" type="number" class="input" value="0" min="0">
+                </div>
+            </div>
+
+            <div class="form-row-2">
+                <div class="form-group">
+                    <label class="label" for="page-seo-title">SEO Title (Optional)</label>
+                    <input id="page-seo-title" name="seo_title" type="text" class="input" placeholder="Shown in browser tab / search">
+                </div>
+                <div class="form-group">
+                    <label class="label" for="page-seo-desc">SEO Description (Optional)</label>
+                    <input id="page-seo-desc" name="seo_description" type="text" class="input" placeholder="Short meta description">
+                </div>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;">
+                <a href="/pages" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Create Page &amp; Add Blocks →</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

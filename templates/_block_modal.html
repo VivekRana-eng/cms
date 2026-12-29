@@ -1,0 +1,126 @@
+{# Shared Add/Edit Content Block Modal for Section Workspace, Page Builder & Text Library #}
+<div class="modal-overlay" id="block-modal" role="dialog" aria-modal="true" aria-labelledby="block-modal-title">
+    <div class="modal modal-lg">
+        <div class="modal-header">
+            <h3 id="block-modal-title">Add Content Block</h3>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <form id="block-modal-form" method="post" action="/blocks/new">
+            <input type="hidden" name="page_id" id="blk-page-id" value="{{ default_page_id or '' }}">
+            <input type="hidden" name="next_url" id="blk-next-url" value="{{ current_url }}">
+
+            <div class="modal-body">
+                <!-- Block Type Selector -->
+                <div class="form-group">
+                    <span class="label">Content Type</span>
+                    <div class="block-type-picker" role="radiogroup" aria-label="Block type">
+                        {% for btype, blabel in [
+                            ('text', 'Text'),
+                            ('heading', 'Heading'),
+                            ('image', 'Image'),
+                            ('video', 'Video'),
+                            ('card', 'Item / Card'),
+                            ('button', 'Button / Link'),
+                            ('contact_info', 'Contact Info')
+                        ] %}
+                        <label class="type-pill">
+                            <input type="radio" name="block_type" value="{{ btype }}" {% if btype == 'text' %}checked{% endif %}>
+                            <span>{{ blabel }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label class="label" for="blk-title">{{ (labels or {}).get('title_label', 'Title / Headline') }}</label>
+                        <input id="blk-title" name="title" type="text" class="input" placeholder="e.g. Our Mission / John Doe / Project Alpha">
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="blk-subtitle">{{ (labels or {}).get('subtitle_label', 'Subtitle / Role / Label') }}</label>
+                        <input id="blk-subtitle" name="subtitle" type="text" class="input" placeholder="Optional subtitle, job title, or tagline">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="label" for="blk-content">{{ (labels or {}).get('content_label', 'Content / Description (Markdown)') }}</label>
+                    <textarea id="blk-content" name="content" class="textarea" rows="5" placeholder="Write text, description, bio, or details in Markdown..."></textarea>
+                </div>
+
+                <!-- Media URL (shown prominently for image, video, card) -->
+                <div class="form-group" id="blk-media-group">
+                    <label class="label" for="blk-media-url">
+                        <span id="blk-media-label">Image or Video URL</span>
+                        <span class="label-hint">Upload, pick from library, or paste YouTube / Vimeo / MP4 URL</span>
+                    </label>
+                    <div class="input-group">
+                        <input id="blk-media-url" name="media_url" type="url" class="input input-mono" placeholder="https://...">
+                        <button type="button" class="btn btn-secondary" data-open-media-picker="block_media">
+                            Pick / Upload
+                        </button>
+                    </div>
+                </div>
+
+                <div class="form-group" id="blk-thumb-group">
+                    <label class="label" for="blk-thumb-url">Thumbnail / Poster URL (Optional)</label>
+                    <input id="blk-thumb-url" name="thumbnail_url" type="url" class="input input-mono" placeholder="https://... (optional poster image for video)">
+                </div>
+
+                <!-- Flexible Metadata Fields -->
+                <div class="form-row-2" id="blk-cta-group">
+                    <div class="form-group">
+                        <label class="label" for="blk-cta-label">Button / Link Label (Optional)</label>
+                        <input id="blk-cta-label" name="cta_label" type="text" class="input" placeholder="e.g. Learn More, View Live">
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="blk-cta-url">Button / Link URL (Optional)</label>
+                        <input id="blk-cta-url" name="cta_url" type="url" class="input input-mono" placeholder="https://...">
+                    </div>
+                </div>
+
+                <div class="form-row-3" id="blk-contact-group">
+                    <div class="form-group">
+                        <label class="label" for="blk-email">Email</label>
+                        <input id="blk-email" name="email" type="email" class="input" placeholder="hello@company.com">
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="blk-phone">Phone</label>
+                        <input id="blk-phone" name="phone" type="text" class="input" placeholder="+91 98765 43210">
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="blk-location">Location / Address</label>
+                        <input id="blk-location" name="location" type="text" class="input" placeholder="City, Country">
+                    </div>
+                </div>
+
+                <div class="form-row-3">
+                    <div class="form-group">
+                        <label class="label" for="blk-category">Category / Section</label>
+                        <select id="blk-category" name="category" class="select">
+                            <option value="">None / Uncategorized</option>
+                            {% for cat in categories %}
+                            <option value="{{ cat.slug }}" {% if default_category == cat.slug %}selected{% endif %}>{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="blk-badge">Badge / Tag (Optional)</label>
+                        <input id="blk-badge" name="badge" type="text" class="input" placeholder="e.g. Featured, New, Active">
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="blk-status">Status</label>
+                        <select id="blk-status" name="status" class="select">
+                            <option value="published" selected>Published</option>
+                            <option value="draft">Draft</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary" id="block-modal-submit">Save Block</button>
+            </div>
+        </form>
+    </div>
+</div>

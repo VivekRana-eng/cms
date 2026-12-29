@@ -25,12 +25,11 @@
                 </div>
                 <div class="brand-text">
                     <span class="brand-name">{{ app_name }}</span>
-                    <span class="brand-sub">Supabase Studio CMS</span>
+                    <span class="brand-sub">Dynamic Headless CMS</span>
                 </div>
             </div>
 
             <nav class="sidebar-nav">
-                <span class="nav-section-label">Dashboard</span>
                 <a href="/" class="nav-link {% if active_nav == 'overview' %}active{% endif %}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="3" y="3" width="7" height="7" rx="1"/>
@@ -41,39 +40,89 @@
                     Overview
                 </a>
 
-                <span class="nav-section-label">Content</span>
-                <a href="/posts" class="nav-link {% if active_nav == 'posts' %}active{% endif %}">
+                <span class="nav-section-label">Website Sections</span>
+                {% if sidebar_categories %}
+                    {% for cat in sidebar_categories %}
+                    <a href="/sections/{{ cat.slug }}" class="nav-link {% if active_nav == 'section:' ~ cat.slug %}active{% endif %}">
+                        {% if cat.section_type == 'company' %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01"/>
+                        </svg>
+                        {% elif cat.section_type == 'staff' %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                        </svg>
+                        {% elif cat.section_type == 'projects' %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                        </svg>
+                        {% elif cat.section_type == 'services' %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>
+                        </svg>
+                        {% elif cat.section_type == 'contact' %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
+                        </svg>
+                        {% else %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>
+                        </svg>
+                        {% endif %}
+                        <span class="nav-truncate">{{ cat.name }}</span>
+                    </a>
+                    {% endfor %}
+                {% else %}
+                    <a href="/categories" class="nav-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        Add Categories
+                    </a>
+                {% endif %}
+
+                <span class="nav-section-label">Structure</span>
+                <a href="/pages" class="nav-link {% if active_nav == 'pages' %}active{% endif %}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                        <polyline points="14 2 14 8 20 8"/>
-                        <line x1="16" y1="13" x2="8" y2="13"/>
-                        <line x1="16" y1="17" x2="8" y2="17"/>
+                        <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
                     </svg>
-                    All Posts
+                    Pages
                 </a>
-                <a href="/posts/new" class="nav-link {% if active_nav == 'new_post' %}active{% endif %}">
+                <a href="/text-blocks" class="nav-link {% if active_nav == 'text_blocks' %}active{% endif %}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 20h9"/>
-                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                        <polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>
                     </svg>
-                    Create Post
+                    Text &amp; Copy
                 </a>
                 <a href="/categories" class="nav-link {% if active_nav == 'categories' %}active{% endif %}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
-                        <line x1="7" y1="7" x2="7.01" y2="7"/>
+                        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>
                     </svg>
                     Categories
+                </a>
+                <a href="/posts" class="nav-link {% if active_nav in ('posts', 'new_post') %}active{% endif %}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+                    </svg>
+                    Blog Posts
                 </a>
 
                 <span class="nav-section-label">Assets</span>
                 <a href="/media" class="nav-link {% if active_nav == 'media' %}active{% endif %}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                        <circle cx="8.5" cy="8.5" r="1.5"/>
-                        <polyline points="21 15 16 10 5 21"/>
+                        <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
                     </svg>
-                    Media Library
+                    All Media
+                </a>
+                <a href="/media?type=image" class="nav-link {% if active_nav == 'media_images' %}active{% endif %}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-6 6-2-2-5 5"/>
+                    </svg>
+                    Images
+                </a>
+                <a href="/media?type=video" class="nav-link {% if active_nav == 'media_videos' %}active{% endif %}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>
+                    </svg>
+                    Videos
                 </a>
             </nav>
 
@@ -89,9 +138,7 @@
                 <form action="/logout" method="post">
                     <button type="submit" class="btn-signout">
                         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-                            <polyline points="16 17 21 12 16 7"/>
-                            <line x1="21" y1="12" x2="9" y2="12"/>
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
                         </svg>
                         Sign Out
                     </button>
@@ -106,33 +153,40 @@
                 <div class="topbar-left">
                     <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Open menu">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="3" y1="12" x2="21" y2="12"/>
-                            <line x1="3" y1="6" x2="21" y2="6"/>
-                            <line x1="3" y1="18" x2="21" y2="18"/>
+                            <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
                         </svg>
                     </button>
                     <h1 class="topbar-title">{{ page_title }}</h1>
                 </div>
                 <div class="topbar-actions">
                     {% block topbar_actions %}
-                    <a href="/posts/new" class="btn btn-primary">
+                    <a href="/pages/new" class="btn btn-primary">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="12" y1="5" x2="12" y2="19"/>
-                            <line x1="5" y1="12" x2="19" y2="12"/>
+                            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
                         </svg>
-                        New Post
+                        Add New Page
                     </a>
                     {% endblock %}
                 </div>
             </header>
 
             <main class="content-container">
-                {% if error %}
+                {% if schema_upgrade_needed %}
+                <div class="alert alert-warning" role="alert">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px;">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                    <span>
+                        <strong>Database upgrade needed:</strong> Run
+                        <code>supabase/migrations/20261229113000_dynamic_cms_upgrade.sql</code> in your Supabase SQL Editor to enable dynamic Pages, Content Blocks (text/image/video/cards), and the 5 website section categories.
+                    </span>
+                </div>
+                {% endif %}
+
+                {% if error and not schema_upgrade_needed %}
                 <div class="alert alert-error" role="alert">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px;">
-                        <circle cx="12" cy="12" r="10"/>
-                        <line x1="12" y1="8" x2="12" y2="12"/>
-                        <line x1="12" y1="16" x2="12.01" y2="16"/>
+                        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
                     </svg>
                     <span>{{ error }}</span>
                 </div>
@@ -158,8 +212,38 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
                 <form id="delete-modal-form" method="post" action="#">
+                    <input type="hidden" name="next_url" id="delete-modal-next" value="">
                     <button type="submit" class="btn btn-danger">Delete</button>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Global Media Picker Modal (supports Images & Videos) -->
+    <div class="modal-overlay" id="media-picker-modal" role="dialog" aria-modal="true" aria-labelledby="media-picker-title">
+        <div class="modal modal-lg">
+            <div class="modal-header">
+                <h3 id="media-picker-title">Select or Upload Media</h3>
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+                        Upload File
+                        <input type="file" id="media-picker-upload" accept="image/*,video/*,.pdf" hidden>
+                    </label>
+                    <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <div class="pill-tabs" style="margin-bottom:14px;">
+                    <button type="button" class="pill-tab active" data-picker-filter="">All</button>
+                    <button type="button" class="pill-tab" data-picker-filter="image">Images</button>
+                    <button type="button" class="pill-tab" data-picker-filter="video">Videos</button>
+                </div>
+                <div class="picker-grid" id="media-picker-grid">
+                    <p class="text-muted">Loading media...</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Close</button>
             </div>
         </div>
     </div>

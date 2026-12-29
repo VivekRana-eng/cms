@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block topbar_actions %}
-<a href="/posts/new" class="btn btn-primary">New Post</a>
+<a href="/pages/new" class="btn btn-primary">+ Add New Page</a>
 {% endblock %}
 
 {% block content %}
@@ -10,20 +10,20 @@
     <div class="card">
         <div class="card-header">
             <div>
-                <h2 class="card-title">Add Category</h2>
-                <p class="card-subtitle">Organize posts into reusable topics</p>
+                <h2 class="card-title">Add Website Category</h2>
+                <p class="card-subtitle">Each category automatically becomes a dynamic sidebar section</p>
             </div>
         </div>
         <div class="card-body">
             <form action="/categories" method="post">
                 <div class="form-group">
-                    <label class="label" for="cat-name">Name</label>
+                    <label class="label" for="cat-name">Category Name</label>
                     <input
                         id="cat-name"
                         name="name"
                         type="text"
                         class="input"
-                        placeholder="e.g. Case Studies"
+                        placeholder="e.g. Testimonials, Careers, FAQs"
                         data-slug-target="#cat-slug"
                         required
                     >
@@ -33,13 +33,26 @@
                         <span>Slug</span>
                         <span class="label-hint">Auto-generated</span>
                     </label>
-                    <input
-                        id="cat-slug"
-                        name="slug"
-                        type="text"
-                        class="input input-mono"
-                        placeholder="case-studies"
-                    >
+                    <input id="cat-slug" name="slug" type="text" class="input input-mono" placeholder="testimonials">
+                </div>
+                <div class="form-group">
+                    <label class="label" for="cat-type">Section Template Type</label>
+                    <select id="cat-type" name="section_type" class="select">
+                        <option value="general">General Content</option>
+                        <option value="company">About / Company Info</option>
+                        <option value="staff">Staff / Team Profiles</option>
+                        <option value="projects">Projects / Portfolio</option>
+                        <option value="services">Services / Offerings</option>
+                        <option value="contact">Contact / Locations</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="label" for="cat-desc">Description</label>
+                    <textarea id="cat-desc" name="description" class="textarea" rows="2" placeholder="What info belongs in this section?"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="label" for="cat-order">Display Order</label>
+                    <input id="cat-order" name="sort_order" type="number" class="input" value="0" min="0">
                 </div>
                 <button type="submit" class="btn btn-primary w-full">Create Category</button>
             </form>
@@ -50,8 +63,8 @@
     <div class="card">
         <div class="card-header">
             <div>
-                <h2 class="card-title">All Categories</h2>
-                <p class="card-subtitle">{{ categories | length }} total categories</p>
+                <h2 class="card-title">All Categories &amp; Sections</h2>
+                <p class="card-subtitle">{{ categories | length }} sections configured</p>
             </div>
         </div>
 
@@ -60,24 +73,31 @@
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Name</th>
-                        <th>Slug</th>
-                        <th>Posts</th>
+                        <th>Section</th>
+                        <th>Type</th>
+                        <th>Contents</th>
                         <th class="text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for cat in categories %}
                     <tr>
-                        <td style="font-weight:600;">{{ cat.name }}</td>
-                        <td><span class="badge badge-category mono">{{ cat.slug }}</span></td>
                         <td>
-                            <a href="/posts?category={{ cat.slug }}" class="text-muted" style="text-decoration:underline;">
-                                {{ cat.post_count | default(0) }} posts
-                            </a>
+                            <a href="/sections/{{ cat.slug }}" class="post-title-link">{{ cat.name }}</a>
+                            <span class="post-slug">/{{ cat.slug }}</span>
+                            {% if cat.description %}
+                            <div class="text-muted" style="font-size:12px;margin-top:2px;">{{ cat.description }}</div>
+                            {% endif %}
+                        </td>
+                        <td><span class="badge badge-category">{{ cat.section_type | capitalize }}</span></td>
+                        <td style="white-space:nowrap;font-size:12.5px;color:var(--text-secondary);">
+                            <strong>{{ cat.block_count | default(0) }}</strong> blocks ·
+                            <strong>{{ cat.media_count | default(0) }}</strong> media ·
+                            <strong>{{ cat.post_count | default(0) }}</strong> posts
                         </td>
                         <td>
                             <div class="row-actions">
+                                <a href="/sections/{{ cat.slug }}" class="btn btn-primary btn-sm">Open</a>
                                 <button
                                     type="button"
                                     class="btn btn-secondary btn-sm"
@@ -85,6 +105,9 @@
                                     data-id="{{ cat.id }}"
                                     data-name="{{ cat.name }}"
                                     data-slug="{{ cat.slug }}"
+                                    data-description="{{ cat.description or '' }}"
+                                    data-section-type="{{ cat.section_type or 'general' }}"
+                                    data-sort-order="{{ cat.sort_order | default(0) }}"
                                 >
                                     Edit
                                 </button>
@@ -94,7 +117,7 @@
                                     data-confirm-delete
                                     data-action="/categories/{{ cat.id }}/delete"
                                     data-title="Delete category?"
-                                    data-message="Delete &ldquo;{{ cat.name }}&rdquo;? Any posts assigned to it will become uncategorized."
+                                    data-message="Delete &ldquo;{{ cat.name }}&rdquo;? Linked content will stay safe as uncategorized."
                                 >
                                     Delete
                                 </button>
@@ -107,10 +130,6 @@
         </div>
         {% else %}
         <div class="empty-state">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
-                <line x1="7" y1="7" x2="7.01" y2="7"/>
-            </svg>
             <h3>No categories yet</h3>
             <p>Add your first category using the form on the left.</p>
         </div>
@@ -135,9 +154,25 @@
                     <label class="label" for="edit-cat-slug">Slug</label>
                     <input id="edit-cat-slug" name="slug" type="text" class="input input-mono" required>
                 </div>
-                <p class="text-muted mb-0" style="font-size:12px;">
-                    Updating the slug automatically updates linked posts via foreign key cascade.
-                </p>
+                <div class="form-group">
+                    <label class="label" for="edit-cat-type">Section Type</label>
+                    <select id="edit-cat-type" name="section_type" class="select">
+                        <option value="general">General Content</option>
+                        <option value="company">About / Company Info</option>
+                        <option value="staff">Staff / Team Profiles</option>
+                        <option value="projects">Projects / Portfolio</option>
+                        <option value="services">Services / Offerings</option>
+                        <option value="contact">Contact / Locations</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="label" for="edit-cat-desc">Description</label>
+                    <textarea id="edit-cat-desc" name="description" class="textarea" rows="2"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="label" for="edit-cat-order">Display Order</label>
+                    <input id="edit-cat-order" name="sort_order" type="number" class="input" min="0">
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
