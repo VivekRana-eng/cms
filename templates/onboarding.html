@@ -262,7 +262,20 @@
                                 {% endif %}
                             </div>{% endif %}
                             {% if c.intern_info %}
-                            <div class="text-muted" style="font-size:12px;margin-top:4px;white-space:pre-wrap;">{{ c.intern_info }}</div>
+                            {% set intern_summary = namespace(kind='', role='', mentor='', joined='') %}
+                            {% for detail in c.intern_info.split('\n') %}
+                                {% set detail_lower = detail | lower %}
+                                {% if detail_lower.startswith('intern type:') %}{% set intern_summary.kind = detail.split(':', 1)[1] | trim %}
+                                {% elif detail_lower.startswith('role / team:') %}{% set intern_summary.role = detail.split(':', 1)[1] | trim %}
+                                {% elif detail_lower.startswith('mentor / manager:') or detail_lower.startswith('mentor:') %}{% set intern_summary.mentor = detail.split(':', 1)[1] | trim %}
+                                {% elif detail_lower.startswith('joining date:') or detail_lower.startswith('joined:') %}{% set intern_summary.joined = detail.split(':', 1)[1] | trim %}
+                                {% elif not intern_summary.role and 'intern' in detail_lower %}{% set intern_summary.role = detail | trim %}
+                                {% endif %}
+                            {% endfor %}
+                            <div class="text-muted internship-summary" title="{{ c.intern_info }}">
+                                <span>{{ intern_summary.role or 'Internship details' }}{% if intern_summary.kind %} · {{ intern_summary.kind }}{% endif %}</span>
+                                <span>{% if intern_summary.mentor %}Mentor: {{ intern_summary.mentor }}{% endif %}{% if intern_summary.joined %}{% if intern_summary.mentor %} · {% endif %}Joined {{ intern_summary.joined }}{% endif %}</span>
+                            </div>
                             {% endif %}
                         </td>
                         <td><span class="badge badge-published">Active</span></td>
@@ -414,7 +427,7 @@
 
 <!-- Edit & Resubmit Modal -->
 <div class="modal-overlay" id="resubmit-modal" role="dialog" aria-modal="true" aria-labelledby="resubmit-title">
-    <div class="modal">
+    <div class="modal" style="max-width:680px;width:94%;max-height:90vh;display:flex;flex-direction:column;">
         <div class="modal-header">
             <h3 id="resubmit-title">Edit &amp; Resubmit to Admin</h3>
             <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
@@ -471,27 +484,89 @@
 
 <!-- Upload Signed Document & Intern Info Modal -->
 <div class="modal-overlay" id="upload-signed-modal" role="dialog" aria-modal="true" aria-labelledby="upload-signed-title">
-    <div class="modal">
-        <div class="modal-header">
-            <h3 id="upload-signed-title">Upload Signed Document &amp; Info</h3>
+    <div class="modal usm-modal">
+        <div class="ai-modal-header">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
+                <span class="usm-header-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </span>
+                <div style="min-width:0;">
+                    <h3 id="upload-signed-title" style="margin:0;font-size:17px;font-weight:700;color:#172033;">Upload Signed Document &amp; Info</h3>
+                    <p id="upload-signed-candidate" style="margin:2px 0 0;font-size:12.5px;font-weight:500;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></p>
+                </div>
+            </div>
             <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
         </div>
-        <form id="upload-signed-form" method="post" action="#" enctype="multipart/form-data">
-            <div class="modal-body">
-                <p class="text-muted" id="upload-signed-candidate" style="margin:0 0 14px;font-weight:600;"></p>
-                <div class="form-group">
-                    <label class="label" for="signed-doc-input">Signed Document <span class="label-hint">PDF, DOC, DOCX, PNG/JPG</span></label>
-                    <input id="signed-doc-input" name="signed_document" type="file" class="input" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp" required>
+        <form id="upload-signed-form" method="post" action="#" enctype="multipart/form-data" style="display:flex;flex-direction:column;min-height:0;flex:1;">
+            <div class="modal-body" style="overflow-y:auto;padding:20px 22px;display:flex;flex-direction:column;gap:16px;">
+                <!-- File Upload Dropzone -->
+                <div>
+                    <div class="label" style="margin-bottom:8px;">
+                        <span>Signed Document</span>
+                        <span class="label-hint">Required &middot; PDF, DOC, DOCX, PNG/JPG</span>
+                    </div>
+                    <label class="usm-dropzone" for="signed-doc-input">
+                        <span class="usm-drop-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+                        </span>
+                        <span style="min-width:0;flex:1;">
+                            <strong class="usm-drop-title" id="usm-file-label">Click to choose signed document</strong>
+                            <span class="usm-drop-sub">Upload the signed offer/NDA copy returned by the intern</span>
+                        </span>
+                        <span class="btn btn-secondary btn-sm" style="pointer-events:none;flex-shrink:0;">Browse</span>
+                        <input id="signed-doc-input" name="signed_document" type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp" required style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;">
+                    </label>
                 </div>
-                <div class="form-group">
-                    <label class="label" for="intern-info-input">Intern Information / Notes <span class="label-hint">Optional</span></label>
-                    <textarea id="intern-info-input" name="intern_info" class="textarea" rows="3" placeholder="Phone number, joining date, ID details, or notes received from intern..."></textarea>
+
+                <!-- Intern Profile Details Panel -->
+                <div class="ai-panel">
+                    <div class="ai-panel-title">Intern Profile Details</div>
+                    <div class="usm-grid">
+                        <div>
+                            <label class="label" for="intern-phone-input">Phone number</label>
+                            <input id="intern-phone-input" name="phone_number" class="input" type="tel" placeholder="+91 98765 43210">
+                        </div>
+                        <div>
+                            <label class="label" for="intern-type-input">Intern type</label>
+                            <select id="intern-type-input" name="internship_type" class="input">
+                                <option value="">Select paid or unpaid</option>
+                                <option value="Paid">Paid intern</option>
+                                <option value="Unpaid">Unpaid intern</option>
+                            </select>
+                        </div>
+                        <div class="usm-full">
+                            <label class="label" for="intern-role-input">Role / Team</label>
+                            <input id="intern-role-input" name="role_team" class="input" placeholder="e.g. Software Engineering &middot; Platform Team">
+                        </div>
+                        <div>
+                            <label class="label" for="intern-mentor-input">Mentor / Manager</label>
+                            <input id="intern-mentor-input" name="mentor" class="input" placeholder="Mentor name">
+                        </div>
+                        <div>
+                            <label class="label" for="intern-joining-date-input">Joining date</label>
+                            <input id="intern-joining-date-input" name="joining_date" class="input" type="date">
+                        </div>
+                    </div>
                 </div>
-                <p class="text-muted" style="font-size:12px;margin:8px 0 0;">Once uploaded, this intern's status will automatically change to <strong>Active</strong>.</p>
+
+                <!-- Additional Notes -->
+                <div>
+                    <label class="label" for="intern-notes-input">
+                        <span>Additional notes</span>
+                        <span class="label-hint">Optional</span>
+                    </label>
+                    <textarea id="intern-notes-input" name="intern_notes" class="textarea" rows="2" placeholder="Any additional details for HR..."></textarea>
+                </div>
+
+                <!-- Status Notice Banner -->
+                <div class="usm-notice">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                    <span>Once uploaded, this intern's status will automatically change to <strong>Active</strong>.</span>
+                </div>
             </div>
-            <div class="modal-footer">
+            <div class="modal-footer" style="border-top:1px solid #e2e8f0;background:#f8fafc;">
                 <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
-                <button type="submit" class="btn btn-primary">Upload &amp; Mark Active</button>
+                <button type="submit" class="btn btn-primary" style="padding:9px 20px;">Upload &amp; Mark Active</button>
             </div>
         </form>
     </div>
@@ -599,13 +674,115 @@
         <div class="modal-body" style="display:grid;gap:14px;">
             <div><label class="label" for="edit-active-name">Full name</label><input class="input" id="edit-active-name" name="full_name" required maxlength="120"></div>
             <div><label class="label" for="edit-active-email">Email</label><input class="input" id="edit-active-email" name="email" type="email" required maxlength="180"></div>
-            <div><label class="label" for="edit-active-info">Role, team, mentor and joining details</label><textarea class="textarea" id="edit-active-info" name="intern_info" rows="5" maxlength="4000"></textarea></div>
+            <div class="ob-basic-info-grid">
+                <div><label class="label" for="edit-active-phone">Phone number</label><input class="input" id="edit-active-phone" name="phone_number" type="tel"></div>
+                <div><label class="label" for="edit-active-type">Intern type</label><select class="input" id="edit-active-type" name="internship_type"><option value="">Not specified</option><option value="Paid">Paid intern</option><option value="Unpaid">Unpaid intern</option></select></div>
+                <div><label class="label" for="edit-active-role">Role / Team</label><input class="input" id="edit-active-role" name="role_team"></div>
+                <div><label class="label" for="edit-active-mentor">Mentor / Manager</label><input class="input" id="edit-active-mentor" name="mentor"></div>
+                <div><label class="label" for="edit-active-joining-date">Joining date</label><input class="input" id="edit-active-joining-date" name="joining_date" type="date"></div>
+            </div>
+            <div><label class="label" for="edit-active-notes">Additional notes</label><textarea class="textarea" id="edit-active-notes" name="intern_notes" rows="3" maxlength="4000"></textarea></div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button type="submit" class="btn btn-primary">Save changes</button></div>
     </form>
 </div>
 
 <style>
+.usm-modal {
+    max-width: 620px;
+    width: 94%;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: 16px;
+    overflow: hidden;
+}
+.usm-header-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #2563eb;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+.usm-dropzone {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 12px;
+    background: #f8fafc;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+.usm-dropzone:hover {
+    border-color: #2563eb;
+    background: #f0f6ff;
+}
+.usm-dropzone.has-file {
+    border-style: solid;
+    border-color: #86efac;
+    background: #f0fdf4;
+}
+.usm-drop-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: #2563eb;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+.usm-dropzone.has-file .usm-drop-icon {
+    color: #16a34a;
+    border-color: #bbf7d0;
+}
+.usm-drop-title {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #172033;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.usm-drop-sub {
+    display: block;
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 2px;
+}
+.usm-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+}
+.usm-full {
+    grid-column: 1 / -1;
+}
+.usm-notice {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    font-size: 12.5px;
+}
+@media (max-width: 600px) {
+    .usm-grid {
+        grid-template-columns: 1fr;
+    }
+}
 .ob-row-person {
     display: flex;
     align-items: center;
@@ -635,6 +812,8 @@
     border: 1px solid #e2e8f0;
     background: #f1f5f9;
 }
+.internship-summary { display:flex;flex-direction:column;max-width:300px;margin-top:4px;font-size:12px;line-height:1.4; }
+.internship-summary span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .ai-modal {
     max-width: 660px;
     width: 94%;
@@ -654,6 +833,9 @@
     border-bottom: 1px solid #e2e8f0;
     flex-shrink: 0;
 }
+.ob-basic-info-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
+.ob-basic-info-grid > div { min-width:0; }
+@media (max-width:600px) { .ob-basic-info-grid { grid-template-columns:1fr; } }
 .ai-header-actions { display:flex;align-items:center;gap:4px;flex-shrink:0; }
 .ai-menu-wrap { position:relative; }
 .ai-menu-trigger { font-size:19px;letter-spacing:1px; }
@@ -1005,6 +1187,21 @@
         return ((parts[0] ? parts[0][0] : "I") + (parts[1] ? parts[1][0] : "")).toUpperCase();
     }
 
+    function toDateInputValue(value) {
+        if (!value) return "";
+        if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+        var parsed = new Date(value);
+        return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
+    }
+
+    function formatProfileDate(value) {
+        var normalized = toDateInputValue(value);
+        if (!normalized) return value || "";
+        var parts = normalized.split("-");
+        var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+    }
+
     function openInternProgress(cid) {
         var c = progressData[cid];
         var modal = document.getElementById("intern-progress-modal");
@@ -1204,14 +1401,17 @@
             /(\+?\d[\d\s\-]{8,14}\d)/
         ]);
         var role = extractField(infoText, [
-            /(?:role|position|designation|department|team)\s*[:\-]\s*([^\n]+)/i,
+            /(?:role\s*\/\s*team|role|position|designation|department|team)\s*[:\-]\s*([^\n]+)/i,
             /^([^\n]*\bintern\b[^\n]*)$/im
+        ]);
+        var internshipType = extractField(infoText, [
+            /(?:internship\s*type|intern\s*type|paid\s*status|compensation)\s*[:\-]\s*([^\n]+)/i
         ]);
         var joined = extractField(infoText, [
             /(?:joined|joining\s*date|start\s*date)\s*[:\-]\s*([^\n,;]+)/i
         ]);
         var mentor = extractField(infoText, [
-            /(?:mentor|manager|reporting\s*to)\s*[:\-]\s*([^\n,;·]+)/i
+            /(?:mentor\s*\/\s*manager|mentor|manager|reporting\s*to)\s*[:\-]\s*([^\n,;·]+)/i
         ]);
 
         if (avatar) avatar.textContent = getInitials(c.full_name);
@@ -1226,7 +1426,8 @@
             { label: "Full Name", value: c.full_name || "" },
             { label: "Email Address", value: c.email || "" },
             { label: "Phone Number", value: phone },
-            { label: "Joining Date", value: joined || c.activated_at || "" }
+            { label: "Intern Type", value: internshipType },
+            { label: "Joining Date", value: formatProfileDate(joined || c.activated_at || "") }
         ];
         if (role || mentor) {
             fields.push({ label: "Role / Team", value: role });
@@ -1271,7 +1472,12 @@
                 nPanel.appendChild(nBody);
                 extra.appendChild(nPanel);
             }
-            if (c.intern_info) {
+            var infoMatch = infoText.match(/(?:^|\n)Additional Notes\s*[:\-]\s*([\s\S]*)/i);
+            var legacyInfo = infoText.split("\n").filter(function (line) {
+                return !/^(phone|intern\s*type|internship\s*type|paid\s*status|compensation|role\s*\/\s*team|role|position|designation|department|team|mentor\s*\/\s*manager|mentor|manager|reporting\s*to|joined|joining\s*date|start\s*date|additional\s*notes)\s*[:\-]/i.test(line.trim());
+            }).join("\n").trim();
+            var internNotes = infoMatch ? infoMatch[1].trim() : legacyInfo;
+            if (internNotes) {
                 hasExtra = true;
                 var iPanel = document.createElement("div");
                 iPanel.className = "ai-panel ai-panel-subtle";
@@ -1281,7 +1487,7 @@
                 iTitle.textContent = "Additional Intern Information";
                 var iBody = document.createElement("div");
                 iBody.style.cssText = "font-size:13px;color:#334155;white-space:pre-wrap;line-height:1.5;";
-                iBody.textContent = c.intern_info;
+                iBody.textContent = internNotes;
                 iPanel.appendChild(iTitle);
                 iPanel.appendChild(iBody);
                 extra.appendChild(iPanel);
@@ -1405,7 +1611,13 @@
                 editForm.action = "/onboarding/" + encodeURIComponent(activeProfileId) + "/edit-active";
                 document.getElementById("edit-active-name").value = currentIntern.full_name || "";
                 document.getElementById("edit-active-email").value = currentIntern.email || "";
-                document.getElementById("edit-active-info").value = currentIntern.intern_info || "";
+                var infoText = currentIntern.intern_info || "";
+                document.getElementById("edit-active-phone").value = extractField(infoText, [/(?:phone|mobile|contact|tel|whatsapp)\s*[:\-]\s*([^\n,;]+)/i]);
+                document.getElementById("edit-active-type").value = extractField(infoText, [/(?:internship\s*type|intern\s*type|paid\s*status|compensation)\s*[:\-]\s*([^\n]+)/i]);
+                document.getElementById("edit-active-role").value = extractField(infoText, [/(?:role\s*\/\s*team|role|position|designation|department|team)\s*[:\-]\s*([^\n]+)/i, /^([^\n]*\bintern\b[^\n]*)$/im]);
+                document.getElementById("edit-active-mentor").value = extractField(infoText, [/(?:mentor\s*\/\s*manager|mentor|manager|reporting\s*to)\s*[:\-]\s*([^\n,;]+)/i]);
+                document.getElementById("edit-active-joining-date").value = toDateInputValue(extractField(infoText, [/(?:joined|joining\s*date|start\s*date)\s*[:\-]\s*([^\n,;]+)/i]));
+                document.getElementById("edit-active-notes").value = infoText.split("\n").filter(function (line) { return !/^(phone|intern\s*type|internship\s*type|paid\s*status|compensation|role\s*\/\s*team|role|position|designation|department|team|mentor|manager|reporting\s*to|joined|joining\s*date|start\s*date)\s*[:\-]/i.test(line.trim()); }).join("\n").replace(/^Additional Notes\s*[:\-]\s*/i, "");
                 if (activeModal) activeModal.classList.remove("open");
                 editModal.classList.add("open");
             } else if (menuAction.getAttribute("data-ai-menu-action") === "documents") {
@@ -1453,9 +1665,24 @@
             var modal = document.getElementById("upload-signed-modal");
             var form = document.getElementById("upload-signed-form");
             var label = document.getElementById("upload-signed-candidate");
+            var fileInput = document.getElementById("signed-doc-input");
+            var fileLabel = document.getElementById("usm-file-label");
+            var dropzone = fileInput ? fileInput.closest(".usm-dropzone") : null;
             if (modal && form) {
                 form.action = "/onboarding/" + encodeURIComponent(uploadBtn.getAttribute("data-id") || "") + "/upload-signed";
                 if (label) label.textContent = (uploadBtn.getAttribute("data-name") || "") + " (" + (uploadBtn.getAttribute("data-email") || "") + ")";
+                if (fileInput && !fileInput.dataset.bound) {
+                    fileInput.dataset.bound = "1";
+                    fileInput.addEventListener("change", function () {
+                        var f = fileInput.files && fileInput.files[0];
+                        if (fileLabel) fileLabel.textContent = f ? f.name : "Click to choose signed document";
+                        if (dropzone) dropzone.classList.toggle("has-file", !!f);
+                    });
+                }
+                if (fileInput && (!fileInput.files || !fileInput.files.length)) {
+                    if (fileLabel) fileLabel.textContent = "Click to choose signed document";
+                    if (dropzone) dropzone.classList.remove("has-file");
+                }
                 modal.classList.add("open");
             }
             return;
@@ -1508,7 +1735,14 @@
             var demo = progressData[activeProfileId];
             demo.full_name = document.getElementById("edit-active-name").value.trim();
             demo.email = document.getElementById("edit-active-email").value.trim();
-            demo.intern_info = document.getElementById("edit-active-info").value;
+            demo.intern_info = [
+                ["Phone", document.getElementById("edit-active-phone").value],
+                ["Intern Type", document.getElementById("edit-active-type").value],
+                ["Role / Team", document.getElementById("edit-active-role").value],
+                ["Mentor / Manager", document.getElementById("edit-active-mentor").value],
+                ["Joining Date", document.getElementById("edit-active-joining-date").value],
+                ["Additional Notes", document.getElementById("edit-active-notes").value]
+            ].filter(function (entry) { return entry[1].trim(); }).map(function (entry) { return entry[0] + ": " + entry[1].trim(); }).join("\n");
             document.getElementById("edit-active-intern-modal").classList.remove("open");
             openActiveInternProfile(activeProfileId);
         });

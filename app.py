@@ -2188,7 +2188,7 @@ def onboarding_page(request: Request) -> Response:
                 "email": "asha.mehta@example.com",
                 "status": "active",
                 "activated_at": "2026-12-02",
-                "intern_info": "Product Design Intern · UX Team\nMentor: Riya Sharma · Joined: 02 Dec 2026",
+                "intern_info": "Phone: +91 90000 00001\nIntern Type: Paid\nRole / Team: Product Design Intern · UX Team\nMentor / Manager: Riya Sharma\nJoining Date: 2026-12-02",
             },
             {
                 "id": "demo-rohan-kapoor",
@@ -2196,7 +2196,7 @@ def onboarding_page(request: Request) -> Response:
                 "email": "rohan.kapoor@example.com",
                 "status": "active",
                 "activated_at": "2026-12-09",
-                "intern_info": "Software Engineering Intern · Platform Team\nMentor: Arjun Nair · Joined: 09 Dec 2026",
+                "intern_info": "Phone: +91 90000 00002\nIntern Type: Unpaid\nRole / Team: Software Engineering Intern · Platform Team\nMentor / Manager: Arjun Nair\nJoining Date: 2026-12-09",
             },
             {
                 "id": "demo-sana-khan",
@@ -2204,7 +2204,7 @@ def onboarding_page(request: Request) -> Response:
                 "email": "sana.khan@example.com",
                 "status": "active",
                 "activated_at": "2026-12-16",
-                "intern_info": "People Operations Intern · HR Team\nMentor: Neha Verma · Joined: 16 Dec 2026",
+                "intern_info": "Phone: +91 90000 00003\nIntern Type: Paid\nRole / Team: People Operations Intern · HR Team\nMentor / Manager: Neha Verma\nJoining Date: 2026-12-16",
             },
         ]
 
@@ -2584,11 +2584,31 @@ async def onboarding_reject_submit(
     )
 
 
+def _format_intern_profile_info(
+    *, phone_number: str = "", internship_type: str = "", role_team: str = "",
+    mentor: str = "", joining_date: str = "", notes: str = ""
+) -> str:
+    fields = [
+        ("Phone", phone_number),
+        ("Intern Type", internship_type),
+        ("Role / Team", role_team),
+        ("Mentor / Manager", mentor),
+        ("Joining Date", joining_date),
+        ("Additional Notes", notes),
+    ]
+    return "\n".join(f"{label}: {value.strip()}" for label, value in fields if value and value.strip())[:4000]
+
+
 @app.post("/onboarding/{candidate_id}/upload-signed")
 async def onboarding_upload_signed(
     request: Request,
     candidate_id: str,
-    intern_info: str = Form(""),
+    phone_number: str = Form(""),
+    internship_type: str = Form(""),
+    role_team: str = Form(""),
+    mentor: str = Form(""),
+    joining_date: str = Form(""),
+    intern_notes: str = Form(""),
     signed_document: UploadFile = File(...),
 ) -> RedirectResponse:
     _require_same_origin(request)
@@ -2619,7 +2639,14 @@ async def onboarding_upload_signed(
             candidate_id,
             signed_doc_name=signed_name,
             signed_doc_url=signed_url,
-            intern_info=intern_info,
+            intern_info=_format_intern_profile_info(
+                phone_number=phone_number,
+                internship_type=internship_type,
+                role_team=role_team,
+                mentor=mentor,
+                joining_date=joining_date,
+                notes=intern_notes,
+            ),
         )
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
@@ -2641,7 +2668,12 @@ async def onboarding_edit_active_submit(
     candidate_id: str,
     full_name: str = Form(""),
     email: str = Form(""),
-    intern_info: str = Form(""),
+    phone_number: str = Form(""),
+    internship_type: str = Form(""),
+    role_team: str = Form(""),
+    mentor: str = Form(""),
+    joining_date: str = Form(""),
+    intern_notes: str = Form(""),
 ) -> RedirectResponse:
     _require_same_origin(request)
     session, repo, refreshed = _resolve_auth(request)
@@ -2656,7 +2688,17 @@ async def onboarding_edit_active_submit(
 
     try:
         updated = repo.update_active_onboarding_candidate(
-            candidate_id, full_name=full_name, email=email, intern_info=intern_info
+            candidate_id,
+            full_name=full_name,
+            email=email,
+            intern_info=_format_intern_profile_info(
+                phone_number=phone_number,
+                internship_type=internship_type,
+                role_team=role_team,
+                mentor=mentor,
+                joining_date=joining_date,
+                notes=intern_notes,
+            ),
         )
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
