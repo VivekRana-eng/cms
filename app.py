@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import html
 import json
+import mimetypes
+import smtplib
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlparse
@@ -19,6 +22,12 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from config import settings
+from onboarding_docs import (
+    JOINING_POSTER_URL,
+    ONBOARDING_DOC_TEMPLATES,
+    build_sending_documents,
+    get_master_templates_for_ui,
+)
 from db import (
     PERMISSION_KEYS,
     PERMISSION_LABELS,
@@ -1949,7 +1958,10 @@ async def approvals_page(request: Request) -> Response:
     categories = _load_sidebar_categories(repo)
     pending = repo.list_pending_approvals()
     total_pending = (
-        len(pending["posts"]) + len(pending["pages"]) + len(pending["blocks"])
+        len(pending.get("posts", []))
+        + len(pending.get("pages", []))
+        + len(pending.get("blocks", []))
+        + len(pending.get("onboarding", []))
     )
 
     return _render(
@@ -2048,6 +2060,577 @@ async def users_page(request: Request) -> Response:
     )
 
 
+def _send_onboarding_email(
+    *,
+    to_email: str,
+    full_name: str,
+    doc_notes: str = "",
+    documents_json: dict[str, Any] | None = None,
+    doc_name: str = "",
+    doc_bytes: bytes | None = None,
+    doc_url: str = "",
+) -> tuple[bool, str]:
+    """Send onboarding signing request email (with per-intern sending copies) via SMTP."""
+    if not settings.has_smtp:
+        return False, "SMTP not configured"
+
+    sender = settings.smtp_from or settings.smtp_user
+    msg = EmailMessage()
+    msg["Subject"] = "F13 Technologies — Onboarding Documents for Signature"
+    msg["From"] = sender
+    msg["To"] = to_email
+
+    lines = [
+        f"Hi {full_name},",
+        "",
+        "Welcome to F13 Technologies!",
+        "Please find your onboarding document(s) below for review and signature.",
+    ]
+    if doc_notes:
+        lines.extend(["", doc_notes.strip()])
+    if doc_url:
+        lines.extend(["", f"Attached document link: {doc_url}"])
+
+    docs_items = (documents_json or {}).get("items") if isinstance(documents_json, dict) else {}
+    if isinstance(docs_items, dict):
+        for doc in docs_items.values():
+            title = doc.get("title") or "Document"
+            body = (doc.get("body") or "").strip()
+            if body:
+                lines.extend(["", "=" * 60, title, "=" * 60, body])
+
+    lines.extend([
+        "",
+        "Once signed, please reply to this email with the signed copy and required details so HR can activate your onboarding.",
+        "",
+        "Best regards,",
+        "HR Team — F13 Technologies",
+    ])
+    msg.set_content("\n".join(lines))
+
+    # Attach each sending copy as a clean .txt file for easy reading/printing
+    if isinstance(docs_items, dict):
+        for key, doc in docs_items.items():
+            body = (doc.get("body") or "").strip()
+            if body:
+                msg.add_attachment(
+                    body.encode("utf-8"),
+                    maintype="text",
+                    subtype="plain",
+                    filename=f"F13_{key}_{full_name.replace(' ', '_')[:30]}.txt",
+                )
+
+    # Attach the "I am Joining" poster if included in the kit
+    if isinstance(documents_json, dict) and documents_json.get("include_poster"):
+        poster_path = STATIC_DIR / "img" / "f13-joining-poster.jpg"
+        if poster_path.exists():
+            msg.add_attachment(
+                poster_path.read_bytes(),
+                maintype="image",
+                subtype="jpeg",
+                filename="I_am_Joining_F13_Technologies.jpg",
+            )
+
+    if doc_bytes and doc_name:
+        mime = mimetypes.guess_type(doc_name)[0] or "application/octet-stream"
+        maintype, subtype = mime.split("/", 1) if "/" in mime else ("application", "octet-stream")
+        msg.add_attachment(doc_bytes, maintype=maintype, subtype=subtype, filename=doc_name)
+
+    try:
+        if settings.smtp_port == 465:
+            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+                server.starttls()
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(msg)
+        return True, ""
+    except Exception as exc:
+        return False, str(exc)
+
+
+@app.get("/onboarding", response_class=HTMLResponse)
+def onboarding_page(request: Request) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only HR or Admin can access Onboarding.", "error", session=session, refreshed=refreshed
+        )
+
+    categories = _load_sidebar_categories(repo)
+    candidates: list[dict[str, Any]] = []
+    schema_upgrade_needed = False
+    error: str | None = None
+    try:
+        candidates = repo.list_onboarding_candidates()
+    except CMSValidationError as exc:
+        schema_upgrade_needed = True
+        error = str(exc)
+    except CMSDatabaseError as exc:
+        error = str(exc)
+
+    rejected_candidates = [c for c in candidates if (c.get("status") or "") == "rejected"]
+    pending_candidates = [c for c in candidates if (c.get("status") or "") == "pending_admin"]
+    processing_candidates = [c for c in candidates if (c.get("status") or "") == "processing"]
+    active_candidates = [c for c in candidates if (c.get("status") or "") == "active"]
+
+    return _render(
+        request,
+        "onboarding.html",
+        {
+            "page_title": "Onboarding",
+            "active_nav": "onboarding",
+            "sidebar_categories": categories,
+            "rejected_candidates": rejected_candidates,
+            "pending_candidates": pending_candidates,
+            "processing_candidates": processing_candidates,
+            "active_candidates": active_candidates,
+            "doc_templates": get_master_templates_for_ui(),
+            "joining_poster_url": JOINING_POSTER_URL,
+            "has_smtp": settings.has_smtp,
+            "schema_upgrade_needed": schema_upgrade_needed,
+            "error": error,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+async def _parse_onboarding_documents(request: Request, intern_name: str) -> dict[str, Any]:
+    """Read checked document keys and per-intern edited bodies from form submission."""
+    form = await request.form()
+    selected_keys: list[str] = []
+    edited_bodies: dict[str, str] = {}
+    for tmpl in ONBOARDING_DOC_TEMPLATES:
+        key = tmpl["key"]
+        if form.get(f"doc_select_{key}"):
+            selected_keys.append(key)
+        body_val = form.get(f"doc_body_{key}")
+        if isinstance(body_val, str) and body_val.strip():
+            edited_bodies[key] = body_val
+    include_poster = bool(form.get("include_poster"))
+    return build_sending_documents(
+        selected_keys=selected_keys,
+        edited_bodies=edited_bodies,
+        intern_name=intern_name,
+        include_poster=include_poster,
+    )
+
+
+def _parse_doc_blocks_for_print(raw_body: str, doc_title: str) -> list[dict[str, str]]:
+    """Convert sending-copy plain text into cleanly formatted PDF-style blocks."""
+    import re
+
+    blocks: list[dict[str, str]] = []
+    title_norm = (doc_title or "").strip().lower()
+    skip_sig_tail = False
+    for raw_line in (raw_body or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            if blocks and blocks[-1]["kind"] != "spacer":
+                blocks.append({"kind": "spacer"})
+            continue
+
+        low = line.lower()
+        # Skip duplicate top title / address / signature lines already rendered in letterhead/footer
+        if not blocks and (
+            low == title_norm
+            or low.startswith("fxiii enhance private limited")
+            or low.startswith("fxiii enhance pvt ltd")
+            or low.startswith("regd. add:")
+            or low.startswith("website: www.f13.tech")
+            or low == "terms of internship"
+            or low == "intern non-disclosure and confidentiality agreement"
+            or low == "documents to be submitted by you"
+            or low.startswith("notice — company policies")
+        ):
+            continue
+
+        if low.startswith("authorised signatory") or low.startswith("candidate's signature"):
+            skip_sig_tail = True
+            continue
+        if skip_sig_tail and (
+            low.startswith("fxiii enhance") or low.startswith("signature:") or low.startswith("name:")
+        ):
+            continue
+        skip_sig_tail = False
+
+        if line.startswith("[ ] ") or line.startswith("☐ "):
+            blocks.append({"kind": "check", "text": line.split(" ", 1)[1].strip() if line.startswith("☐ ") else line[4:].strip()})
+        elif line.startswith("- ") or line.startswith("• "):
+            blocks.append({"kind": "bullet", "text": line[2:].strip()})
+        elif re.match(r"^(Date|Effective Date):\s*", line) and len(line) < 40 and not blocks:
+            blocks.append({"kind": "date_right", "text": line.split(":", 1)[1].strip()})
+        elif re.match(r"^(STRICTLY PRIVATE AND CONFIDENTIAL|ANNEXURE-I.*)$", line, re.I):
+            blocks.append({"kind": "heading", "text": line})
+        elif re.match(r"^[A-Z][A-Za-z &/\-()]{2,34}:\s+.+$", line) and not re.match(r"^\d+\.", line):
+            k, v = line.split(":", 1)
+            blocks.append({"kind": "kv", "key": k.strip(), "val": v.strip()})
+        else:
+            blocks.append({"kind": "para", "text": line})
+    return blocks
+
+
+@app.get("/onboarding/{candidate_id}/doc/{doc_key}", response_class=HTMLResponse)
+def onboarding_doc_view(request: Request, candidate_id: str, doc_key: str) -> Response:
+    """View / print a single intern's exact sending copy styled like the F13 PDF."""
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash("/", "Access denied.", "error", session=session, refreshed=refreshed)
+
+    cand = repo.get_onboarding_candidate(candidate_id)
+    if not cand:
+        raise HTTPException(status_code=404, detail="Onboarding candidate not found.")
+
+    docs_json = cand.get("documents_json") if isinstance(cand.get("documents_json"), dict) else {}
+    items = docs_json.get("items") if isinstance(docs_json, dict) else {}
+    doc = items.get(doc_key) if isinstance(items, dict) else None
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found in this onboarding kit.")
+
+    doc_title = str(doc.get("title") or doc_key)
+    short_title = str(doc.get("short_title") or doc_title)
+    is_letterhead = doc_key in {"offer_letter", "notice", "checklist"}
+    banner_map = {
+        "offer_letter": "STRICTLY PRIVATE AND CONFIDENTIAL",
+        "terms": "TERMS OF INTERNSHIP",
+        "nda": "Intern Non-Disclosure and Confidentiality Agreement",
+        "notice": "NOTICE",
+        "checklist": "DOCUMENTS TO BE SUBMITTED BY YOU",
+    }
+    parsed_blocks = _parse_doc_blocks_for_print(str(doc.get("body") or ""), doc_title)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="onboarding_doc_print.html",
+        context={
+            "doc_title": doc_title,
+            "short_title": short_title,
+            "banner_title": banner_map.get(doc_key, doc_title),
+            "intern_name": str(cand.get("full_name") or ""),
+            "intern_email": str(cand.get("email") or ""),
+            "is_edited": bool(doc.get("edited")),
+            "is_letterhead": is_letterhead,
+            "parsed_blocks": parsed_blocks,
+        },
+    )
+
+
+@app.post("/onboarding")
+async def onboarding_create_submit(
+    request: Request,
+    full_name: str = Form(""),
+    email: str = Form(""),
+    doc_notes: str = Form(""),
+    document: UploadFile | None = File(None),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only HR or Admin can start onboarding.", "error", session=session, refreshed=refreshed
+        )
+
+    name_clean = (full_name or "").strip()
+    email_clean = (email or "").strip().lower()
+    if not name_clean or not email_clean or "@" not in email_clean:
+        return _redirect_with_flash(
+            "/onboarding",
+            "Please enter a valid intern name and email address.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+
+    sent_doc_name = ""
+    sent_doc_url = ""
+    if document and document.filename:
+        doc_bytes = await document.read()
+        if doc_bytes:
+            try:
+                sent_doc_name, sent_doc_url = repo.upload_onboarding_document(
+                    filename=document.filename,
+                    content=doc_bytes,
+                    content_type=document.content_type,
+                    folder="onboarding/sent",
+                )
+            except (CMSValidationError, CMSDatabaseError) as exc:
+                return _redirect_with_flash(
+                    "/onboarding", str(exc), "error", session=session, refreshed=refreshed
+                )
+
+    documents_json = await _parse_onboarding_documents(request, name_clean)
+
+    try:
+        repo.create_onboarding_candidate(
+            full_name=name_clean,
+            email=email_clean,
+            doc_notes=doc_notes,
+            documents_json=documents_json,
+            sent_doc_name=sent_doc_name,
+            sent_doc_url=sent_doc_url,
+            email_sent=False,
+            added_by=session.email,
+            status="pending_admin",
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            "/onboarding", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        "/onboarding",
+        f'Onboarding request for "{name_clean}" sent to Admin for approval!',
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/onboarding/{candidate_id}/resubmit")
+async def onboarding_resubmit_submit(
+    request: Request,
+    candidate_id: str,
+    full_name: str = Form(""),
+    email: str = Form(""),
+    doc_notes: str = Form(""),
+    document: UploadFile | None = File(None),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only HR or Admin can resubmit onboarding requests.", "error", session=session, refreshed=refreshed
+        )
+
+    new_doc_name: str | None = None
+    new_doc_url: str | None = None
+    if document and document.filename:
+        doc_bytes = await document.read()
+        if doc_bytes:
+            try:
+                new_doc_name, new_doc_url = repo.upload_onboarding_document(
+                    filename=document.filename,
+                    content=doc_bytes,
+                    content_type=document.content_type,
+                    folder="onboarding/sent",
+                )
+            except (CMSValidationError, CMSDatabaseError) as exc:
+                return _redirect_with_flash(
+                    "/onboarding", str(exc), "error", session=session, refreshed=refreshed
+                )
+
+    documents_json = await _parse_onboarding_documents(request, full_name)
+
+    try:
+        repo.resubmit_onboarding_candidate(
+            candidate_id,
+            full_name=full_name,
+            email=email,
+            doc_notes=doc_notes,
+            documents_json=documents_json,
+            sent_doc_name=new_doc_name,
+            sent_doc_url=new_doc_url,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            "/onboarding", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        "/onboarding",
+        "Updated request resubmitted to Admin for approval!",
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/onboarding/{candidate_id}/approve")
+async def onboarding_approve_submit(
+    request: Request,
+    candidate_id: str,
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    _, is_admin, _ = _get_role_info(session, repo)
+    if not is_admin:
+        return _redirect_with_flash(
+            "/", "Only Admin can approve onboarding requests.", "error", session=session, refreshed=refreshed
+        )
+
+    cand = repo.get_onboarding_candidate(candidate_id)
+    if not cand:
+        return _redirect_with_flash(
+            "/approvals", "Onboarding request not found.", "error", session=session, refreshed=refreshed
+        )
+
+    email_sent, email_err = _send_onboarding_email(
+        to_email=cand.get("email", ""),
+        full_name=cand.get("full_name", ""),
+        doc_notes=cand.get("doc_notes", ""),
+        documents_json=cand.get("documents_json") if isinstance(cand.get("documents_json"), dict) else None,
+        doc_name=cand.get("sent_doc_name", ""),
+        doc_url=cand.get("sent_doc_url", ""),
+    )
+
+    try:
+        repo.approve_onboarding_candidate(
+            candidate_id,
+            reviewed_by=session.email,
+            email_sent=email_sent,
+        )
+    except CMSDatabaseError as exc:
+        return _redirect_with_flash(
+            "/approvals", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    if email_sent:
+        msg = f'Approved! Onboarding document emailed to "{cand.get("email", "")}" and moved to Processing.'
+    elif settings.has_smtp:
+        msg = f'Approved & moved to Processing (email could not be sent: {email_err}).'
+    else:
+        msg = f'Approved "{cand.get("full_name", "")}" & moved to Processing. (Configure SMTP_* in .env to auto-email interns.)'
+    return _redirect_with_flash(
+        "/approvals", msg, "success", session=session, refreshed=refreshed
+    )
+
+
+@app.post("/onboarding/{candidate_id}/reject")
+async def onboarding_reject_submit(
+    request: Request,
+    candidate_id: str,
+    feedback: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    _, is_admin, _ = _get_role_info(session, repo)
+    if not is_admin:
+        return _redirect_with_flash(
+            "/", "Only Admin can reject onboarding requests.", "error", session=session, refreshed=refreshed
+        )
+
+    try:
+        repo.reject_onboarding_candidate(
+            candidate_id,
+            feedback=feedback or "Please review and update the onboarding document.",
+            reviewed_by=session.email,
+        )
+    except CMSDatabaseError as exc:
+        return _redirect_with_flash(
+            "/approvals", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        "/approvals",
+        "Request rejected with feedback and sent back to HR.",
+        "info",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/onboarding/{candidate_id}/upload-signed")
+async def onboarding_upload_signed(
+    request: Request,
+    candidate_id: str,
+    intern_info: str = Form(""),
+    signed_document: UploadFile = File(...),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only HR or Admin can upload signed documents.", "error", session=session, refreshed=refreshed
+        )
+
+    if not signed_document or not signed_document.filename:
+        return _redirect_with_flash(
+            "/onboarding", "Please select a signed document file to upload.", "error", session=session, refreshed=refreshed
+        )
+
+    content = await signed_document.read()
+    try:
+        signed_name, signed_url = repo.upload_onboarding_document(
+            filename=signed_document.filename,
+            content=content,
+            content_type=signed_document.content_type,
+            folder="onboarding/signed",
+        )
+        updated = repo.mark_onboarding_active(
+            candidate_id,
+            signed_doc_name=signed_name,
+            signed_doc_url=signed_url,
+            intern_info=intern_info,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            "/onboarding", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        "/onboarding",
+        f'Signed document uploaded! "{updated.get("full_name", "Intern")}" is now Active.',
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/onboarding/{candidate_id}/delete")
+async def onboarding_delete_submit(request: Request, candidate_id: str) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only HR or Admin can remove onboarding candidates.", "error", session=session, refreshed=refreshed
+        )
+
+    try:
+        repo.delete_onboarding_candidate(candidate_id)
+    except CMSDatabaseError as exc:
+        return _redirect_with_flash(
+            "/onboarding", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        "/onboarding", "Candidate removed from onboarding list.", "success", session=session, refreshed=refreshed
+    )
+
+
 @app.post("/users")
 async def create_user_submit(
     request: Request,
@@ -2055,11 +2638,14 @@ async def create_user_submit(
     full_name: str = Form(""),
     role: str = Form("editor"),
     password: str = Form(""),
+    redirect_to: str = Form("/users"),
 ) -> RedirectResponse:
     _require_same_origin(request)
     session, repo, refreshed = _resolve_auth(request)
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    safe_redirect = redirect_to if redirect_to in {"/users", "/onboarding"} else "/users"
 
     cur_role, cur_perms, _ = _get_access(session, repo)
     if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
@@ -2071,7 +2657,7 @@ async def create_user_submit(
     target_role = (role or "editor").strip().lower()
     if target_role == "admin" and cur_role != "admin":
         return _redirect_with_flash(
-            "/users", "Only an Admin can assign the Admin role.", "error", session=session, refreshed=refreshed
+            safe_redirect, "Only an Admin can assign the Admin role.", "error", session=session, refreshed=refreshed
         )
 
     submitted_perms = await _parse_form_permissions(request)
@@ -2087,7 +2673,7 @@ async def create_user_submit(
         )
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
-            "/users", str(exc), "error", session=session, refreshed=refreshed
+            safe_redirect, str(exc), "error", session=session, refreshed=refreshed
         )
 
     role_label = {"admin": "Admin", "hr": "HR", "editor": "Staff / Editor"}.get(target_role, target_role.title())
@@ -2101,7 +2687,7 @@ async def create_user_submit(
     else:
         msg = f'Permissions saved for "{saved.get("email", email)}" ({role_label}).'
     return _redirect_with_flash(
-        "/users", msg, "success", session=session, refreshed=refreshed
+        safe_redirect, msg, "success", session=session, refreshed=refreshed
     )
 
 

@@ -24,6 +24,11 @@ class Settings:
     cookie_secure: bool
     max_upload_bytes: int
     app_name: str = "F13CMS"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_pass: str = ""
+    smtp_from: str = ""
 
     @property
     def is_configured(self) -> bool:
@@ -34,6 +39,11 @@ class Settings:
     def has_service_role(self) -> bool:
         """Return True when server-side admin user creation is enabled."""
         return bool(self.supabase_url and self.supabase_service_role_key)
+
+    @property
+    def has_smtp(self) -> bool:
+        """Return True when SMTP email credentials are configured."""
+        return bool(self.smtp_host and self.smtp_user and self.smtp_pass)
 
 
 def load_settings() -> Settings:
@@ -56,6 +66,11 @@ def load_settings() -> Settings:
     except ValueError:
         max_upload_mb = 50
 
+    try:
+        smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    except ValueError:
+        smtp_port = 587
+
     return Settings(
         supabase_url=supabase_url,
         supabase_key=supabase_key,
@@ -65,6 +80,11 @@ def load_settings() -> Settings:
         session_cookie_name="f13cms_session",
         cookie_secure=cookie_secure,
         max_upload_bytes=max(1, max_upload_mb) * 1024 * 1024,
+        smtp_host=os.getenv("SMTP_HOST", "").strip(),
+        smtp_port=smtp_port,
+        smtp_user=os.getenv("SMTP_USER", "").strip(),
+        smtp_pass=os.getenv("SMTP_PASS", "").strip(),
+        smtp_from=os.getenv("SMTP_FROM", "").strip(),
     )
 
 

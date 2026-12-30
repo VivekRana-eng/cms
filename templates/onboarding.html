@@ -1,0 +1,614 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/users" class="btn btn-secondary">Team &amp; Staff Directory</a>
+{% endblock %}
+
+{% block content %}
+{% if schema_upgrade_needed %}
+<div class="alert alert-warning" role="alert">
+    <span>
+        <strong>Setup required:</strong> Run the updated SQL migration for <code>onboarding_candidates</code> in Supabase SQL Editor.
+    </span>
+</div>
+{% endif %}
+
+<!-- Top: New Intern Onboarding Form + Full Document Kit -->
+<div class="card" style="margin-bottom:22px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">New Intern Onboarding Kit</h2>
+            <p class="card-subtitle">All selected documents will be sent for Admin approval first. Editing a document only updates <strong>this intern's sending copy</strong> — master templates are never changed.</p>
+        </div>
+    </div>
+    <div class="card-body">
+        <form action="/onboarding" method="post" enctype="multipart/form-data" id="onboarding-create-form">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:16px;margin-bottom:18px;">
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="label" for="cand-name">Intern Name</label>
+                    <input id="cand-name" name="full_name" type="text" class="input" placeholder="e.g. Rahul Sharma" required>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="label" for="cand-email">Intern Email</label>
+                    <input id="cand-email" name="email" type="email" class="input" placeholder="intern@example.com" required>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="label" for="cand-doc">
+                        <span>Extra Attachment</span>
+                        <span class="label-hint">Optional PDF/DOC</span>
+                    </label>
+                    <input id="cand-doc" name="document" type="file" class="input" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp">
+                </div>
+            </div>
+
+            <!-- 5 Master Document Templates (editable per sending copy only) -->
+            <div style="margin-bottom:18px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+                    <span class="label" style="margin:0;">Documents Included in This Onboarding Kit</span>
+                    <span class="text-muted" style="font-size:12px;">Click <strong>Edit Sending Copy</strong> on any document to customize it for this intern only.</span>
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                    {% for tmpl in doc_templates %}
+                    <div style="border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;min-width:220px;">
+                            <input type="checkbox" name="doc_select_{{ tmpl.key }}" value="1" checked style="width:16px;height:16px;">
+                            <span>
+                                <strong style="display:block;font-size:13.5px;">{{ tmpl.title }}</strong>
+                                <span class="text-muted" style="font-size:12px;">{{ tmpl.description }}</span>
+                            </span>
+                        </label>
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <span class="badge badge-category" id="badge-{{ tmpl.key }}">Master Copy</span>
+                            <button
+                                type="button"
+                                class="btn btn-secondary btn-sm"
+                                data-open-doc-modal="{{ tmpl.key }}"
+                                data-doc-title="{{ tmpl.title }}"
+                            >
+                                Edit Sending Copy
+                            </button>
+                        </div>
+                        <textarea
+                            name="doc_body_{{ tmpl.key }}"
+                            id="doc-body-{{ tmpl.key }}"
+                            style="display:none;"
+                            data-master-template="{{ tmpl.default_body | e }}"
+                            data-doc-key="{{ tmpl.key }}"
+                        >{{ tmpl.default_body }}</textarea>
+                    </div>
+                    {% endfor %}
+
+                    <!-- Joining Poster Card -->
+                    <div style="border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                        <label style="display:flex;align-items:center;gap:12px;cursor:pointer;">
+                            <input type="checkbox" name="include_poster" value="1" checked style="width:16px;height:16px;">
+                            <img src="{{ joining_poster_url }}" alt="I am Joining F13 Technologies" style="width:46px;height:46px;object-fit:cover;border-radius:6px;border:1px solid var(--border);">
+                            <span>
+                                <strong style="display:block;font-size:13.5px;">&ldquo;I am Joining F13 Technologies&rdquo; Poster</strong>
+                                <span class="text-muted" style="font-size:12px;">Welcome image attached to the intern's onboarding email</span>
+                            </span>
+                        </label>
+                        <a href="{{ joining_poster_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Preview</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="label" for="cand-notes">
+                    <span>Cover Message / Notes for Admin &amp; Intern</span>
+                    <span class="label-hint">Optional</span>
+                </label>
+                <textarea id="cand-notes" name="doc_notes" class="textarea" rows="2" placeholder="Optional note included in the onboarding email..."></textarea>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" class="btn btn-primary" style="padding:10px 22px;">Send All Selected Docs to Admin for Approval</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Status Tables -->
+<div style="display:flex;flex-direction:column;gap:20px;">
+    <!-- 1. Rejected by Admin (Needs Changes) -->
+    {% if rejected_candidates %}
+    <div class="card" style="border-color:#fca5a5;">
+        <div class="card-header" style="background:#fef2f2;">
+            <div>
+                <h2 class="card-title" style="color:#991b1b;">Needs Changes (Rejected by Admin)</h2>
+                <p class="card-subtitle">{{ rejected_candidates | length }} request(s) returned with feedback</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Intern</th>
+                        <th>Admin Feedback</th>
+                        <th>Sending Copy</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in rejected_candidates %}
+                    {% set doc_items = (c.documents_json or {}).get('items', {}) if c.documents_json else {} %}
+                    <tr>
+                        <td>
+                            <strong>{{ c.full_name }}</strong>
+                            <div class="post-slug">{{ c.email }}</div>
+                        </td>
+                        <td>
+                            <div style="font-size:13px;color:#991b1b;white-space:pre-wrap;">{{ c.admin_feedback or 'Please review and resubmit.' }}</div>
+                        </td>
+                        <td>
+                            <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                                {% for dk, dv in doc_items.items() %}
+                                <a href="/onboarding/{{ c.id }}/doc/{{ dk }}" target="_blank" class="badge {% if dv.edited %}badge-draft{% else %}badge-category{% endif %}" style="text-decoration:none;">
+                                    {{ dv.short_title or dk }}{% if dv.edited %} (edited){% endif %}
+                                </a>
+                                {% endfor %}
+                                {% if c.sent_doc_url %}
+                                <a href="{{ c.sent_doc_url }}" target="_blank" rel="noopener" class="badge badge-category" style="text-decoration:none;">{{ c.sent_doc_name or 'File' }}</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="row-actions">
+                                <button
+                                    type="button"
+                                    class="btn btn-primary btn-sm"
+                                    data-resubmit-onboarding
+                                    data-id="{{ c.id }}"
+                                    data-name="{{ c.full_name }}"
+                                    data-email="{{ c.email }}"
+                                    data-notes="{{ c.doc_notes | default('') }}"
+                                >
+                                    Edit &amp; Resubmit
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-danger-soft btn-sm"
+                                    data-confirm-delete
+                                    data-action="/onboarding/{{ c.id }}/delete"
+                                    data-title="Remove intern?"
+                                    data-message="Remove &ldquo;{{ c.full_name }}&rdquo; from onboarding list?"
+                                >
+                                    Remove
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 2. Pending Admin Approval -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Pending Admin Approval</h2>
+                <p class="card-subtitle">{{ pending_candidates | length }} waiting for Admin review</p>
+            </div>
+        </div>
+        {% if pending_candidates %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Intern</th>
+                        <th>Documents (Sending Copy)</th>
+                        <th>Status</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in pending_candidates %}
+                    {% set doc_items = (c.documents_json or {}).get('items', {}) if c.documents_json else {} %}
+                    <tr>
+                        <td>
+                            <strong>{{ c.full_name }}</strong>
+                            <div class="post-slug">{{ c.email }}</div>
+                        </td>
+                        <td>
+                            <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                                {% for dk, dv in doc_items.items() %}
+                                <a href="/onboarding/{{ c.id }}/doc/{{ dk }}" target="_blank" class="badge {% if dv.edited %}badge-draft{% else %}badge-category{% endif %}" style="text-decoration:none;">
+                                    {{ dv.short_title or dk }}{% if dv.edited %} *{% endif %}
+                                </a>
+                                {% endfor %}
+                                {% if (c.documents_json or {}).get('include_poster') %}
+                                <a href="{{ joining_poster_url }}" target="_blank" class="badge badge-category" style="text-decoration:none;">Joining Poster</a>
+                                {% endif %}
+                                {% if c.sent_doc_url %}
+                                <a href="{{ c.sent_doc_url }}" target="_blank" rel="noopener" class="badge badge-category" style="text-decoration:none;">{{ c.sent_doc_name or 'Attachment' }}</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td><span class="badge badge-type-button">Waiting Admin</span></td>
+                        <td>
+                            <div class="row-actions">
+                                {% if is_admin %}
+                                <form action="/onboarding/{{ c.id }}/approve" method="post" style="display:inline;">
+                                    <button type="submit" class="btn btn-primary btn-sm">Approve &amp; Send</button>
+                                </form>
+                                <button type="button" class="btn btn-danger-soft btn-sm" data-reject-onboarding data-id="{{ c.id }}" data-name="{{ c.full_name }}">Reject</button>
+                                {% else %}
+                                <button type="button" class="btn btn-danger-soft btn-sm" data-confirm-delete data-action="/onboarding/{{ c.id }}/delete" data-title="Remove intern?" data-message="Cancel onboarding request for &ldquo;{{ c.full_name }}&rdquo;?">Remove</button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state" style="padding:22px 20px;">
+            <h3 style="margin-bottom:4px;">No requests waiting for Admin</h3>
+            <p>Submit the onboarding kit above to send a request for Admin approval.</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 3. Processing (Approved & Sent to Intern) -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Processing (Sent to Intern)</h2>
+                <p class="card-subtitle">{{ processing_candidates | length }} waiting for signed documents &amp; intern info</p>
+            </div>
+        </div>
+        {% if processing_candidates %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Intern</th>
+                        <th>Sent Documents</th>
+                        <th>Status</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in processing_candidates %}
+                    {% set doc_items = (c.documents_json or {}).get('items', {}) if c.documents_json else {} %}
+                    <tr>
+                        <td>
+                            <strong>{{ c.full_name }}</strong>
+                            <div class="post-slug">{{ c.email }}</div>
+                        </td>
+                        <td>
+                            <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                                {% for dk, dv in doc_items.items() %}
+                                <a href="/onboarding/{{ c.id }}/doc/{{ dk }}" target="_blank" class="badge {% if dv.edited %}badge-draft{% else %}badge-category{% endif %}" style="text-decoration:none;">
+                                    {{ dv.short_title or dk }}{% if dv.edited %} *{% endif %}
+                                </a>
+                                {% endfor %}
+                                {% if c.sent_doc_url %}
+                                <a href="{{ c.sent_doc_url }}" target="_blank" rel="noopener" class="badge badge-category" style="text-decoration:none;">{{ c.sent_doc_name or 'Attachment' }}</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td><span class="badge badge-draft">Processing</span></td>
+                        <td>
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-primary btn-sm" data-upload-signed data-id="{{ c.id }}" data-name="{{ c.full_name }}" data-email="{{ c.email }}">Upload Signed Doc</button>
+                                <button type="button" class="btn btn-danger-soft btn-sm" data-confirm-delete data-action="/onboarding/{{ c.id }}/delete" data-title="Remove intern?" data-message="Remove &ldquo;{{ c.full_name }}&rdquo; from onboarding list?">Remove</button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state" style="padding:22px 20px;">
+            <h3 style="margin-bottom:4px;">No interns in processing</h3>
+            <p>Once Admin approves a request, it moves here to await signed documents.</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 4. Active Interns -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Active Interns</h2>
+                <p class="card-subtitle">{{ active_candidates | length }} completed onboarding</p>
+            </div>
+        </div>
+        {% if active_candidates %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Intern</th>
+                        <th>Signed Document &amp; Info</th>
+                        <th>Status</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in active_candidates %}
+                    <tr>
+                        <td>
+                            <strong>{{ c.full_name }}</strong>
+                            <div class="post-slug">{{ c.email }}</div>
+                        </td>
+                        <td>
+                            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                                {% if c.signed_doc_url %}
+                                <a href="{{ c.signed_doc_url }}" target="_blank" rel="noopener" class="badge badge-published" style="text-decoration:none;">{{ c.signed_doc_name or 'Signed Doc' }}</a>
+                                {% endif %}
+                                {% if c.sent_doc_url %}
+                                <a href="{{ c.sent_doc_url }}" target="_blank" rel="noopener" class="badge badge-category" style="text-decoration:none;">Original</a>
+                                {% endif %}
+                            </div>
+                            {% if c.intern_info %}
+                            <div class="text-muted" style="font-size:12px;margin-top:4px;white-space:pre-wrap;">{{ c.intern_info }}</div>
+                            {% endif %}
+                        </td>
+                        <td><span class="badge badge-published">Active</span></td>
+                        <td>
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-danger-soft btn-sm" data-confirm-delete data-action="/onboarding/{{ c.id }}/delete" data-title="Remove intern?" data-message="Remove &ldquo;{{ c.full_name }}&rdquo; from onboarding list?">Remove</button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state" style="padding:22px 20px;">
+            <h3 style="margin-bottom:4px;">No active interns yet</h3>
+            <p>Upload an intern's signed document and info to mark them Active.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Sending Copy Popup Editor Modal -->
+<div class="modal-overlay" id="doc-editor-modal" role="dialog" aria-modal="true" aria-labelledby="doc-editor-modal-title">
+    <div class="modal" style="max-width:760px;width:92%;">
+        <div class="modal-header">
+            <div>
+                <h3 id="doc-editor-modal-title" style="margin:0;">Edit Sending Copy</h3>
+                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">Changes apply ONLY to this intern's sending copy — master template stays untouched.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+            <textarea
+                id="doc-editor-modal-textarea"
+                class="textarea"
+                rows="18"
+                style="width:100%;font-family:var(--font-mono, monospace);font-size:13px;line-height:1.6;"
+            ></textarea>
+        </div>
+        <div class="modal-footer" style="justify-content:space-between;">
+            <button type="button" class="btn btn-ghost btn-sm" id="doc-editor-modal-reset">Reset to Master</button>
+            <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="button" class="btn btn-primary" id="doc-editor-modal-save">Save Sending Copy</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit & Resubmit Modal -->
+<div class="modal-overlay" id="resubmit-modal" role="dialog" aria-modal="true" aria-labelledby="resubmit-title">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="resubmit-title">Edit &amp; Resubmit to Admin</h3>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <form id="resubmit-form" method="post" action="#" enctype="multipart/form-data">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="label" for="resubmit-name">Intern Name</label>
+                    <input id="resubmit-name" name="full_name" type="text" class="input" required>
+                </div>
+                <div class="form-group">
+                    <label class="label" for="resubmit-email">Intern Email</label>
+                    <input id="resubmit-email" name="email" type="email" class="input" required>
+                </div>
+                <div class="form-group">
+                    <label class="label" for="resubmit-doc">Replace Extra Attachment <span class="label-hint">Optional</span></label>
+                    <input id="resubmit-doc" name="document" type="file" class="input" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp">
+                </div>
+                <div class="form-group">
+                    <label class="label" for="resubmit-notes">Updated Message / Changes Made</label>
+                    <textarea id="resubmit-notes" name="doc_notes" class="textarea" rows="4"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Resubmit to Admin</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Admin Reject Feedback Modal -->
+<div class="modal-overlay" id="reject-onboarding-modal" role="dialog" aria-modal="true" aria-labelledby="reject-onboarding-title">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="reject-onboarding-title">Reject &amp; Send Feedback to HR</h3>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <form id="reject-onboarding-form" method="post" action="#">
+            <div class="modal-body">
+                <p class="text-muted" id="reject-onboarding-name" style="margin:0 0 12px;font-weight:600;"></p>
+                <div class="form-group">
+                    <label class="label" for="reject-feedback-input">What should HR change?</label>
+                    <textarea id="reject-feedback-input" name="feedback" class="textarea" rows="4" placeholder="Write clear feedback for HR..." required></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-danger-soft">Reject with Feedback</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Upload Signed Document & Intern Info Modal -->
+<div class="modal-overlay" id="upload-signed-modal" role="dialog" aria-modal="true" aria-labelledby="upload-signed-title">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="upload-signed-title">Upload Signed Document &amp; Info</h3>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <form id="upload-signed-form" method="post" action="#" enctype="multipart/form-data">
+            <div class="modal-body">
+                <p class="text-muted" id="upload-signed-candidate" style="margin:0 0 14px;font-weight:600;"></p>
+                <div class="form-group">
+                    <label class="label" for="signed-doc-input">Signed Document <span class="label-hint">PDF, DOC, DOCX, PNG/JPG</span></label>
+                    <input id="signed-doc-input" name="signed_document" type="file" class="input" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp" required>
+                </div>
+                <div class="form-group">
+                    <label class="label" for="intern-info-input">Intern Information / Notes <span class="label-hint">Optional</span></label>
+                    <textarea id="intern-info-input" name="intern_info" class="textarea" rows="3" placeholder="Phone number, joining date, ID details, or notes received from intern..."></textarea>
+                </div>
+                <p class="text-muted" style="font-size:12px;margin:8px 0 0;">Once uploaded, this intern's status will automatically change to <strong>Active</strong>.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Upload &amp; Mark Active</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    function fillNamePlaceholder(text, name) {
+        return text.replace(/\{intern_name\}/g, name || "[Intern Name]");
+    }
+
+    var nameInput = document.getElementById("cand-name");
+    var touched = {};
+    var activeDocKey = null;
+
+    var docModal = document.getElementById("doc-editor-modal");
+    var docModalTitle = document.getElementById("doc-editor-modal-title");
+    var docModalTa = document.getElementById("doc-editor-modal-textarea");
+    var docModalSave = document.getElementById("doc-editor-modal-save");
+    var docModalReset = document.getElementById("doc-editor-modal-reset");
+
+    document.querySelectorAll("textarea[data-doc-key]").forEach(function (ta) {
+        var master = ta.getAttribute("data-master-template") || "";
+        ta.value = fillNamePlaceholder(master, nameInput ? nameInput.value.trim() : "");
+    });
+
+    if (nameInput) {
+        nameInput.addEventListener("input", function () {
+            var nm = nameInput.value.trim();
+            document.querySelectorAll("textarea[data-doc-key]").forEach(function (ta) {
+                var key = ta.getAttribute("data-doc-key");
+                if (!touched[key]) {
+                    var master = ta.getAttribute("data-master-template") || "";
+                    ta.value = fillNamePlaceholder(master, nm);
+                }
+            });
+        });
+    }
+
+    if (docModalSave) {
+        docModalSave.addEventListener("click", function () {
+            if (!activeDocKey) return;
+            var hiddenTa = document.getElementById("doc-body-" + activeDocKey);
+            var badge = document.getElementById("badge-" + activeDocKey);
+            if (hiddenTa && docModalTa) {
+                hiddenTa.value = docModalTa.value;
+                var masterFilled = fillNamePlaceholder(
+                    hiddenTa.getAttribute("data-master-template") || "",
+                    nameInput ? nameInput.value.trim() : ""
+                ).trim();
+                var isEdited = docModalTa.value.trim() !== masterFilled;
+                touched[activeDocKey] = isEdited;
+                if (badge) {
+                    badge.textContent = isEdited ? "Edited (Sending Copy)" : "Master Copy";
+                    badge.className = isEdited ? "badge badge-draft" : "badge badge-category";
+                }
+            }
+            if (docModal) docModal.classList.remove("open");
+        });
+    }
+
+    if (docModalReset) {
+        docModalReset.addEventListener("click", function () {
+            if (!activeDocKey) return;
+            var hiddenTa = document.getElementById("doc-body-" + activeDocKey);
+            if (hiddenTa && docModalTa) {
+                docModalTa.value = fillNamePlaceholder(
+                    hiddenTa.getAttribute("data-master-template") || "",
+                    nameInput ? nameInput.value.trim() : ""
+                );
+            }
+        });
+    }
+
+    document.addEventListener("click", function (event) {
+        var openDocBtn = event.target.closest("[data-open-doc-modal]");
+        if (openDocBtn) {
+            activeDocKey = openDocBtn.getAttribute("data-open-doc-modal");
+            var hiddenTa = document.getElementById("doc-body-" + activeDocKey);
+            if (docModal && docModalTa && hiddenTa) {
+                if (docModalTitle) {
+                    docModalTitle.textContent = "Edit Sending Copy — " + (openDocBtn.getAttribute("data-doc-title") || "");
+                }
+                docModalTa.value = hiddenTa.value;
+                docModal.classList.add("open");
+                docModalTa.focus();
+            }
+            return;
+        }
+
+        var uploadBtn = event.target.closest("[data-upload-signed]");
+        if (uploadBtn) {
+            var modal = document.getElementById("upload-signed-modal");
+            var form = document.getElementById("upload-signed-form");
+            var label = document.getElementById("upload-signed-candidate");
+            if (modal && form) {
+                form.action = "/onboarding/" + encodeURIComponent(uploadBtn.getAttribute("data-id") || "") + "/upload-signed";
+                if (label) label.textContent = (uploadBtn.getAttribute("data-name") || "") + " (" + (uploadBtn.getAttribute("data-email") || "") + ")";
+                modal.classList.add("open");
+            }
+            return;
+        }
+
+        var resubmitBtn = event.target.closest("[data-resubmit-onboarding]");
+        if (resubmitBtn) {
+            var rModal = document.getElementById("resubmit-modal");
+            var rForm = document.getElementById("resubmit-form");
+            if (rModal && rForm) {
+                rForm.action = "/onboarding/" + encodeURIComponent(resubmitBtn.getAttribute("data-id") || "") + "/resubmit";
+                document.getElementById("resubmit-name").value = resubmitBtn.getAttribute("data-name") || "";
+                document.getElementById("resubmit-email").value = resubmitBtn.getAttribute("data-email") || "";
+                document.getElementById("resubmit-notes").value = resubmitBtn.getAttribute("data-notes") || "";
+                rModal.classList.add("open");
+            }
+            return;
+        }
+
+        var rejectBtn = event.target.closest("[data-reject-onboarding]");
+        if (rejectBtn) {
+            var jModal = document.getElementById("reject-onboarding-modal");
+            var jForm = document.getElementById("reject-onboarding-form");
+            var jLabel = document.getElementById("reject-onboarding-name");
+            if (jModal && jForm) {
+                jForm.action = "/onboarding/" + encodeURIComponent(rejectBtn.getAttribute("data-id") || "") + "/reject";
+                if (jLabel) jLabel.textContent = "Intern: " + (rejectBtn.getAttribute("data-name") || "");
+                jModal.classList.add("open");
+            }
+        }
+    });
+})();
+</script>
+{% endblock %}

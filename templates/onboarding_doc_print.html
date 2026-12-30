@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ doc_title }} — {{ intern_name }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --f13-teal: #009c8f;
+            --f13-dark: #0f252c;
+            --ink: #1e293b;
+            --muted: #64748b;
+            --line: #cbd5e1;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 24px 16px 48px;
+            background: #e2e8f0;
+            font-family: "Inter", Arial, Helvetica, sans-serif;
+            color: var(--ink);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Floating action bar (hidden when printing) */
+        .toolbar {
+            max-width: 794px;
+            margin: 0 auto 16px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+        }
+
+        .toolbar-meta {
+            font-size: 13px;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 600;
+        }
+
+        .badge-edited { background: #fef3c7; color: #92400e; }
+        .badge-master { background: #e0f2fe; color: #0369a1; }
+
+        .btn-print {
+            background: var(--f13-teal);
+            color: #fff;
+            border: none;
+            border-radius: 7px;
+            padding: 8px 18px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.15s ease;
+        }
+
+        .btn-print:hover { opacity: 0.9; }
+
+        /* A4 Paper Sheet */
+        .a4-sheet {
+            position: relative;
+            width: 100%;
+            max-width: 794px;
+            min-height: 1123px;
+            margin: 0 auto;
+            background: #ffffff;
+            box-shadow: 0 18px 48px rgba(15, 23, 42, 0.16);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Vertical right watermark (letterhead docs) */
+        .watermark {
+            position: absolute;
+            right: -138px;
+            top: 46%;
+            transform: rotate(-90deg);
+            font-size: 30px;
+            font-weight: 400;
+            letter-spacing: 0.16em;
+            color: rgba(100, 116, 139, 0.18);
+            white-space: nowrap;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        /* Letterhead Header (Offer Letter, Notice, Checklist) */
+        .lh-header {
+            padding: 34px 52px 18px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 20px;
+        }
+
+        .lh-logo-wrap img {
+            height: 54px;
+            width: auto;
+            display: block;
+            object-fit: contain;
+        }
+
+        .lh-logo-sub {
+            margin-top: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            color: #475569;
+        }
+
+        .lh-company {
+            text-align: right;
+            font-size: 10.5px;
+            line-height: 1.5;
+            color: #64748b;
+        }
+
+        .lh-company strong {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--f13-teal);
+            letter-spacing: 0.02em;
+            margin-bottom: 2px;
+        }
+
+        /* Content Body */
+        .doc-content {
+            flex: 1;
+            padding: {{ '20px 64px 40px' if is_letterhead else '56px 64px 44px' }};
+            font-size: 13px;
+            line-height: 1.68;
+            color: #111827;
+            text-align: justify;
+        }
+
+        .doc-title-banner {
+            text-align: center;
+            font-size: 15px;
+            font-weight: 800;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #0f172a;
+            margin: 8px 0 22px;
+        }
+
+        .doc-meta-right {
+            text-align: right;
+            font-weight: 600;
+            font-size: 12.5px;
+            color: #334155;
+            margin-bottom: 10px;
+        }
+
+        .doc-para {
+            margin: 0 0 11px;
+            white-space: pre-wrap;
+        }
+
+        .doc-heading {
+            margin: 16px 0 6px;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #0f172a;
+            text-align: left;
+        }
+
+        .doc-kv {
+            margin: 0 0 4px;
+            font-size: 13px;
+            text-align: left;
+        }
+
+        .doc-check-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            margin: 0 0 9px;
+            text-align: left;
+        }
+
+        .doc-checkbox {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 1.4px solid #334155;
+            border-radius: 2px;
+            margin-top: 4px;
+            flex-shrink: 0;
+        }
+
+        .doc-bullet-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin: 0 0 6px;
+            padding-left: 6px;
+            text-align: left;
+        }
+
+        .doc-spacer { height: 10px; }
+
+        /* Signature Row */
+        .sig-row {
+            margin-top: 38px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 24px;
+            text-align: left;
+            font-size: 12.5px;
+        }
+
+        .sig-block strong {
+            display: block;
+            color: #0f172a;
+            margin-bottom: 2px;
+        }
+
+        .sig-line {
+            width: 190px;
+            border-bottom: 1px solid #475569;
+            margin-bottom: 6px;
+            height: 28px;
+        }
+
+        /* Letterhead Footer (Offer Letter, Notice, Checklist) */
+        .lh-footer {
+            padding: 16px 40px 22px;
+            border-top: 1.5px solid var(--f13-teal);
+            margin: 0 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            font-size: 10.5px;
+            color: #334155;
+        }
+
+        .lh-footer-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .lh-footer-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 18px;
+            height: 18px;
+            border-radius: 3px;
+            background: var(--f13-teal);
+            color: #fff;
+            font-size: 10px;
+            font-weight: 700;
+        }
+
+        /* Legal Footer (Terms & NDA) */
+        .legal-footer {
+            padding: 16px 64px 28px;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: #334155;
+        }
+
+        @page {
+            size: A4;
+            margin: 0;
+        }
+
+        @media print {
+            body {
+                background: #ffffff;
+                padding: 0;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .a4-sheet {
+                box-shadow: none;
+                max-width: none;
+                width: 210mm;
+                min-height: 297mm;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar no-print">
+        <div class="toolbar-meta">
+            <span><strong>{{ doc_title }}</strong> &middot; {{ intern_name }} ({{ intern_email }})</span>
+            {% if is_edited %}
+            <span class="badge badge-edited">Edited Sending Copy</span>
+            {% else %}
+            <span class="badge badge-master">Master Template Copy</span>
+            {% endif %}
+        </div>
+        <button type="button" class="btn-print" onclick="window.print()">Print / Save PDF</button>
+    </div>
+
+    <article class="a4-sheet">
+        {% if is_letterhead %}
+        <div class="watermark" aria-hidden="true">MAKE CHANGES HAPPEN</div>
+        <header class="lh-header">
+            <div class="lh-logo-wrap">
+                <img src="/static/img/f13-logo.png" alt="F13 Technologies">
+                <div class="lh-logo-sub">FXIII ENHANCE PVT LTD</div>
+            </div>
+            <div class="lh-company">
+                <strong>FXIII ENHANCE PRIVATE LIMITED</strong>
+                Regd. Add: 47, Rao Harnath Marg,<br>
+                Kapashera, New Delhi-110037<br>
+                CIN: U72900DL2018PTC337917<br>
+                GSTIN: 07AADCF4775B1ZS<br>
+                Website: www.f13.tech | Email: info@f13.tech
+            </div>
+        </header>
+        {% endif %}
+
+        <main class="doc-content">
+            <div class="doc-title-banner">{{ banner_title }}</div>
+
+            {% for block in parsed_blocks %}
+                {% if block.kind == 'spacer' %}
+                    <div class="doc-spacer"></div>
+                {% elif block.kind == 'heading' %}
+                    <h2 class="doc-heading">{{ block.text }}</h2>
+                {% elif block.kind == 'check' %}
+                    <div class="doc-check-item">
+                        <span class="doc-checkbox" aria-hidden="true"></span>
+                        <span>{{ block.text }}</span>
+                    </div>
+                {% elif block.kind == 'bullet' %}
+                    <div class="doc-bullet-item">
+                        <span>&bull;</span>
+                        <span>{{ block.text }}</span>
+                    </div>
+                {% elif block.kind == 'kv' %}
+                    <p class="doc-kv"><strong>{{ block.key }}:</strong> {{ block.val }}</p>
+                {% elif block.kind == 'date_right' %}
+                    <div class="doc-meta-right">{{ block.text }}</div>
+                {% else %}
+                    <p class="doc-para">{{ block.text }}</p>
+                {% endif %}
+            {% endfor %}
+
+            <div class="sig-row">
+                <div class="sig-block">
+                    <div class="sig-line"></div>
+                    <strong>Authorised Signatory</strong>
+                    <span>FXIII ENHANCE PVT LTD</span>
+                </div>
+                <div class="sig-block" style="text-align:right;">
+                    <div class="sig-line" style="margin-left:auto;"></div>
+                    <strong>Candidate's / Intern's Signature</strong>
+                    <span>{{ intern_name }}</span>
+                </div>
+            </div>
+        </main>
+
+        {% if is_letterhead %}
+        <footer class="lh-footer">
+            <div class="lh-footer-item">
+                <span class="lh-footer-icon">&#9906;</span>
+                <span>47, Rao Harnath Marg, Kapashera, New Delhi-37</span>
+            </div>
+            <div class="lh-footer-item">
+                <span class="lh-footer-icon">&#9993;</span>
+                <span>info@f13.tech</span>
+            </div>
+            <div class="lh-footer-item">
+                <span class="lh-footer-icon">&#127760;</span>
+                <span>www.f13.tech</span>
+            </div>
+        </footer>
+        {% else %}
+        <footer class="legal-footer">
+            <span>FXIII ENHANCE PVT LTD</span>
+            <span>{{ short_title }}</span>
+            <span>Candidate's Signature</span>
+        </footer>
+        {% endif %}
+    </article>
+</body>
+</html>

@@ -2008,14 +2008,28 @@ class CMSRepository:
             except Exception:
                 return []
 
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        def _q_onboarding() -> list[dict[str, Any]]:
+            try:
+                return (
+                    self.client.table("onboarding_candidates")
+                    .select("*")
+                    .eq("status", "pending_admin")
+                    .order("updated_at", desc=True)
+                    .execute()
+                ).data or []
+            except Exception:
+                return []
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
             fp = pool.submit(_q_posts)
             fpg = pool.submit(_q_pages)
             fb = pool.submit(_q_blocks)
+            fo = pool.submit(_q_onboarding)
             return {
                 "posts": fp.result(),
                 "pages": fpg.result(),
                 "blocks": fb.result(),
+                "onboarding": fo.result(),
             }
 
     def approve_item(self, kind: str, item_id: str) -> None:
@@ -2035,5 +2049,272 @@ class CMSRepository:
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             ).eq("id", item_id).execute()
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    # ------------------------------------------------------------------
+    # Employee Onboarding Candidates
+    # ------------------------------------------------------------------
+    ONBOARDING_DOC_EXTENSIONS = {".pdf", ".doc", ".docx", ".png", ".jpg", ".jpeg", ".webp"}
+
+    def upload_onboarding_document(
+        self,
+        *,
+        filename: str,
+        content: bytes,
+        content_type: str | None = None,
+        folder: str = "onboarding",
+    ) -> tuple[str, str]:
+        """Upload an onboarding or signed document to Supabase Storage."""
+        if not content:
+            raise CMSValidationError("The selected document file is empty.")
+        if len(content) > settings.max_upload_bytes:
+            limit_mb = settings.max_upload_bytes // (1024 * 1024)
+            raise CMSValidationError(f"Document exceeds the {limit_mb} MB upload limit.")
+
+        ext = Path(filename or "").suffix.lower()
+        if ext not in self.ONBOARDING_DOC_EXTENSIONS:
+            allowed = ", ".join(sorted(e.lstrip(".") for e in self.ONBOARDING_DOC_EXTENSIONS))
+            raise CMSValidationError(f"Unsupported document type. Allowed: {allowed}.")
+
+        guessed_mime = (
+            content_type
+            or mimetypes.guess_type(filename)[0]
+            or "application/octet-stream"
+        ).split(";", 1)[0].strip().lower()
+        if guessed_mime == "application/octet-stream":
+            guessed_mime = mimetypes.guess_type(f"file{ext}")[0] or "application/octet-stream"
+
+        storage_name, display_name = sanitize_filename(filename)
+        storage_path = f"{folder.strip('/')}/{storage_name}"
+
+        try:
+            storage = self.client.storage.from_(self.bucket)
+            storage.upload(
+                path=storage_path,
+                file=content,
+                file_options={"content-type": guessed_mime, "upsert": "false"},
+            )
+            public_url_resp = storage.get_public_url(storage_path)
+            if isinstance(public_url_resp, dict):
+                public_url = (
+                    public_url_resp.get("publicUrl")
+                    or public_url_resp.get("public_url")
+                    or ""
+                )
+            else:
+                public_url = str(public_url_resp or "")
+            if not public_url:
+                public_url = (
+                    f"{settings.supabase_url}/storage/v1/object/public/"
+                    f"{quote(self.bucket)}/{quote(storage_path)}"
+                )
+            return display_name, public_url
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def list_onboarding_candidates(self) -> list[dict[str, Any]]:
+        """List all onboarding candidates ordered newest first."""
+        try:
+            rows = (
+                self.client.table("onboarding_candidates")
+                .select("*")
+                .order("created_at", desc=True)
+                .execute()
+            ).data or []
+            return rows
+        except Exception as exc:
+            msg = _extract_error_message(exc)
+            if "onboarding_candidates" in msg and (
+                "does not exist" in msg.lower() or "schema cache" in msg.lower() or "pgrst205" in msg.lower()
+            ):
+                raise CMSValidationError(
+                    "Onboarding table is not created yet. Run supabase/migrations/20261230222500_onboarding_candidates.sql in Supabase SQL Editor."
+                ) from exc
+            raise CMSDatabaseError(msg) from exc
+
+    def get_onboarding_candidate(self, candidate_id: str) -> dict[str, Any] | None:
+        """Fetch a single onboarding candidate by ID."""
+        try:
+            rows = (
+                self.client.table("onboarding_candidates")
+                .select("*")
+                .eq("id", candidate_id)
+                .limit(1)
+                .execute()
+            ).data or []
+            return rows[0] if rows else None
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def create_onboarding_candidate(
+        self,
+        *,
+        full_name: str,
+        email: str,
+        doc_notes: str = "",
+        documents_json: dict[str, Any] | None = None,
+        sent_doc_name: str = "",
+        sent_doc_url: str = "",
+        email_sent: bool = False,
+        added_by: str = "",
+        status: str = "pending_admin",
+    ) -> dict[str, Any]:
+        """Add an intern onboarding request (defaults to 'pending_admin' for approval)."""
+        name_clean = (full_name or "").strip()
+        email_clean = (email or "").strip().lower()
+        if not name_clean:
+            raise CMSValidationError("Intern name is required.")
+        if not email_clean or "@" not in email_clean:
+            raise CMSValidationError("Please enter a valid intern email address.")
+
+        payload: dict[str, Any] = {
+            "full_name": name_clean[:120],
+            "email": email_clean[:180],
+            "status": status if status in {"pending_admin", "rejected", "processing", "active"} else "pending_admin",
+            "doc_notes": (doc_notes or "").strip()[:10000],
+            "documents_json": documents_json if isinstance(documents_json, dict) else {},
+            "sent_doc_name": sent_doc_name[:180],
+            "sent_doc_url": sent_doc_url,
+            "email_sent": bool(email_sent),
+            "added_by": (added_by or "").strip()[:180],
+        }
+        try:
+            res = self.client.table("onboarding_candidates").insert(payload).execute()
+            return (res.data or [payload])[0]
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def approve_onboarding_candidate(
+        self,
+        candidate_id: str,
+        *,
+        reviewed_by: str = "",
+        email_sent: bool = False,
+    ) -> dict[str, Any]:
+        """Admin approves request -> moves to 'processing' and records email dispatch."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        payload = {
+            "status": "processing",
+            "admin_feedback": "",
+            "reviewed_by": (reviewed_by or "").strip()[:180],
+            "reviewed_at": now_iso,
+            "email_sent": bool(email_sent),
+            "updated_at": now_iso,
+        }
+        try:
+            res = (
+                self.client.table("onboarding_candidates")
+                .update(payload)
+                .eq("id", candidate_id)
+                .execute()
+            )
+            return (res.data or [payload])[0]
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def reject_onboarding_candidate(
+        self,
+        candidate_id: str,
+        *,
+        feedback: str,
+        reviewed_by: str = "",
+    ) -> dict[str, Any]:
+        """Admin rejects request with feedback -> sent back to HR as 'rejected'."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        payload = {
+            "status": "rejected",
+            "admin_feedback": (feedback or "").strip()[:2000],
+            "reviewed_by": (reviewed_by or "").strip()[:180],
+            "reviewed_at": now_iso,
+            "updated_at": now_iso,
+        }
+        try:
+            res = (
+                self.client.table("onboarding_candidates")
+                .update(payload)
+                .eq("id", candidate_id)
+                .execute()
+            )
+            return (res.data or [payload])[0]
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def resubmit_onboarding_candidate(
+        self,
+        candidate_id: str,
+        *,
+        full_name: str,
+        email: str,
+        doc_notes: str = "",
+        documents_json: dict[str, Any] | None = None,
+        sent_doc_name: str | None = None,
+        sent_doc_url: str | None = None,
+    ) -> dict[str, Any]:
+        """HR edits a rejected/pending onboarding request and resubmits to Admin."""
+        name_clean = (full_name or "").strip()
+        email_clean = (email or "").strip().lower()
+        if not name_clean:
+            raise CMSValidationError("Intern name is required.")
+        if not email_clean or "@" not in email_clean:
+            raise CMSValidationError("Please enter a valid intern email address.")
+
+        payload: dict[str, Any] = {
+            "full_name": name_clean[:120],
+            "email": email_clean[:180],
+            "doc_notes": (doc_notes or "").strip()[:10000],
+            "status": "pending_admin",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if isinstance(documents_json, dict):
+            payload["documents_json"] = documents_json
+        if sent_doc_name is not None and sent_doc_url is not None:
+            payload["sent_doc_name"] = sent_doc_name[:180]
+            payload["sent_doc_url"] = sent_doc_url
+
+        try:
+            res = (
+                self.client.table("onboarding_candidates")
+                .update(payload)
+                .eq("id", candidate_id)
+                .execute()
+            )
+            return (res.data or [payload])[0]
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def mark_onboarding_active(
+        self,
+        candidate_id: str,
+        *,
+        signed_doc_name: str,
+        signed_doc_url: str,
+        intern_info: str = "",
+    ) -> dict[str, Any]:
+        """Upload signed document & intern info -> flip status to 'active'."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        payload = {
+            "status": "active",
+            "signed_doc_name": signed_doc_name[:180],
+            "signed_doc_url": signed_doc_url,
+            "intern_info": (intern_info or "").strip()[:4000],
+            "activated_at": now_iso,
+            "updated_at": now_iso,
+        }
+        try:
+            res = (
+                self.client.table("onboarding_candidates")
+                .update(payload)
+                .eq("id", candidate_id)
+                .execute()
+            )
+            return (res.data or [payload])[0]
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def delete_onboarding_candidate(self, candidate_id: str) -> None:
+        """Delete an onboarding candidate entry."""
+        try:
+            self.client.table("onboarding_candidates").delete().eq("id", candidate_id).execute()
         except Exception as exc:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc

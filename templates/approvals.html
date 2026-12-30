@@ -22,6 +22,79 @@
     </div>
 </div>
 
+<!-- Pending Intern Onboarding Requests -->
+<section class="card" style="margin-bottom:20px;">
+    <div class="card-header">
+        <h2 class="card-title">Intern Onboarding Requests ({{ (pending.onboarding or []) | length }})</h2>
+    </div>
+    {% if pending.onboarding %}
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Intern</th>
+                    <th>Document &amp; Content</th>
+                    <th>Submitted By</th>
+                    <th class="text-right">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ob in pending.onboarding %}
+                {% set doc_items = (ob.documents_json or {}).get('items', {}) if ob.documents_json else {} %}
+                <tr>
+                    <td>
+                        <strong>{{ ob.full_name }}</strong>
+                        <span class="post-slug">{{ ob.email }}</span>
+                    </td>
+                    <td>
+                        <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                            {% for dk, dv in doc_items.items() %}
+                            <a href="/onboarding/{{ ob.id }}/doc/{{ dk }}" target="_blank" class="badge {% if dv.edited %}badge-draft{% else %}badge-category{% endif %}" style="text-decoration:none;">
+                                {{ dv.short_title or dk }}{% if dv.edited %} (edited){% endif %}
+                            </a>
+                            {% endfor %}
+                            {% if (ob.documents_json or {}).get('include_poster') %}
+                            <a href="/static/img/f13-joining-poster.jpg" target="_blank" class="badge badge-category" style="text-decoration:none;">Joining Poster</a>
+                            {% endif %}
+                            {% if ob.sent_doc_url %}
+                            <a href="{{ ob.sent_doc_url }}" target="_blank" rel="noopener" class="badge badge-category" style="text-decoration:none;">
+                                {{ ob.sent_doc_name or 'Attachment' }}
+                            </a>
+                            {% endif %}
+                        </div>
+                        {% if ob.doc_notes %}
+                        <div class="text-muted" style="font-size:12px;margin-top:4px;white-space:pre-wrap;max-width:340px;">{{ ob.doc_notes }}</div>
+                        {% elif not ob.sent_doc_url and not doc_items %}
+                        <span class="text-muted" style="font-size:12px;">No document attached</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-muted" style="font-size:12.5px;">{{ ob.added_by or 'HR' }}</td>
+                    <td>
+                        <div class="row-actions">
+                            <form method="post" action="/onboarding/{{ ob.id }}/approve" style="display:inline;">
+                                <button type="submit" class="btn btn-primary btn-sm">Approve &amp; Send</button>
+                            </form>
+                            <button
+                                type="button"
+                                class="btn btn-danger-soft btn-sm"
+                                data-reject-onboarding
+                                data-id="{{ ob.id }}"
+                                data-name="{{ ob.full_name }}"
+                            >
+                                Reject
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-muted">No intern onboarding requests waiting for approval.</div>
+    {% endif %}
+</section>
+
 <!-- Pending Posts -->
 <section class="card" style="margin-bottom:20px;">
     <div class="card-header">
@@ -169,4 +242,41 @@
     <div class="card-body text-muted">No draft content blocks waiting for approval.</div>
     {% endif %}
 </section>
+
+<!-- Admin Reject Feedback Modal -->
+<div class="modal-overlay" id="reject-onboarding-modal" role="dialog" aria-modal="true" aria-labelledby="reject-onboarding-title">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="reject-onboarding-title">Reject &amp; Send Feedback to HR</h3>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <form id="reject-onboarding-form" method="post" action="#">
+            <div class="modal-body">
+                <p class="text-muted" id="reject-onboarding-name" style="margin:0 0 12px;font-weight:600;"></p>
+                <div class="form-group">
+                    <label class="label" for="reject-feedback-input">What should HR change?</label>
+                    <textarea id="reject-feedback-input" name="feedback" class="textarea" rows="4" placeholder="Write clear feedback for HR..." required></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-danger-soft">Reject with Feedback</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+document.addEventListener("click", function (event) {
+    var btn = event.target.closest("[data-reject-onboarding]");
+    if (!btn) return;
+    var modal = document.getElementById("reject-onboarding-modal");
+    var form = document.getElementById("reject-onboarding-form");
+    var label = document.getElementById("reject-onboarding-name");
+    if (!modal || !form) return;
+    form.action = "/onboarding/" + encodeURIComponent(btn.getAttribute("data-id") || "") + "/reject";
+    if (label) label.textContent = "Intern: " + (btn.getAttribute("data-name") || "");
+    modal.classList.add("open");
+});
+</script>
 {% endblock %}

@@ -413,9 +413,81 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
         assert "Team &amp; Permissions Directory" in r_users.text
         assert "Data Remove" in r_users.text
 
-    # 2. HR can open /users and add staff, CANNOT assign Admin role or open /approvals
+    onboarding_store: list[dict] = []
+    fake_repo.list_onboarding_candidates = lambda: list(onboarding_store)  # type: ignore[attr-defined]
+    fake_repo.get_onboarding_candidate = lambda cid: next((x for x in onboarding_store if x["id"] == cid), None)  # type: ignore[attr-defined]
+    fake_repo.upload_onboarding_document = lambda **kw: (kw["filename"], "https://example.com/" + kw["filename"])  # type: ignore[attr-defined]
+    fake_repo.create_onboarding_candidate = lambda **kw: (onboarding_store.append({"id": "c1", "admin_feedback": "", **kw}) or onboarding_store[-1])  # type: ignore[attr-defined]
+    fake_repo.reject_onboarding_candidate = lambda cid, **kw: (onboarding_store[0].update({"status": "rejected", "admin_feedback": kw["feedback"]}) or onboarding_store[0])  # type: ignore[attr-defined]
+    fake_repo.resubmit_onboarding_candidate = lambda cid, **kw: (onboarding_store[0].update({"status": "pending_admin", "doc_notes": kw.get("doc_notes", "")}) or onboarding_store[0])  # type: ignore[attr-defined]
+    fake_repo.approve_onboarding_candidate = lambda cid, **kw: (onboarding_store[0].update({"status": "processing", "admin_feedback": ""}) or onboarding_store[0])  # type: ignore[attr-defined]
+    fake_repo.mark_onboarding_active = lambda cid, **kw: (onboarding_store[0].update({"status": "active", **kw}) or onboarding_store[0])  # type: ignore[attr-defined]
+    fake_repo.delete_onboarding_candidate = lambda cid: None  # type: ignore[attr-defined]
+
+    # 2. HR submits intern onboarding with edited sending copy -> pending_admin
     with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@f13cms.dev"), fake_repo, False)):
-        assert client.get("/users").status_code == 200
+        r_hr_users = client.get("/users")
+        assert r_hr_users.status_code == 200
+        assert "Onboarding" in r_hr_users.text
+        r_onboard = client.get("/onboarding")
+        assert r_onboard.status_code == 200
+        assert "New Intern Onboarding Kit" in r_onboard.text
+        assert "Terms of Internship" in r_onboard.text
+        assert "Pending Admin Approval" in r_onboard.text
+        r_create_ob = client.post(
+            "/onboarding",
+            data={
+                "full_name": "Rahul Sharma",
+                "email": "rahul@example.com",
+                "doc_notes": "Stipend 10k",
+                "doc_select_offer_letter": "1",
+                "doc_body_offer_letter": "CUSTOM OFFER FOR RAHUL ONLY",
+                "doc_select_terms": "1",
+                "include_poster": "1",
+            },
+        )
+        assert r_create_ob.status_code == 303
+        assert onboarding_store[0]["status"] == "pending_admin"
+        doc_items = onboarding_store[0]["documents_json"]["items"]
+        assert doc_items["offer_letter"]["edited"] is True
+        assert "CUSTOM OFFER FOR RAHUL ONLY" in doc_items["offer_letter"]["body"]
+        assert doc_items["terms"]["edited"] is False
+        # Master template remains untouched
+        import onboarding_docs as od
+        assert "CUSTOM OFFER FOR RAHUL ONLY" not in od.ONBOARDING_DOC_MAP["offer_letter"]["default_body"]
+        # Printable sending-copy view works
+        r_doc_view = client.get("/onboarding/c1/doc/offer_letter")
+        assert r_doc_view.status_code == 200
+        assert "CUSTOM OFFER FOR RAHUL ONLY" in r_doc_view.text
+
+    # 2b. Admin rejects with feedback -> rejected, then after HR resubmits Admin approves -> processing
+    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("admin@f13cms.dev"), fake_repo, False)):
+        r_rej = client.post("/onboarding/c1/reject", data={"feedback": "Update stipend to 15k"})
+        assert r_rej.status_code == 303
+        assert onboarding_store[0]["status"] == "rejected"
+        assert onboarding_store[0]["admin_feedback"] == "Update stipend to 15k"
+
+    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@f13cms.dev"), fake_repo, False)):
+        r_resub = client.post(
+            "/onboarding/c1/resubmit",
+            data={"full_name": "Rahul Sharma", "email": "rahul@example.com", "doc_notes": "Stipend 15k"},
+        )
+        assert r_resub.status_code == 303
+        assert onboarding_store[0]["status"] == "pending_admin"
+
+    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("admin@f13cms.dev"), fake_repo, False)):
+        r_app = client.post("/onboarding/c1/approve")
+        assert r_app.status_code == 303
+        assert onboarding_store[0]["status"] == "processing"
+
+    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@f13cms.dev"), fake_repo, False)):
+        r_signed = client.post(
+            "/onboarding/c1/upload-signed",
+            data={"intern_info": "Phone: 9999999999"},
+            files={"signed_document": ("signed_nda.pdf", b"%PDF-1.4 fake", "application/pdf")},
+        )
+        assert r_signed.status_code == 303
+        assert onboarding_store[0]["status"] == "active"
         r_add = client.post(
             "/users",
             data={"full_name": "New Staff", "email": "staff@f13.tech", "role": "editor", "password": "StrongPassword1!", "can_add": "1", "can_edit": "1"},
