@@ -1,4 +1,4 @@
-"""Supabase data access and authentication helpers for PulseCMS (optimized)."""
+"""Supabase data access and authentication helpers for F13 CMS (optimized)."""
 
 from __future__ import annotations
 
@@ -599,7 +599,7 @@ def _clone_category(cat: dict[str, Any]) -> dict[str, Any]:
 
 
 class CMSRepository:
-    """Optimized repository encapsulating all PulseCMS CRUD operations."""
+    """Optimized repository encapsulating all F13 CMS CRUD operations."""
 
     def __init__(self, client: Client, bucket: str | None = None) -> None:
         self.client = client

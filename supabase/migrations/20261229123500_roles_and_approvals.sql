@@ -1,5 +1,5 @@
 -- ============================================================================
--- PulseCMS Role-Based Access Control (Admin / HR / Staff) & Approval Workflow
+-- F13 CMS Role-Based Access Control (Admin / HR / Staff) & Approval Workflow
 -- ============================================================================
 -- Roles:
 --   - admin  : Full access (publish, approve drafts, delete, categories, staff)

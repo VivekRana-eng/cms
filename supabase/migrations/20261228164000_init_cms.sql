@@ -1,5 +1,5 @@
 -- ============================================================================
--- PulseCMS — Supabase (PostgreSQL) Schema, Triggers, Indexes & RLS Policies
+-- F13 CMS — Supabase (PostgreSQL) Schema, Triggers, Indexes & RLS Policies
 -- ============================================================================
 -- Run this entire script in your Supabase Dashboard -> SQL Editor -> New Query.
 -- Before or after running this script, create a PUBLIC Storage bucket named

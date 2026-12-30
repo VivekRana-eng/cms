@@ -1,5 +1,5 @@
 /* ============================================================================
-   PulseCMS — Client-side interactivity (no build step required)
+   F13 CMS — Client-side interactivity (no build step required)
    ============================================================================ */
 
 (function () {
@@ -35,7 +35,7 @@
         }, 4200);
     }
 
-    window.PulseCMS = { showToast };
+    window.F13CMS = { showToast };
 
     document.querySelectorAll("[data-auto-dismiss]").forEach((el) => {
         const closeBtn = el.querySelector(".toast-close");
@@ -694,7 +694,7 @@
                 return;
             }
             copyText(
-                `PulseCMS Login\nURL: ${window.location.origin}/login\nEmail: ${email}\nPassword: ${pass}`,
+                `F13 CMS Login\nURL: ${window.location.origin}/login\nEmail: ${email}\nPassword: ${pass}`,
                 "Login credentials copied!"
             );
             return;

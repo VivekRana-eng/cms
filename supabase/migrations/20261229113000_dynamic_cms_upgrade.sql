@@ -1,12 +1,12 @@
 -- ============================================================================
--- PulseCMS Dynamic Upgrade Migration (Additive & Idempotent)
+-- F13 CMS Dynamic Upgrade Migration (Additive & Idempotent)
 -- ============================================================================
 -- Adds dynamic Pages, flexible Content Blocks (text, heading, image, video,
 -- card, button, contact_info), category-based website sections (About, Staff,
 -- Projects, Services, Contact), and upgraded Media Library (images + videos +
 -- external video URLs).
 --
--- Safe to run on an existing PulseCMS database (keeps all existing data!).
+-- Safe to run on an existing F13 CMS database (keeps all existing data!).
 -- Run in Supabase Dashboard -> SQL Editor -> New Query.
 -- ============================================================================
 

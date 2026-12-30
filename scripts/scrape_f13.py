@@ -1,4 +1,4 @@
-"""Scrape https://www.f13.tech/ section-wise & page-wise into PulseCMS JSON + SQL seed."""
+"""Scrape https://www.f13.tech/ section-wise & page-wise into F13 CMS JSON + SQL seed."""
 
 from __future__ import annotations
 
@@ -600,7 +600,7 @@ def main() -> None:
     # ------------------------------------------------------------------
     sql: list[str] = [
         "-- ============================================================================",
-        "-- PulseCMS Seed: Scraped from https://www.f13.tech/",
+        "-- F13 CMS Seed: Scraped from https://www.f13.tech/",
         f"-- Categories: {summary['categories']} | Pages: {summary['pages']} | Posts: {summary['posts']} | Images: {summary['images']} | Videos: {summary['videos']}",
         "-- Idempotent & safe to re-run (uses ON CONFLICT / cleanup of previous f13 blocks).",
         "-- Run AFTER supabase/migrations/20261229113000_dynamic_cms_upgrade.sql",

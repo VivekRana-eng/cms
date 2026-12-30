@@ -1,4 +1,4 @@
-"""Automated smoke & unit tests for upgraded PulseCMS (Supabase mocked)."""
+"""Automated smoke & unit tests for upgraded F13 CMS (Supabase mocked)."""
 
 from __future__ import annotations
 
@@ -248,7 +248,7 @@ def _make_session() -> AuthSession:
         access_token="fake-jwt-access-token",
         refresh_token="fake-refresh-token",
         user_id="user-123",
-        email="admin@pulsecms.dev",
+        email="admin@f13cms.dev",
         expires_at=int(time.time()) + 3600,
     )
 
@@ -367,8 +367,8 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
     fake_repo = FakeRepository()
     # Add RBAC methods dynamically for test isolation
     users_store = [
-        {"id": "u1", "email": "admin@pulsecms.dev", "full_name": "Main Admin", "role": "admin", "permissions": cms_db.normalize_permissions("admin")},
-        {"id": "u2", "email": "hr@pulsecms.dev", "full_name": "HR Lead", "role": "hr", "permissions": cms_db.normalize_permissions("hr")},
+        {"id": "u1", "email": "admin@f13cms.dev", "full_name": "Main Admin", "role": "admin", "permissions": cms_db.normalize_permissions("admin")},
+        {"id": "u2", "email": "hr@f13cms.dev", "full_name": "HR Lead", "role": "hr", "permissions": cms_db.normalize_permissions("hr")},
         {"id": "u3", "email": "testing@example.com", "full_name": "Tester", "role": "editor", "permissions": cms_db.normalize_permissions("editor")},
     ]
 
@@ -402,7 +402,7 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
     client.cookies.update(_auth_cookies())
 
     # 1. Admin sees Pending Approvals & Team/Staff and can approve drafts
-    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("admin@pulsecms.dev"), fake_repo, False)):
+    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("admin@f13cms.dev"), fake_repo, False)):
         r = client.get("/approvals")
         assert r.status_code == 200
         assert "Tester Draft" in r.text
@@ -414,7 +414,7 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
         assert "Data Remove" in r_users.text
 
     # 2. HR can open /users and add staff, CANNOT assign Admin role or open /approvals
-    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@pulsecms.dev"), fake_repo, False)):
+    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@f13cms.dev"), fake_repo, False)):
         assert client.get("/users").status_code == 200
         r_add = client.post(
             "/users",

@@ -1,5 +1,5 @@
 -- ============================================================================
--- PulseCMS Seed: Scraped from https://www.f13.tech/
+-- F13 CMS Seed: Scraped from https://www.f13.tech/
 -- Categories: 11 | Pages: 37 | Posts: 6 | Images: 47 | Videos: 0
 -- Idempotent & safe to re-run (uses ON CONFLICT / cleanup of previous f13 blocks).
 -- Run AFTER supabase/migrations/20261229113000_dynamic_cms_upgrade.sql

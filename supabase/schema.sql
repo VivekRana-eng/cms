@@ -1,5 +1,5 @@
 -- ============================================================================
--- PulseCMS — Complete Supabase (PostgreSQL) Schema, Triggers, Indexes & RLS
+-- F13 CMS — Complete Supabase (PostgreSQL) Schema, Triggers, Indexes & RLS
 -- ============================================================================
 -- Supports dynamic website structure:
 --   - categories (About the Company, Staff, Projects, Services, Contact, + custom)

@@ -1,4 +1,4 @@
-# PulseCMS — Dynamic Headless CMS Dashboard (FastAPI + Supabase)
+# F13CMS — Dynamic Headless CMS Dashboard (FastAPI + Supabase)
 
 A modern, modular Content Management System built with **FastAPI**, **Jinja2**, and the official **`supabase`** Python client library, backed by **Supabase PostgreSQL**, **Supabase Auth**, and **Supabase Storage**.
 
@@ -30,7 +30,7 @@ Designed for **dynamic websites** where pages aren't hardcoded upfront — conte
 
 ## Database Setup / Upgrade (Supabase SQL Editor)
 
-- **Upgrading an existing PulseCMS database (keeps all existing data!):**
+- **Upgrading an existing F13CMS database (keeps all existing data!):**
   Run [`supabase/migrations/20261229113000_dynamic_cms_upgrade.sql`](supabase/migrations/20261229113000_dynamic_cms_upgrade.sql) in **Supabase Dashboard → SQL Editor → New query**.
 - **Fresh new Supabase project:**
   Run [`supabase/schema.sql`](supabase/schema.sql) in **Supabase Dashboard → SQL Editor → New query**.

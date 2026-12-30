@@ -1,4 +1,4 @@
-"""PulseCMS — Dynamic Modular CMS Dashboard (FastAPI + Jinja2 + Supabase)."""
+"""F13CMS — Dynamic Modular CMS Dashboard (FastAPI + Jinja2 + Supabase)."""
 
 from __future__ import annotations
 
@@ -56,9 +56,9 @@ TEMPLATES_DIR = BASE_DIR / "templates"
 STATIC_DIR = BASE_DIR / "static"
 
 SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7  # 7 days
-FLASH_COOKIE_NAME = "pulsecms_flash"
+FLASH_COOKIE_NAME = "f13cms_flash"
 
-serializer = URLSafeTimedSerializer(settings.session_secret, salt="pulsecms-session-v1")
+serializer = URLSafeTimedSerializer(settings.session_secret, salt="f13cms-session-v1")
 
 app = FastAPI(title=settings.app_name, docs_url="/api/docs", redoc_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=500)

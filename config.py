@@ -23,7 +23,7 @@ class Settings:
     session_cookie_name: str
     cookie_secure: bool
     max_upload_bytes: int
-    app_name: str = "PulseCMS"
+    app_name: str = "F13CMS"
 
     @property
     def is_configured(self) -> bool:
@@ -62,7 +62,7 @@ def load_settings() -> Settings:
         supabase_service_role_key=supabase_service_role_key,
         storage_bucket=storage_bucket,
         session_secret=session_secret,
-        session_cookie_name="pulsecms_session",
+        session_cookie_name="f13cms_session",
         cookie_secure=cookie_secure,
         max_upload_bytes=max(1, max_upload_mb) * 1024 * 1024,
     )

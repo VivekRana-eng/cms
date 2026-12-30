@@ -1,4 +1,4 @@
-"""Directly import scraped https://www.f13.tech/ data into live Supabase via PulseCMS repo.
+"""Directly import scraped https://www.f13.tech/ data into live Supabase via F13 CMS repo.
 
 Avoids Supabase web SQL Editor paste/size limits completely!
 Run from project root:
