@@ -159,7 +159,7 @@ textarea {
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
-    scrollbar-color: #4f46e5 var(--bg-sidebar);
+    scrollbar-color: rgba(129, 140, 248, 0.62) #0d1117 !important;
 }
 
 .sidebar-nav::-webkit-scrollbar {
@@ -167,17 +167,21 @@ textarea {
 }
 
 .sidebar-nav::-webkit-scrollbar-track {
-    background: var(--bg-sidebar);
+    background: #0d1117 !important;
+    box-shadow: inset 0 0 0 1px #0d1117;
 }
 
 .sidebar-nav::-webkit-scrollbar-thumb {
-    background: #4f46e5;
+    background: linear-gradient(180deg, rgba(165, 180, 252, 0.72), rgba(99, 102, 241, 0.58)) !important;
     border-radius: 999px;
-    border: 1px solid var(--bg-sidebar);
+    border: 1px solid rgba(224, 231, 255, 0.38);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 8px rgba(99, 102, 241, 0.16);
+    background-clip: padding-box;
+    backdrop-filter: blur(6px);
 }
 
 .sidebar-nav::-webkit-scrollbar-thumb:hover {
-    background: #6366f1;
+    background: linear-gradient(180deg, rgba(199, 210, 254, 0.88), rgba(129, 140, 248, 0.74)) !important;
 }
 
 .nav-section-label {

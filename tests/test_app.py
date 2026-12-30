@@ -410,7 +410,7 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
 
         r_users = client.get("/users")
         assert r_users.status_code == 200
-        assert "Generate" in r_users.text
+        assert "Team &amp; Permissions Directory" in r_users.text
         assert "Data Remove" in r_users.text
 
     # 2. HR can open /users and add staff, CANNOT assign Admin role or open /approvals
