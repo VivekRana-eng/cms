@@ -2312,6 +2312,38 @@ class CMSRepository:
         except Exception as exc:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
 
+    def update_active_onboarding_candidate(
+        self, candidate_id: str, *, full_name: str, email: str, intern_info: str = ""
+    ) -> dict[str, Any]:
+        """Update the profile details of an active intern without changing onboarding status."""
+        name_clean = (full_name or "").strip()
+        email_clean = (email or "").strip().lower()
+        if not name_clean:
+            raise CMSValidationError("Intern name is required.")
+        if not email_clean or "@" not in email_clean:
+            raise CMSValidationError("Please enter a valid intern email address.")
+        payload = {
+            "full_name": name_clean[:120],
+            "email": email_clean[:180],
+            "intern_info": (intern_info or "").strip()[:4000],
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            res = (
+                self.client.table("onboarding_candidates")
+                .update(payload)
+                .eq("id", candidate_id)
+                .eq("status", "active")
+                .execute()
+            )
+            if not res.data:
+                raise CMSValidationError("Active intern was not found.")
+            return res.data[0]
+        except CMSValidationError:
+            raise
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
     def delete_onboarding_candidate(self, candidate_id: str) -> None:
         """Delete an onboarding candidate entry."""
         try:

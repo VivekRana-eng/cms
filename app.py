@@ -2179,6 +2179,34 @@ def onboarding_page(request: Request) -> Response:
     pending_candidates = [c for c in candidates if (c.get("status") or "") == "pending_admin"]
     processing_candidates = [c for c in candidates if (c.get("status") or "") == "processing"]
     active_candidates = [c for c in candidates if (c.get("status") or "") == "active"]
+    active_interns_demo = not active_candidates
+    if active_interns_demo:
+        active_candidates = [
+            {
+                "id": "demo-asha-mehta",
+                "full_name": "Asha Mehta",
+                "email": "asha.mehta@example.com",
+                "status": "active",
+                "activated_at": "2026-12-02",
+                "intern_info": "Product Design Intern · UX Team\nMentor: Riya Sharma · Joined: 02 Dec 2026",
+            },
+            {
+                "id": "demo-rohan-kapoor",
+                "full_name": "Rohan Kapoor",
+                "email": "rohan.kapoor@example.com",
+                "status": "active",
+                "activated_at": "2026-12-09",
+                "intern_info": "Software Engineering Intern · Platform Team\nMentor: Arjun Nair · Joined: 09 Dec 2026",
+            },
+            {
+                "id": "demo-sana-khan",
+                "full_name": "Sana Khan",
+                "email": "sana.khan@example.com",
+                "status": "active",
+                "activated_at": "2026-12-16",
+                "intern_info": "People Operations Intern · HR Team\nMentor: Neha Verma · Joined: 16 Dec 2026",
+            },
+        ]
 
     return _render(
         request,
@@ -2191,6 +2219,7 @@ def onboarding_page(request: Request) -> Response:
             "pending_candidates": pending_candidates,
             "processing_candidates": processing_candidates,
             "active_candidates": active_candidates,
+            "active_interns_demo": active_interns_demo,
             "doc_templates": get_master_templates_for_ui(),
             "joining_poster_url": JOINING_POSTER_URL,
             "has_smtp": settings.has_smtp,
@@ -2603,6 +2632,39 @@ async def onboarding_upload_signed(
         "success",
         session=session,
         refreshed=refreshed,
+    )
+
+
+@app.post("/onboarding/{candidate_id}/edit-active")
+async def onboarding_edit_active_submit(
+    request: Request,
+    candidate_id: str,
+    full_name: str = Form(""),
+    email: str = Form(""),
+    intern_info: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only HR or Admin can edit active interns.", "error", session=session, refreshed=refreshed
+        )
+
+    try:
+        updated = repo.update_active_onboarding_candidate(
+            candidate_id, full_name=full_name, email=email, intern_info=intern_info
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            "/onboarding", str(exc), "error", session=session, refreshed=refreshed
+        )
+    return _redirect_with_flash(
+        "/onboarding", f'Active intern "{updated.get("full_name", "Intern")}" updated.',
+        "success", session=session, refreshed=refreshed
     )
 
 

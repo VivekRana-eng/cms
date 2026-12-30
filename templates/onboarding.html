@@ -13,103 +13,37 @@
 </div>
 {% endif %}
 
-<!-- Top: New Intern Onboarding Form + Full Document Kit -->
-<div class="card" style="margin-bottom:22px;">
-    <div class="card-header">
-        <div>
-            <h2 class="card-title">New Intern Onboarding Kit</h2>
-            <p class="card-subtitle">All selected documents will be sent for Admin approval first. Editing a document only updates <strong>this intern's sending copy</strong> — master templates are never changed.</p>
-        </div>
+<!-- Action Bar -->
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
+    <div>
+        <h2 style="margin:0;font-size:18px;font-weight:700;">Intern Onboarding</h2>
+        <p class="text-muted" style="margin:2px 0 0;font-size:13px;">Create a new onboarding kit to send documents for Admin approval.</p>
     </div>
-    <div class="card-body">
-        <form action="/onboarding" method="post" enctype="multipart/form-data" id="onboarding-create-form">
-            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:16px;margin-bottom:18px;">
-                <div class="form-group" style="margin-bottom:0;">
-                    <label class="label" for="cand-name">Intern Name</label>
-                    <input id="cand-name" name="full_name" type="text" class="input" placeholder="e.g. Rahul Sharma" required>
-                </div>
-                <div class="form-group" style="margin-bottom:0;">
-                    <label class="label" for="cand-email">Intern Email</label>
-                    <input id="cand-email" name="email" type="email" class="input" placeholder="intern@example.com" required>
-                </div>
-                <div class="form-group" style="margin-bottom:0;">
-                    <label class="label" for="cand-doc">
-                        <span>Extra Attachment</span>
-                        <span class="label-hint">Optional PDF/DOC</span>
-                    </label>
-                    <input id="cand-doc" name="document" type="file" class="input" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp">
-                </div>
-            </div>
-
-            <!-- 5 Master Document Templates (editable per sending copy only) -->
-            <div style="margin-bottom:18px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
-                    <span class="label" style="margin:0;">Documents Included in This Onboarding Kit</span>
-                    <span class="text-muted" style="font-size:12px;">Click <strong>Edit Sending Copy</strong> on any document to customize it for this intern only.</span>
-                </div>
-
-                <div style="display:flex;flex-direction:column;gap:10px;">
-                    {% for tmpl in doc_templates %}
-                    <div style="border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;min-width:220px;">
-                            <input type="checkbox" name="doc_select_{{ tmpl.key }}" value="1" checked style="width:16px;height:16px;">
-                            <span>
-                                <strong style="display:block;font-size:13.5px;">{{ tmpl.title }}</strong>
-                                <span class="text-muted" style="font-size:12px;">{{ tmpl.description }}</span>
-                            </span>
-                        </label>
-                        <div style="display:flex;align-items:center;gap:8px;">
-                            <span class="badge badge-category" id="badge-{{ tmpl.key }}">Master Copy</span>
-                            <button
-                                type="button"
-                                class="btn btn-secondary btn-sm"
-                                data-open-doc-modal="{{ tmpl.key }}"
-                                data-doc-title="{{ tmpl.title }}"
-                            >
-                                Edit Sending Copy
-                            </button>
-                        </div>
-                        <textarea
-                            name="doc_body_{{ tmpl.key }}"
-                            id="doc-body-{{ tmpl.key }}"
-                            style="display:none;"
-                            data-master-template="{{ tmpl.default_body | e }}"
-                            data-doc-key="{{ tmpl.key }}"
-                        >{{ tmpl.default_body }}</textarea>
-                    </div>
-                    {% endfor %}
-
-                    <!-- Joining Poster Card -->
-                    <div style="border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                        <label style="display:flex;align-items:center;gap:12px;cursor:pointer;">
-                            <input type="checkbox" name="include_poster" value="1" checked style="width:16px;height:16px;">
-                            <img src="{{ joining_poster_url }}" alt="I am Joining F13 Technologies" style="width:46px;height:46px;object-fit:cover;border-radius:6px;border:1px solid var(--border);">
-                            <span>
-                                <strong style="display:block;font-size:13.5px;">&ldquo;I am Joining F13 Technologies&rdquo; Poster</strong>
-                                <span class="text-muted" style="font-size:12px;">Welcome image attached to the intern's onboarding email</span>
-                            </span>
-                        </label>
-                        <a href="{{ joining_poster_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Preview</a>
-                    </div>
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label class="label" for="cand-notes">
-                    <span>Cover Message / Notes for Admin &amp; Intern</span>
-                    <span class="label-hint">Optional</span>
-                </label>
-                <textarea id="cand-notes" name="doc_notes" class="textarea" rows="2" placeholder="Optional note included in the onboarding email..."></textarea>
-            </div>
-
-            <div style="display:flex;justify-content:flex-end;">
-                <button type="submit" class="btn btn-primary" style="padding:10px 22px;">Send All Selected Docs to Admin for Approval</button>
-            </div>
-        </form>
-    </div>
+    <button type="button" class="btn btn-primary" data-open-new-onboarding style="padding:10px 18px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        New Intern Onboarding
+    </button>
 </div>
 
 <!-- Status Tables -->
+{% macro intern_cell(c, tone='') %}
+{% set pic_url = c.photo_url or c.avatar_url or c.profile_pic_url or '' %}
+{% set parts = (c.full_name or 'I').split() %}
+{% set initials = (parts[0][0] ~ (parts[1][0] if parts | length > 1 else '')) | upper %}
+<div class="ob-row-person">
+    {% if pic_url %}
+    <img src="{{ pic_url }}" alt="{{ c.full_name }}" class="ob-row-avatar ob-row-avatar-img">
+    {% else %}
+    <span class="ob-row-avatar {{ tone }}" aria-hidden="true">{{ initials }}</span>
+    {% endif %}
+    <div style="min-width:0;">
+        <strong>{{ c.full_name }}</strong>
+        <div class="post-slug">{{ c.email }}</div>
+    </div>
+</div>
+{% endmacro %}
 <div style="display:flex;flex-direction:column;gap:20px;">
     <!-- 1. Rejected by Admin (Needs Changes) -->
     {% if rejected_candidates %}
@@ -133,11 +67,8 @@
                 <tbody>
                     {% for c in rejected_candidates %}
                     {% set doc_items = (c.documents_json or {}).get('items', {}) if c.documents_json else {} %}
-                    <tr>
-                        <td>
-                            <strong>{{ c.full_name }}</strong>
-                            <div class="post-slug">{{ c.email }}</div>
-                        </td>
+                    <tr class="{% if not active_interns_demo %}ob-clickable-row{% endif %}" {% if not active_interns_demo %}data-open-progress="{{ c.id }}" title="Click to view onboarding progress"{% endif %}>
+                        <td>{{ intern_cell(c, 'red') }}</td>
                         <td>
                             <div style="font-size:13px;color:#991b1b;white-space:pre-wrap;">{{ c.admin_feedback or 'Please review and resubmit.' }}</div>
                         </td>
@@ -187,6 +118,7 @@
     {% endif %}
 
     <!-- 2. Pending Admin Approval -->
+    {% if pending_candidates %}
     <div class="card">
         <div class="card-header">
             <div>
@@ -194,7 +126,6 @@
                 <p class="card-subtitle">{{ pending_candidates | length }} waiting for Admin review</p>
             </div>
         </div>
-        {% if pending_candidates %}
         <div class="table-wrap">
             <table class="data-table">
                 <thead>
@@ -208,11 +139,8 @@
                 <tbody>
                     {% for c in pending_candidates %}
                     {% set doc_items = (c.documents_json or {}).get('items', {}) if c.documents_json else {} %}
-                    <tr>
-                        <td>
-                            <strong>{{ c.full_name }}</strong>
-                            <div class="post-slug">{{ c.email }}</div>
-                        </td>
+                    <tr class="ob-clickable-row" data-open-progress="{{ c.id }}" title="Click to view onboarding progress">
+                        <td>{{ intern_cell(c, 'blue') }}</td>
                         <td>
                             <div style="display:flex;flex-wrap:wrap;gap:4px;">
                                 {% for dk, dv in doc_items.items() %}
@@ -246,15 +174,11 @@
                 </tbody>
             </table>
         </div>
-        {% else %}
-        <div class="empty-state" style="padding:22px 20px;">
-            <h3 style="margin-bottom:4px;">No requests waiting for Admin</h3>
-            <p>Submit the onboarding kit above to send a request for Admin approval.</p>
-        </div>
-        {% endif %}
     </div>
+    {% endif %}
 
     <!-- 3. Processing (Approved & Sent to Intern) -->
+    {% if processing_candidates %}
     <div class="card">
         <div class="card-header">
             <div>
@@ -262,7 +186,6 @@
                 <p class="card-subtitle">{{ processing_candidates | length }} waiting for signed documents &amp; intern info</p>
             </div>
         </div>
-        {% if processing_candidates %}
         <div class="table-wrap">
             <table class="data-table">
                 <thead>
@@ -276,11 +199,8 @@
                 <tbody>
                     {% for c in processing_candidates %}
                     {% set doc_items = (c.documents_json or {}).get('items', {}) if c.documents_json else {} %}
-                    <tr>
-                        <td>
-                            <strong>{{ c.full_name }}</strong>
-                            <div class="post-slug">{{ c.email }}</div>
-                        </td>
+                    <tr class="ob-clickable-row" data-open-progress="{{ c.id }}" title="Click to view onboarding progress">
+                        <td>{{ intern_cell(c, 'amber') }}</td>
                         <td>
                             <div style="display:flex;flex-wrap:wrap;gap:4px;">
                                 {% for dk, dv in doc_items.items() %}
@@ -305,21 +225,17 @@
                 </tbody>
             </table>
         </div>
-        {% else %}
-        <div class="empty-state" style="padding:22px 20px;">
-            <h3 style="margin-bottom:4px;">No interns in processing</h3>
-            <p>Once Admin approves a request, it moves here to await signed documents.</p>
-        </div>
-        {% endif %}
     </div>
+    {% endif %}
 
     <!-- 4. Active Interns -->
     <div class="card">
         <div class="card-header">
             <div>
                 <h2 class="card-title">Active Interns</h2>
-                <p class="card-subtitle">{{ active_candidates | length }} completed onboarding</p>
+                <p class="card-subtitle">{{ active_candidates | length }} {% if active_interns_demo %}sample interns{% else %}completed onboarding{% endif %}</p>
             </div>
+            {% if active_interns_demo %}<span class="badge badge-draft">Demo data</span>{% endif %}
         </div>
         {% if active_candidates %}
         <div class="table-wrap">
@@ -327,36 +243,33 @@
                 <thead>
                     <tr>
                         <th>Intern</th>
-                        <th>Signed Document &amp; Info</th>
+                        <th>Internship &amp; Info</th>
                         <th>Status</th>
                         <th class="text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for c in active_candidates %}
-                    <tr>
+                    <tr class="ob-clickable-row" data-open-active-profile="{{ c.id }}" title="Click to view candidate information">
+                        <td>{{ intern_cell(c, 'green') }}</td>
                         <td>
-                            <strong>{{ c.full_name }}</strong>
-                            <div class="post-slug">{{ c.email }}</div>
-                        </td>
-                        <td>
-                            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                            {% if not active_interns_demo %}<div style="display:flex;flex-wrap:wrap;gap:6px;">
                                 {% if c.signed_doc_url %}
                                 <a href="{{ c.signed_doc_url }}" target="_blank" rel="noopener" class="badge badge-published" style="text-decoration:none;">{{ c.signed_doc_name or 'Signed Doc' }}</a>
                                 {% endif %}
                                 {% if c.sent_doc_url %}
                                 <a href="{{ c.sent_doc_url }}" target="_blank" rel="noopener" class="badge badge-category" style="text-decoration:none;">Original</a>
                                 {% endif %}
-                            </div>
+                            </div>{% endif %}
                             {% if c.intern_info %}
                             <div class="text-muted" style="font-size:12px;margin-top:4px;white-space:pre-wrap;">{{ c.intern_info }}</div>
                             {% endif %}
                         </td>
                         <td><span class="badge badge-published">Active</span></td>
                         <td>
-                            <div class="row-actions">
+                            {% if not active_interns_demo %}<div class="row-actions">
                                 <button type="button" class="btn btn-danger-soft btn-sm" data-confirm-delete data-action="/onboarding/{{ c.id }}/delete" data-title="Remove intern?" data-message="Remove &ldquo;{{ c.full_name }}&rdquo; from onboarding list?">Remove</button>
-                            </div>
+                            </div>{% else %}<span class="text-muted" style="font-size:12px;">Sample profile</span>{% endif %}
                         </td>
                     </tr>
                     {% endfor %}
@@ -372,8 +285,107 @@
     </div>
 </div>
 
+<!-- New Intern Onboarding Kit Popup Modal -->
+<div class="modal-overlay" id="new-onboarding-modal" role="dialog" aria-modal="true" aria-labelledby="new-onboarding-modal-title">
+    <div class="modal" style="max-width:860px;width:94%;max-height:90vh;display:flex;flex-direction:column;">
+        <div class="modal-header">
+            <div>
+                <h3 id="new-onboarding-modal-title" style="margin:0;">New Intern Onboarding Kit</h3>
+                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">All selected documents will be sent for Admin approval first. Editing a document only updates <strong>this intern's sending copy</strong> — master templates are never changed.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <form action="/onboarding" method="post" enctype="multipart/form-data" id="onboarding-create-form" style="display:flex;flex-direction:column;min-height:0;flex:1;">
+            <div class="modal-body" style="overflow-y:auto;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:16px;margin-bottom:18px;">
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="label" for="cand-name">Intern Name</label>
+                        <input id="cand-name" name="full_name" type="text" class="input" placeholder="e.g. Rahul Sharma" required>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="label" for="cand-email">Intern Email</label>
+                        <input id="cand-email" name="email" type="email" class="input" placeholder="intern@example.com" required>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="label" for="cand-doc">
+                            <span>Extra Attachment</span>
+                            <span class="label-hint">Optional PDF/DOC</span>
+                        </label>
+                        <input id="cand-doc" name="document" type="file" class="input" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp">
+                    </div>
+                </div>
+
+                <!-- 5 Master Document Templates (editable per sending copy only) -->
+                <div style="margin-bottom:18px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+                        <span class="label" style="margin:0;">Documents Included in This Onboarding Kit</span>
+                        <span class="text-muted" style="font-size:12px;">Click <strong>Edit Sending Copy</strong> on any document to customize it for this intern only.</span>
+                    </div>
+
+                    <div style="display:flex;flex-direction:column;gap:10px;">
+                        {% for tmpl in doc_templates %}
+                        <div style="border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                            <label style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;min-width:220px;">
+                                <input type="checkbox" name="doc_select_{{ tmpl.key }}" value="1" checked style="width:16px;height:16px;">
+                                <span>
+                                    <strong style="display:block;font-size:13.5px;">{{ tmpl.title }}</strong>
+                                    <span class="text-muted" style="font-size:12px;">{{ tmpl.description }}</span>
+                                </span>
+                            </label>
+                            <div style="display:flex;align-items:center;gap:8px;">
+                                <span class="badge badge-category" id="badge-{{ tmpl.key }}">Master Copy</span>
+                                <button
+                                    type="button"
+                                    class="btn btn-secondary btn-sm"
+                                    data-open-doc-modal="{{ tmpl.key }}"
+                                    data-doc-title="{{ tmpl.title }}"
+                                >
+                                    Edit Sending Copy
+                                </button>
+                            </div>
+                            <textarea
+                                name="doc_body_{{ tmpl.key }}"
+                                id="doc-body-{{ tmpl.key }}"
+                                style="display:none;"
+                                data-master-template="{{ tmpl.default_body | e }}"
+                                data-doc-key="{{ tmpl.key }}"
+                            >{{ tmpl.default_body }}</textarea>
+                        </div>
+                        {% endfor %}
+
+                        <!-- Joining Poster Card -->
+                        <div style="border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                            <label style="display:flex;align-items:center;gap:12px;cursor:pointer;">
+                                <input type="checkbox" name="include_poster" value="1" checked style="width:16px;height:16px;">
+                                <img src="{{ joining_poster_url }}" alt="I am Joining F13 Technologies" style="width:46px;height:46px;object-fit:cover;border-radius:6px;border:1px solid var(--border);">
+                                <span>
+                                    <strong style="display:block;font-size:13.5px;">&ldquo;I am Joining F13 Technologies&rdquo; Poster</strong>
+                                    <span class="text-muted" style="font-size:12px;">Welcome image attached to the intern's onboarding email</span>
+                                </span>
+                            </label>
+                            <a href="{{ joining_poster_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Preview</a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="label" for="cand-notes">
+                        <span>Cover Message / Notes for Admin &amp; Intern</span>
+                        <span class="label-hint">Optional</span>
+                    </label>
+                    <textarea id="cand-notes" name="doc_notes" class="textarea" rows="2" placeholder="Optional note included in the onboarding email..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary" style="padding:10px 22px;">Send All Selected Docs to Admin for Approval</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Sending Copy Popup Editor Modal -->
-<div class="modal-overlay" id="doc-editor-modal" role="dialog" aria-modal="true" aria-labelledby="doc-editor-modal-title">
+<div class="modal-overlay" id="doc-editor-modal" style="z-index:110;" role="dialog" aria-modal="true" aria-labelledby="doc-editor-modal-title">
     <div class="modal" style="max-width:760px;width:92%;">
         <div class="modal-header">
             <div>
@@ -485,8 +497,828 @@
     </div>
 </div>
 
+<!-- Intern Working Progress Popup Modal -->
+<div class="modal-overlay" id="intern-progress-modal" role="dialog" aria-modal="true" aria-labelledby="intern-progress-title">
+    <div class="modal" style="max-width:860px;width:94%;border-radius:16px;">
+        <div class="modal-header" style="align-items:center;">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                <span class="obp-avatar" id="obp-avatar" aria-hidden="true">I</span>
+                <div style="min-width:0;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <h3 id="intern-progress-title" style="margin:0;font-size:17px;">Intern Progress</h3>
+                        <span class="badge" id="obp-status-badge">Pending</span>
+                    </div>
+                    <p class="post-slug" id="obp-email" style="margin:2px 0 0;"></p>
+                </div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <div class="modal-body" style="max-height:78vh;overflow-y:auto;">
+            <!-- 5-Stage Horizontal Working Progress Graph -->
+            <div class="obp-card">
+                <div class="obp-stepper" id="obp-stepper"></div>
+                <div class="obp-banner" id="obp-banner">
+                    <div class="obp-banner-icon" id="obp-banner-icon" aria-hidden="true"></div>
+                    <div style="min-width:0;flex:1;">
+                        <p class="obp-banner-title" id="obp-banner-title"></p>
+                        <p class="obp-banner-desc" id="obp-banner-desc"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Feedback / Notes / Intern Info -->
+            <div id="obp-extra-section" style="display:none;margin-top:16px;"></div>
+
+            <!-- Documents -->
+            <div class="obp-docs-box">
+                <div class="obp-docs-title">Onboarding Documents</div>
+                <div id="obp-docs-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal>Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Active Intern Candidate Information Popup Modal -->
+<div class="modal-overlay" id="active-intern-modal" role="dialog" aria-modal="true" aria-labelledby="active-intern-title">
+    <div class="modal ai-modal">
+        <div class="ai-modal-header">
+            <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1;">
+                <span class="ai-avatar" id="ai-avatar" aria-hidden="true">I</span>
+                <div style="min-width:0;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <h3 id="active-intern-title" style="margin:0;font-size:18px;font-weight:700;color:#172033;">Candidate Information</h3>
+                        <span class="badge badge-published">Active</span>
+                    </div>
+                    <p id="ai-role-sub" style="margin:2px 0 0;font-size:12.5px;color:#475569;display:none;"></p>
+                    <p class="post-slug" id="ai-email-sub" style="margin:2px 0 0;"></p>
+                </div>
+            </div>
+            <div class="ai-header-actions">
+                <div class="ai-menu-wrap">
+                    <button type="button" class="btn btn-ghost btn-icon ai-menu-trigger" id="ai-menu-trigger" aria-label="Intern options" aria-haspopup="true" aria-expanded="false">&#8942;</button>
+                    <div class="ai-menu" id="ai-menu" hidden>
+                        <button type="button" data-ai-menu-action="edit">Edit intern</button>
+                        <button type="button" data-ai-menu-action="documents">View documents</button>
+                        <button type="button" class="ai-menu-offboarding" disabled aria-disabled="true">Offboarding</button>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+            </div>
+        </div>
+        <div class="modal-body" style="overflow-y:auto;padding:20px 22px;display:flex;flex-direction:column;gap:16px;">
+            <div class="ai-panel">
+                <div class="ai-panel-title">Candidate Details</div>
+                <div class="obp-info-grid" id="ai-info-grid"></div>
+            </div>
+
+            <div id="ai-extra-notes" style="display:none;"></div>
+
+            <div class="ai-panel">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+                    <span class="ai-panel-title" style="margin:0;">Uploaded Documents (HR &amp; Signed)</span>
+                    <span class="badge badge-category" id="ai-docs-count" style="display:none;">0</span>
+                </div>
+                <div id="ai-docs-list" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+            </div>
+        </div>
+        <div class="modal-footer" style="border-top:1px solid #e2e8f0;background:#f8fafc;">
+            <button type="button" class="btn btn-secondary" data-close-modal>Close</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="edit-active-intern-modal" role="dialog" aria-modal="true" aria-labelledby="edit-active-intern-title">
+    <form class="modal" id="edit-active-intern-form" method="post" action="" style="max-width:560px;width:94%;">
+        <div class="modal-header">
+            <h3 id="edit-active-intern-title" style="margin:0;font-size:17px;">Edit active intern</h3>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <div class="modal-body" style="display:grid;gap:14px;">
+            <div><label class="label" for="edit-active-name">Full name</label><input class="input" id="edit-active-name" name="full_name" required maxlength="120"></div>
+            <div><label class="label" for="edit-active-email">Email</label><input class="input" id="edit-active-email" name="email" type="email" required maxlength="180"></div>
+            <div><label class="label" for="edit-active-info">Role, team, mentor and joining details</label><textarea class="textarea" id="edit-active-info" name="intern_info" rows="5" maxlength="4000"></textarea></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button type="submit" class="btn btn-primary">Save changes</button></div>
+    </form>
+</div>
+
+<style>
+.ob-row-person {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 180px;
+}
+.ob-row-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #fff;
+    background: #2563eb;
+    flex-shrink: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+.ob-row-avatar.blue { background: #2563eb; }
+.ob-row-avatar.amber { background: #b45309; }
+.ob-row-avatar.green { background: #16a34a; }
+.ob-row-avatar.red { background: #dc2626; }
+.ob-row-avatar-img {
+    object-fit: cover;
+    border: 1px solid #e2e8f0;
+    background: #f1f5f9;
+}
+.ai-modal {
+    max-width: 660px;
+    width: 94%;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: 16px;
+    overflow: hidden;
+}
+.ai-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 22px;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+.ai-header-actions { display:flex;align-items:center;gap:4px;flex-shrink:0; }
+.ai-menu-wrap { position:relative; }
+.ai-menu-trigger { font-size:19px;letter-spacing:1px; }
+.ai-menu { position:absolute;z-index:5;right:0;top:calc(100% + 7px);width:190px;padding:5px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 12px 30px rgba(15,23,42,.16); }
+.ai-menu[hidden] { display:none; }
+.ai-menu button { display:block;width:100%;padding:9px 10px;border:0;border-radius:7px;background:transparent;text-align:left;font:inherit;font-size:13px;color:#334155;cursor:pointer; }
+.ai-menu button:hover { background:#f1f5f9;color:#1d4ed8; }
+.ai-menu button.ai-menu-offboarding { color:#dc2626; }
+.ai-menu button.ai-menu-offboarding:disabled { opacity:1;color:#dc2626;cursor:not-allowed; }
+.ai-menu button.ai-menu-offboarding:hover { background:#fef2f2;color:#b91c1c; }
+.ai-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff;
+    background: #16a34a;
+    flex-shrink: 0;
+    text-transform: uppercase;
+}
+.ai-panel {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+    padding: 16px 18px;
+}
+.ai-panel-subtle {
+    background: #f8fafc;
+}
+.ai-panel-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #64748b;
+    margin-bottom: 12px;
+}
+.obp-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 20px;
+}
+.obp-info-item {
+    min-width: 0;
+}
+.obp-info-item.is-full {
+    grid-column: 1 / -1;
+}
+.obp-info-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #94a3b8;
+    margin-bottom: 2px;
+}
+.obp-info-value {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #172033;
+    word-break: break-word;
+}
+.obp-info-value.is-muted {
+    color: #94a3b8;
+    font-weight: 500;
+}
+@media (max-width: 600px) {
+    .obp-info-grid {
+        grid-template-columns: 1fr;
+    }
+    .ai-modal-header {
+        padding: 15px 16px;
+    }
+}
+.ob-clickable-row {
+    cursor: pointer;
+    transition: background 0.12s ease;
+}
+.ob-clickable-row:hover {
+    background: #f8fbff !important;
+}
+.ob-clickable-row:hover strong {
+    color: #2563eb;
+}
+.obp-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    background: #2563eb;
+    flex-shrink: 0;
+    text-transform: uppercase;
+}
+.obp-avatar.red { background: #dc2626; }
+.obp-avatar.amber { background: #b45309; }
+.obp-avatar.green { background: #16a34a; }
+.obp-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+    padding: 22px 20px 18px;
+}
+.obp-stepper {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    position: relative;
+    margin-bottom: 20px;
+}
+.obp-step {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 0 6px;
+    min-width: 0;
+}
+.obp-step::before {
+    content: "";
+    position: absolute;
+    top: 19px;
+    left: -50%;
+    width: 100%;
+    height: 2px;
+    background: #e2e8f0;
+    z-index: 0;
+}
+.obp-step:first-child::before {
+    display: none;
+}
+.obp-step.is-done::before,
+.obp-step.is-active::before,
+.obp-step.is-error::before {
+    background: #16a34a;
+}
+.obp-circle {
+    position: relative;
+    z-index: 1;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #fff;
+    border: 2px solid #cbd5e1;
+    color: #94a3b8;
+}
+.obp-circle svg {
+    width: 18px;
+    height: 18px;
+}
+.obp-step.is-done .obp-circle {
+    background: #16a34a;
+    border-color: #16a34a;
+    color: #fff;
+}
+.obp-step.is-active .obp-circle {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #fff;
+    box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.2);
+}
+.obp-step.is-error .obp-circle {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #fff;
+    box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.18);
+}
+.obp-label {
+    display: block;
+    margin-top: 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #475569;
+    line-height: 1.25;
+}
+.obp-step.is-done .obp-label { color: #16a34a; }
+.obp-step.is-active .obp-label { color: #2563eb; font-weight: 700; }
+.obp-step.is-error .obp-label { color: #dc2626; font-weight: 700; }
+.obp-sub {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    color: #94a3b8;
+}
+.obp-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 16px;
+    border-radius: 12px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+}
+.obp-banner.blue { background: #eff6ff; border-color: #bfdbfe; }
+.obp-banner.green { background: #f0fdf4; border-color: #bbf7d0; }
+.obp-banner.red { background: #fef2f2; border-color: #fecaca; }
+.obp-banner-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #475569;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+.obp-banner.blue .obp-banner-icon { background: #2563eb; }
+.obp-banner.green .obp-banner-icon { background: #16a34a; }
+.obp-banner.red .obp-banner-icon { background: #dc2626; }
+.obp-banner-icon svg { width: 17px; height: 17px; }
+.obp-banner-title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #172033;
+}
+.obp-banner-desc {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: #64748b;
+}
+.obp-docs-box {
+    margin-top: 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #f8fafc;
+    padding: 14px 16px;
+}
+.obp-docs-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+    margin-bottom: 10px;
+}
+.obp-note-box {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #f8fafc;
+    padding: 12px 14px;
+    font-size: 13px;
+    color: #334155;
+    white-space: pre-wrap;
+}
+.obp-note-box.red {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+}
+@media (max-width: 720px) {
+    .obp-stepper {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+    .obp-step::before { display: none; }
+    .obp-step {
+        flex-direction: row;
+        text-align: left;
+        gap: 10px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 8px 10px;
+    }
+    .obp-circle { width: 32px; height: 32px; flex-shrink: 0; }
+    .obp-label { margin-top: 0; font-size: 12px; }
+}
+</style>
+
+{% set all_candidates = rejected_candidates + pending_candidates + processing_candidates + active_candidates %}
+<script type="application/json" id="ob-progress-data">
+{
+{% for c in all_candidates %}
+{% set doc_items = (c.documents_json or {}).get('items', {}) if c.documents_json else {} %}
+{% set docs_list = [] %}
+{% for dk, dv in doc_items.items() %}
+    {% set _ = docs_list.append({
+        "label": (dv.short_title or dk) ~ (" *" if dv.edited else ""),
+        "url": "/onboarding/" ~ c.id ~ "/doc/" ~ dk,
+        "kind": "edited" if dv.edited else "default"
+    }) %}
+{% endfor %}
+{% if (c.documents_json or {}).get('include_poster') %}
+    {% set _ = docs_list.append({"label": "Joining Poster", "url": joining_poster_url, "kind": "default"}) %}
+{% endif %}
+{% if c.sent_doc_url %}
+    {% set _ = docs_list.append({"label": c.sent_doc_name or "Attachment", "url": c.sent_doc_url, "kind": "default"}) %}
+{% endif %}
+{% if c.signed_doc_url %}
+    {% set _ = docs_list.append({"label": c.signed_doc_name or "Signed Doc", "url": c.signed_doc_url, "kind": "signed"}) %}
+{% endif %}
+{{ c.id | tojson }}: {{ {
+    "id": c.id,
+    "full_name": c.full_name or "",
+    "email": c.email or "",
+    "status": c.status or "pending_admin",
+    "admin_feedback": c.admin_feedback or "",
+    "doc_notes": c.doc_notes or "",
+    "intern_info": c.intern_info or "",
+    "added_by": c.added_by or "",
+    "reviewed_by": c.reviewed_by or "",
+    "created_at": (c.created_at or "")[:10],
+    "reviewed_at": (c.reviewed_at or "")[:10],
+    "activated_at": (c.activated_at or "")[:10],
+    "email_sent": true if c.email_sent else false,
+    "docs": docs_list
+} | tojson | replace('</', '<\\/') }}{% if not loop.last %},{% endif %}
+{% endfor %}
+}
+</script>
+
 <script>
 (function () {
+    var progressData = {};
+    var progressDataEl = document.getElementById("ob-progress-data");
+    if (progressDataEl) {
+        try {
+            progressData = JSON.parse(progressDataEl.textContent || "{}");
+        } catch (e) {
+            progressData = {};
+        }
+    }
+
+    var ICONS = {
+        check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+        doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+        approval: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>',
+        alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+        send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
+        sign: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
+        done: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+        clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>'
+    };
+
+    function getInitials(name) {
+        var parts = (name || "I").trim().split(/\s+/);
+        return ((parts[0] ? parts[0][0] : "I") + (parts[1] ? parts[1][0] : "")).toUpperCase();
+    }
+
+    function openInternProgress(cid) {
+        var c = progressData[cid];
+        var modal = document.getElementById("intern-progress-modal");
+        if (!c || !modal) return;
+
+        var status = c.status || "pending_admin";
+        var avatar = document.getElementById("obp-avatar");
+        var title = document.getElementById("intern-progress-title");
+        var email = document.getElementById("obp-email");
+        var badge = document.getElementById("obp-status-badge");
+        var stepper = document.getElementById("obp-stepper");
+        var banner = document.getElementById("obp-banner");
+        var bannerIcon = document.getElementById("obp-banner-icon");
+        var bannerTitle = document.getElementById("obp-banner-title");
+        var bannerDesc = document.getElementById("obp-banner-desc");
+        var extra = document.getElementById("obp-extra-section");
+        var docsList = document.getElementById("obp-docs-list");
+
+        if (title) title.textContent = c.full_name || "Intern";
+        if (email) email.textContent = c.email || "";
+        if (avatar) {
+            avatar.textContent = getInitials(c.full_name);
+            avatar.className = "obp-avatar" + (status === "rejected" ? " red" : status === "processing" ? " amber" : status === "active" ? " green" : "");
+        }
+
+        var stages = [
+            { label: "Draft / Preparation", sub: c.created_at ? "Created " + c.created_at : "Kit & sending copies", state: "is-done", icon: ICONS.doc },
+            { label: "Admin Approval", sub: "HR review gate", state: "", icon: ICONS.approval },
+            { label: "Sent to Intern", sub: c.email_sent ? "Email sent" : "Email delivery", state: "", icon: ICONS.send },
+            { label: "Intern Signature", sub: "Acceptance upload", state: "", icon: ICONS.sign },
+            { label: "Completed", sub: c.activated_at ? "Done " + c.activated_at : "Active intern", state: "", icon: ICONS.done }
+        ];
+
+        var bTone = "blue", bIcon = ICONS.clock, bTitle = "", bDesc = "";
+        if (status === "rejected") {
+            if (badge) { badge.textContent = "Needs Changes"; badge.className = "badge badge-draft"; badge.style.cssText = "background:#fef2f2;color:#dc2626;border:1px solid #fecaca;"; }
+            stages[1].state = "is-error";
+            stages[1].icon = ICONS.alert;
+            stages[1].sub = c.reviewed_at ? "Rejected " + c.reviewed_at : "Returned by Admin";
+            bTone = "red";
+            bIcon = ICONS.alert;
+            bTitle = "Changes requested by Admin" + (c.reviewed_by ? " (" + c.reviewed_by + ")" : "") + ".";
+            bDesc = c.admin_feedback || "Review feedback, update the sending copy or notes, and resubmit to Admin.";
+        } else if (status === "processing") {
+            if (badge) { badge.textContent = "Processing"; badge.className = "badge badge-draft"; badge.style.cssText = ""; }
+            stages[1].state = "is-done";
+            stages[1].sub = c.reviewed_at ? "Approved " + c.reviewed_at : "Approved";
+            stages[2].state = "is-done";
+            stages[3].state = "is-active";
+            stages[3].sub = "Awaiting signed doc";
+            bTone = "blue";
+            bIcon = ICONS.clock;
+            bTitle = "Approved & sent to intern — awaiting signed document.";
+            bDesc = "Once " + (c.full_name || "the intern") + " returns the signed documents, use Upload Signed Doc to mark them Active." + (c.reviewed_by ? " Approved by " + c.reviewed_by + "." : "");
+        } else if (status === "active") {
+            if (badge) { badge.textContent = "Active"; badge.className = "badge badge-published"; badge.style.cssText = ""; }
+            stages[1].state = "is-done";
+            stages[1].sub = c.reviewed_at ? "Approved " + c.reviewed_at : "Approved";
+            stages[2].state = "is-done";
+            stages[3].state = "is-done";
+            stages[3].sub = "Signed uploaded";
+            stages[4].state = "is-done";
+            bTone = "green";
+            bIcon = ICONS.check;
+            bTitle = "Onboarding completed — intern is now Active.";
+            bDesc = c.activated_at ? "Completed on " + c.activated_at + "." : "All required onboarding documents have been submitted and completed.";
+        } else {
+            if (badge) { badge.textContent = "Waiting Admin"; badge.className = "badge badge-type-button"; badge.style.cssText = ""; }
+            stages[1].state = "is-active";
+            stages[1].sub = "Waiting for Admin";
+            bTone = "blue";
+            bIcon = ICONS.clock;
+            bTitle = "Waiting for Admin approval.";
+            bDesc = "Submitted" + (c.added_by ? " by " + c.added_by : "") + (c.created_at ? " on " + c.created_at : "") + ". Once approved, documents can be sent to the intern.";
+        }
+
+        if (stepper) {
+            stepper.innerHTML = stages.map(function (st) {
+                var circleIcon = st.state === "is-done" ? ICONS.check : st.icon;
+                return (
+                    '<div class="obp-step ' + st.state + '">' +
+                        '<span class="obp-circle" aria-hidden="true">' + circleIcon + '</span>' +
+                        '<span>' +
+                            '<span class="obp-label">' + st.label + '</span>' +
+                            '<span class="obp-sub">' + st.sub + '</span>' +
+                        '</span>' +
+                    '</div>'
+                );
+            }).join("");
+        }
+
+        if (banner) banner.className = "obp-banner " + bTone;
+        if (bannerIcon) bannerIcon.innerHTML = bIcon;
+        if (bannerTitle) bannerTitle.textContent = bTitle;
+        if (bannerDesc) bannerDesc.textContent = bDesc;
+
+        if (extra) {
+            extra.innerHTML = "";
+            var hasExtra = false;
+            if (c.admin_feedback && status === "rejected") {
+                hasExtra = true;
+                var fbTitle = document.createElement("div");
+                fbTitle.className = "obp-docs-title";
+                fbTitle.style.color = "#991b1b";
+                fbTitle.textContent = "Admin Feedback";
+                var fbBox = document.createElement("div");
+                fbBox.className = "obp-note-box red";
+                fbBox.textContent = c.admin_feedback;
+                extra.appendChild(fbTitle);
+                extra.appendChild(fbBox);
+            }
+            if (c.doc_notes) {
+                hasExtra = true;
+                var nTitle = document.createElement("div");
+                nTitle.className = "obp-docs-title";
+                nTitle.style.marginTop = extra.children.length ? "12px" : "0";
+                nTitle.textContent = "Cover Message / Notes";
+                var nBox = document.createElement("div");
+                nBox.className = "obp-note-box";
+                nBox.textContent = c.doc_notes;
+                extra.appendChild(nTitle);
+                extra.appendChild(nBox);
+            }
+            if (c.intern_info) {
+                hasExtra = true;
+                var iTitle = document.createElement("div");
+                iTitle.className = "obp-docs-title";
+                iTitle.style.marginTop = extra.children.length ? "12px" : "0";
+                iTitle.textContent = "Intern Information";
+                var iBox = document.createElement("div");
+                iBox.className = "obp-note-box";
+                iBox.textContent = c.intern_info;
+                extra.appendChild(iTitle);
+                extra.appendChild(iBox);
+            }
+            extra.style.display = hasExtra ? "block" : "none";
+        }
+
+        if (docsList) {
+            docsList.innerHTML = "";
+            var docs = c.docs || [];
+            if (!docs.length) {
+                var empty = document.createElement("span");
+                empty.className = "text-muted";
+                empty.style.fontSize = "12.5px";
+                empty.textContent = "No documents attached.";
+                docsList.appendChild(empty);
+            } else {
+                docs.forEach(function (d) {
+                    var a = document.createElement("a");
+                    a.href = d.url;
+                    a.target = "_blank";
+                    a.rel = "noopener";
+                    a.className = "badge " + (d.kind === "signed" ? "badge-published" : d.kind === "edited" ? "badge-draft" : "badge-category");
+                    a.style.textDecoration = "none";
+                    a.textContent = d.label;
+                    docsList.appendChild(a);
+                });
+            }
+        }
+
+        modal.classList.add("open");
+    }
+
+    function extractField(text, patterns) {
+        if (!text) return "";
+        for (var i = 0; i < patterns.length; i++) {
+            var m = text.match(patterns[i]);
+            if (m && m[1]) return m[1].trim();
+        }
+        return "";
+    }
+
+    var activeProfileId = null;
+    function openActiveInternProfile(cid) {
+        var c = progressData[cid];
+        var modal = document.getElementById("active-intern-modal");
+        if (!c || !modal) return;
+        activeProfileId = cid;
+
+        var avatar = document.getElementById("ai-avatar");
+        var title = document.getElementById("active-intern-title");
+        var roleSub = document.getElementById("ai-role-sub");
+        var emailSub = document.getElementById("ai-email-sub");
+        var grid = document.getElementById("ai-info-grid");
+        var extra = document.getElementById("ai-extra-notes");
+        var docsList = document.getElementById("ai-docs-list");
+        var docsCount = document.getElementById("ai-docs-count");
+        var menu = document.getElementById("ai-menu");
+        var menuTrigger = document.getElementById("ai-menu-trigger");
+        if (menu) menu.hidden = true;
+        if (menuTrigger) menuTrigger.setAttribute("aria-expanded", "false");
+
+        var infoText = c.intern_info || "";
+        var phone = extractField(infoText, [
+            /(?:phone|mobile|contact|tel|whatsapp)\s*[:\-]\s*([^\n,;]+)/i,
+            /(\+?\d[\d\s\-]{8,14}\d)/
+        ]);
+        var role = extractField(infoText, [
+            /(?:role|position|designation|department|team)\s*[:\-]\s*([^\n]+)/i,
+            /^([^\n]*\bintern\b[^\n]*)$/im
+        ]);
+        var joined = extractField(infoText, [
+            /(?:joined|joining\s*date|start\s*date)\s*[:\-]\s*([^\n,;]+)/i
+        ]);
+        var mentor = extractField(infoText, [
+            /(?:mentor|manager|reporting\s*to)\s*[:\-]\s*([^\n,;·]+)/i
+        ]);
+
+        if (avatar) avatar.textContent = getInitials(c.full_name);
+        if (title) title.textContent = c.full_name || "Candidate Information";
+        if (roleSub) {
+            roleSub.textContent = role;
+            roleSub.style.display = role ? "block" : "none";
+        }
+        if (emailSub) emailSub.textContent = c.email || "";
+
+        var fields = [
+            { label: "Full Name", value: c.full_name || "" },
+            { label: "Email Address", value: c.email || "" },
+            { label: "Phone Number", value: phone },
+            { label: "Joining Date", value: joined || c.activated_at || "" }
+        ];
+        if (role || mentor) {
+            fields.push({ label: "Role / Team", value: role });
+            fields.push({ label: "Mentor / Manager", value: mentor });
+        }
+        if (c.activated_at) fields.push({ label: "Onboarding Completed", value: c.activated_at });
+        if (c.added_by) fields.push({ label: "Added By (HR)", value: c.added_by });
+        if (c.reviewed_by) fields.push({ label: "Approved By (Admin)", value: c.reviewed_by });
+
+        if (grid) {
+            grid.innerHTML = "";
+            fields.forEach(function (f, idx) {
+                var item = document.createElement("div");
+                var isOrphan = (fields.length % 2 === 1) && (idx === fields.length - 1);
+                item.className = "obp-info-item" + (isOrphan ? " is-full" : "");
+                var lbl = document.createElement("div");
+                lbl.className = "obp-info-label";
+                lbl.textContent = f.label;
+                var val = document.createElement("div");
+                val.className = "obp-info-value" + (f.value ? "" : " is-muted");
+                val.textContent = f.value || "Not provided";
+                item.appendChild(lbl);
+                item.appendChild(val);
+                grid.appendChild(item);
+            });
+        }
+
+        if (extra) {
+            extra.innerHTML = "";
+            var hasExtra = false;
+            if (c.doc_notes) {
+                hasExtra = true;
+                var nPanel = document.createElement("div");
+                nPanel.className = "ai-panel ai-panel-subtle";
+                var nTitle = document.createElement("div");
+                nTitle.className = "ai-panel-title";
+                nTitle.textContent = "HR Onboarding Notes";
+                var nBody = document.createElement("div");
+                nBody.style.cssText = "font-size:13px;color:#334155;white-space:pre-wrap;line-height:1.5;";
+                nBody.textContent = c.doc_notes;
+                nPanel.appendChild(nTitle);
+                nPanel.appendChild(nBody);
+                extra.appendChild(nPanel);
+            }
+            if (c.intern_info) {
+                hasExtra = true;
+                var iPanel = document.createElement("div");
+                iPanel.className = "ai-panel ai-panel-subtle";
+                if (extra.children.length) iPanel.style.marginTop = "12px";
+                var iTitle = document.createElement("div");
+                iTitle.className = "ai-panel-title";
+                iTitle.textContent = "Additional Intern Information";
+                var iBody = document.createElement("div");
+                iBody.style.cssText = "font-size:13px;color:#334155;white-space:pre-wrap;line-height:1.5;";
+                iBody.textContent = c.intern_info;
+                iPanel.appendChild(iTitle);
+                iPanel.appendChild(iBody);
+                extra.appendChild(iPanel);
+            }
+            extra.style.display = hasExtra ? "block" : "none";
+        }
+
+        if (docsList) {
+            docsList.innerHTML = "";
+            var docs = c.docs || [];
+            if (docsCount) {
+                docsCount.textContent = String(docs.length);
+                docsCount.style.display = docs.length ? "inline-flex" : "none";
+            }
+            if (!docs.length) {
+                var empty = document.createElement("span");
+                empty.className = "text-muted";
+                empty.style.fontSize = "12.5px";
+                empty.textContent = "No documents uploaded yet.";
+                docsList.appendChild(empty);
+            } else {
+                docs.forEach(function (d) {
+                    var a = document.createElement("a");
+                    a.href = d.url;
+                    a.target = "_blank";
+                    a.rel = "noopener";
+                    a.className = "badge " + (d.kind === "signed" ? "badge-published" : d.kind === "edited" ? "badge-draft" : "badge-category");
+                    a.style.textDecoration = "none";
+                    a.textContent = d.label;
+                    docsList.appendChild(a);
+                });
+            }
+        }
+
+        modal.classList.add("open");
+    }
+
     function fillNamePlaceholder(text, name) {
         return text.replace(/\{intern_name\}/g, name || "[Intern Name]");
     }
@@ -555,6 +1387,52 @@
     }
 
     document.addEventListener("click", function (event) {
+        var menuTrigger = event.target.closest("#ai-menu-trigger");
+        var aiMenu = document.getElementById("ai-menu");
+        if (menuTrigger && aiMenu) {
+            aiMenu.hidden = !aiMenu.hidden;
+            menuTrigger.setAttribute("aria-expanded", String(!aiMenu.hidden));
+            return;
+        }
+        var menuAction = event.target.closest("[data-ai-menu-action]");
+        if (menuAction) {
+            var currentIntern = progressData[activeProfileId];
+            var activeModal = document.getElementById("active-intern-modal");
+            var editModal = document.getElementById("edit-active-intern-modal");
+            if (aiMenu) aiMenu.hidden = true;
+            if (menuAction.getAttribute("data-ai-menu-action") === "edit" && currentIntern && editModal) {
+                var editForm = document.getElementById("edit-active-intern-form");
+                editForm.action = "/onboarding/" + encodeURIComponent(activeProfileId) + "/edit-active";
+                document.getElementById("edit-active-name").value = currentIntern.full_name || "";
+                document.getElementById("edit-active-email").value = currentIntern.email || "";
+                document.getElementById("edit-active-info").value = currentIntern.intern_info || "";
+                if (activeModal) activeModal.classList.remove("open");
+                editModal.classList.add("open");
+            } else if (menuAction.getAttribute("data-ai-menu-action") === "documents") {
+                var docsPanel = document.getElementById("ai-docs-list");
+                if (docsPanel) docsPanel.scrollIntoView({ behavior: "smooth", block: "center" });
+            } else if (menuAction.getAttribute("data-ai-menu-action") === "onboarding") {
+                if (activeModal) activeModal.classList.remove("open");
+                openInternProgress(activeProfileId);
+            }
+            return;
+        }
+        if (!event.target.closest(".ai-menu-wrap") && aiMenu) {
+            aiMenu.hidden = true;
+            var trigger = document.getElementById("ai-menu-trigger");
+            if (trigger) trigger.setAttribute("aria-expanded", "false");
+        }
+
+        var openNewBtn = event.target.closest("[data-open-new-onboarding]");
+        if (openNewBtn) {
+            var newModal = document.getElementById("new-onboarding-modal");
+            if (newModal) {
+                newModal.classList.add("open");
+                if (nameInput) nameInput.focus();
+            }
+            return;
+        }
+
         var openDocBtn = event.target.closest("[data-open-doc-modal]");
         if (openDocBtn) {
             activeDocKey = openDocBtn.getAttribute("data-open-doc-modal");
@@ -607,8 +1485,34 @@
                 if (jLabel) jLabel.textContent = "Intern: " + (rejectBtn.getAttribute("data-name") || "");
                 jModal.classList.add("open");
             }
+            return;
+        }
+
+        var activeRow = event.target.closest("[data-open-active-profile]");
+        if (activeRow && !event.target.closest("a, button, form, input, label, select, textarea")) {
+            openActiveInternProfile(activeRow.getAttribute("data-open-active-profile"));
+            return;
+        }
+
+        var progressRow = event.target.closest("[data-open-progress]");
+        if (progressRow && !event.target.closest("a, button, form, input, label, select, textarea")) {
+            openInternProgress(progressRow.getAttribute("data-open-progress"));
         }
     });
+
+    var editActiveForm = document.getElementById("edit-active-intern-form");
+    if (editActiveForm) {
+        editActiveForm.addEventListener("submit", function (event) {
+            if (!activeProfileId || activeProfileId.indexOf("demo-") !== 0) return;
+            event.preventDefault();
+            var demo = progressData[activeProfileId];
+            demo.full_name = document.getElementById("edit-active-name").value.trim();
+            demo.email = document.getElementById("edit-active-email").value.trim();
+            demo.intern_info = document.getElementById("edit-active-info").value;
+            document.getElementById("edit-active-intern-modal").classList.remove("open");
+            openActiveInternProfile(activeProfileId);
+        });
+    }
 })();
 </script>
 {% endblock %}
