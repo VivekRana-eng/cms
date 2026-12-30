@@ -6,7 +6,6 @@
 {% block topbar_actions %}
 <a href="/pages" class="btn btn-secondary">All Pages</a>
 {% if page %}
-<button type="button" class="btn btn-secondary" data-copy-api="/api/public/pages/{{ page.slug }}">Copy JSON API</button>
 <a href="/pages/{{ page.id }}/preview" class="btn btn-secondary">Preview Page</a>
 <button type="button" class="btn btn-primary" data-open-block-modal="text">+ Add Block</button>
 {% endif %}

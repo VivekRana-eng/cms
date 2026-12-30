@@ -151,11 +151,33 @@ textarea {
 
 .sidebar-nav {
     flex: 1;
+    min-height: 0;
     padding: 16px 12px;
     display: flex;
     flex-direction: column;
     gap: 4px;
     overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: #4f46e5 var(--bg-sidebar);
+}
+
+.sidebar-nav::-webkit-scrollbar {
+    width: 6px;
+}
+
+.sidebar-nav::-webkit-scrollbar-track {
+    background: var(--bg-sidebar);
+}
+
+.sidebar-nav::-webkit-scrollbar-thumb {
+    background: #4f46e5;
+    border-radius: 999px;
+    border: 1px solid var(--bg-sidebar);
+}
+
+.sidebar-nav::-webkit-scrollbar-thumb:hover {
+    background: #6366f1;
 }
 
 .nav-section-label {
@@ -1477,11 +1499,64 @@ textarea {
     margin-bottom: 24px;
 }
 
-.auth-card h1 {
-    margin: 0 0 6px;
-    font-size: 22px;
+.auth-wordmark {
+    font-size: 26px;
     font-weight: 700;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+    color: #0f172a;
+}
+
+.auth-wordmark-accent {
+    color: #009c8f;
+}
+
+.auth-logo {
+    height: 38px;
+    width: auto;
+    display: block;
+    object-fit: contain;
+}
+
+.password-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.password-field .input {
+    width: 100%;
+    padding-right: 42px;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: none;
+    padding: 4px;
+    cursor: pointer;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.password-toggle:hover {
+    color: var(--text-primary);
+    background: var(--bg-subtle);
+}
+
+.auth-card h1 {
+    margin: 0 0 20px;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
 }
 
 .auth-subtitle {
