@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/pages" class="btn btn-secondary">All Pages</a>
+<a href="/posts" class="btn btn-secondary">All Posts</a>
+{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px;">
+    <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+        <div>
+            <h2 class="card-title" style="margin:0;">Approval Queue ({{ total_pending }} pending)</h2>
+            <p class="card-subtitle" style="margin:4px 0 0;">
+                Drafts created by Staff/Editors stay hidden from the live site until an Admin or publisher approves them here.
+            </p>
+        </div>
+        {% if total_pending == 0 %}
+        <span class="badge badge-published"><span class="badge-dot"></span>All caught up!</span>
+        {% else %}
+        <span class="badge badge-draft"><span class="badge-dot"></span>{{ total_pending }} waiting review</span>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Pending Posts -->
+<section class="card" style="margin-bottom:20px;">
+    <div class="card-header">
+        <h2 class="card-title">Draft Blog Posts ({{ pending.posts | length }})</h2>
+    </div>
+    {% if pending.posts %}
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Post</th>
+                    <th>Author</th>
+                    <th>Category</th>
+                    <th>Updated</th>
+                    <th class="text-right">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for post in pending.posts %}
+                <tr>
+                    <td>
+                        <a href="/posts/{{ post.id }}/edit" class="post-title-link">{{ post.title }}</a>
+                        <span class="post-slug">/{{ post.slug }}</span>
+                    </td>
+                    <td>{{ post.author or 'Staff' }}</td>
+                    <td><span class="badge badge-category">{{ categories_map.get(post.category, post.category or 'General') }}</span></td>
+                    <td class="text-muted" style="white-space:nowrap;">{{ post.updated_at | datetime }}</td>
+                    <td>
+                        <div class="row-actions">
+                            <a href="/posts/{{ post.id }}/preview" class="btn btn-ghost btn-sm">Preview</a>
+                            <a href="/posts/{{ post.id }}/edit" class="btn btn-secondary btn-sm">Edit</a>
+                            <form method="post" action="/approvals/post/{{ post.id }}/approve" style="display:inline;">
+                                <input type="hidden" name="next_url" value="/approvals">
+                                <button type="submit" class="btn btn-primary btn-sm">Approve &amp; Publish</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-muted">No draft posts waiting for approval.</div>
+    {% endif %}
+</section>
+
+<!-- Pending Pages -->
+<section class="card" style="margin-bottom:20px;">
+    <div class="card-header">
+        <h2 class="card-title">Draft Pages ({{ pending.pages | length }})</h2>
+    </div>
+    {% if pending.pages %}
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Page</th>
+                    <th>Category</th>
+                    <th>Updated</th>
+                    <th class="text-right">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pg in pending.pages %}
+                <tr>
+                    <td>
+                        <a href="/pages/{{ pg.id }}" class="post-title-link">{{ pg.title }}</a>
+                        <span class="post-slug">/{{ pg.slug }}</span>
+                    </td>
+                    <td><span class="badge badge-category">{{ categories_map.get(pg.category, pg.category or 'General') }}</span></td>
+                    <td class="text-muted" style="white-space:nowrap;">{{ pg.updated_at | datetime }}</td>
+                    <td>
+                        <div class="row-actions">
+                            <a href="/pages/{{ pg.id }}/preview" class="btn btn-ghost btn-sm">Preview</a>
+                            <a href="/pages/{{ pg.id }}" class="btn btn-secondary btn-sm">Review</a>
+                            <form method="post" action="/approvals/page/{{ pg.id }}/approve" style="display:inline;">
+                                <input type="hidden" name="next_url" value="/approvals">
+                                <button type="submit" class="btn btn-primary btn-sm">Approve &amp; Publish</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-muted">No draft pages waiting for approval.</div>
+    {% endif %}
+</section>
+
+<!-- Pending Content Blocks -->
+<section class="card">
+    <div class="card-header">
+        <h2 class="card-title">Draft Content Blocks ({{ pending.blocks | length }})</h2>
+    </div>
+    {% if pending.blocks %}
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Block</th>
+                    <th>Type</th>
+                    <th>Section / Category</th>
+                    <th>Updated</th>
+                    <th class="text-right">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for blk in pending.blocks %}
+                <tr>
+                    <td>
+                        <strong>{{ blk.title or '(Untitled block)' }}</strong>
+                        {% if blk.subtitle %}<div class="text-muted" style="font-size:12px;">{{ blk.subtitle }}</div>{% endif %}
+                    </td>
+                    <td><span class="badge badge-type-{{ blk.block_type }}">{{ blk.block_type.replace('_', ' ') | upper }}</span></td>
+                    <td>
+                        {% if blk.category %}
+                        <a href="/sections/{{ blk.category }}" class="badge badge-category">{{ categories_map.get(blk.category, blk.category) }}</a>
+                        {% elif blk.page_id %}
+                        <a href="/pages/{{ blk.page_id }}" class="badge badge-category">Page Block</a>
+                        {% else %}
+                        <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-muted" style="white-space:nowrap;">{{ blk.updated_at | datetime }}</td>
+                    <td>
+                        <div class="row-actions">
+                            {% if blk.category %}
+                            <a href="/sections/{{ blk.category }}" class="btn btn-secondary btn-sm">Open Section</a>
+                            {% endif %}
+                            <form method="post" action="/approvals/block/{{ blk.id }}/approve" style="display:inline;">
+                                <input type="hidden" name="next_url" value="/approvals">
+                                <button type="submit" class="btn btn-primary btn-sm">Approve &amp; Publish</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-muted">No draft content blocks waiting for approval.</div>
+    {% endif %}
+</section>
+{% endblock %}

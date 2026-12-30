@@ -26,6 +26,67 @@ except ImportError:  # pragma: no cover - surfaced clearly at runtime
 
 
 VALID_STATUSES = {"draft", "published"}
+VALID_ROLES = {"admin", "hr", "editor"}
+DEFAULT_EDITOR_EMAILS = {"testing@example.com"}
+
+PERMISSION_KEYS = (
+    "can_add",
+    "can_edit",
+    "can_delete",
+    "can_publish",
+    "can_upload_media",
+    "can_manage_categories",
+    "can_manage_staff",
+)
+
+PERMISSION_LABELS = [
+    ("can_add", "Data Add", "Create new pages, posts, and content blocks (as drafts unless Publish is enabled)."),
+    ("can_edit", "Data Edit", "Modify existing pages, posts, and content blocks."),
+    ("can_delete", "Data Remove", "Delete posts, pages, blocks, and media files."),
+    ("can_publish", "Publish & Approve", "Publish content live and approve drafts from other staff."),
+    ("can_upload_media", "Upload Media", "Upload images, videos, PDFs, or add external video URLs."),
+    ("can_manage_categories", "Manage Categories", "Create, rename, or remove website sections/categories."),
+    ("can_manage_staff", "Add & Manage Staff", "Create staff accounts, generate passwords, and set permissions."),
+]
+
+DEFAULT_ROLE_PERMISSIONS: dict[str, dict[str, bool]] = {
+    "admin": {k: True for k in PERMISSION_KEYS},
+    "hr": {
+        "can_add": True,
+        "can_edit": True,
+        "can_delete": False,
+        "can_publish": False,
+        "can_upload_media": True,
+        "can_manage_categories": False,
+        "can_manage_staff": True,
+    },
+    "editor": {
+        "can_add": True,
+        "can_edit": True,
+        "can_delete": False,
+        "can_publish": False,
+        "can_upload_media": True,
+        "can_manage_categories": False,
+        "can_manage_staff": False,
+    },
+}
+
+
+def normalize_permissions(role: str, raw: dict[str, Any] | None = None) -> dict[str, bool]:
+    """Build a complete boolean permissions dict for a role."""
+    role_clean = (role or "editor").strip().lower()
+    if role_clean == "admin":
+        return {k: True for k in PERMISSION_KEYS}
+    base = dict(DEFAULT_ROLE_PERMISSIONS.get(role_clean, DEFAULT_ROLE_PERMISSIONS["editor"]))
+    if isinstance(raw, dict):
+        for k in PERMISSION_KEYS:
+            if k in raw:
+                base[k] = bool(raw[k])
+    if role_clean == "hr":
+        base["can_manage_staff"] = True
+    return base
+
+
 VALID_BLOCK_TYPES = {
     "text",
     "heading",
@@ -119,12 +180,24 @@ _CLIENT_CACHE_MAX = 32
 _CATEGORIES_CACHE: tuple[float, list[dict[str, Any]]] | None = None
 _CATEGORIES_CACHE_TTL = 60.0  # 1 minute (invalidated immediately on any write)
 
+_ROLE_CACHE: dict[str, tuple[float, str, dict[str, bool]]] = {}
+_ROLE_CACHE_TTL = 60.0
+
 
 def invalidate_categories_cache() -> None:
     """Clear the cached categories list after any category mutation."""
     global _CATEGORIES_CACHE
     with _CACHE_LOCK:
         _CATEGORIES_CACHE = None
+
+
+def invalidate_role_cache(email: str | None = None) -> None:
+    """Clear cached user role(s) after any role assignment change."""
+    with _CACHE_LOCK:
+        if email:
+            _ROLE_CACHE.pop(email.strip().lower(), None)
+        else:
+            _ROLE_CACHE.clear()
 
 
 def _token_cache_key(token: str) -> str:
@@ -1692,5 +1765,275 @@ class CMSRepository:
                 except Exception:
                     pass
             self.client.table("media").delete().eq("id", media_id).execute()
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    # ------------------------------------------------------------------
+    # Roles, Users Management & Approval Workflow
+    # ------------------------------------------------------------------
+    def get_user_access(self, email: str) -> tuple[str, dict[str, bool], bool]:
+        """Return (role, permissions, roles_table_ready) for the signed-in email."""
+        email_clean = (email or "").strip().lower()
+        if not email_clean:
+            return "editor", normalize_permissions("editor"), True
+
+        now = time.monotonic()
+        with _CACHE_LOCK:
+            cached = _ROLE_CACHE.get(email_clean)
+            if cached and (now - cached[0]) < _ROLE_CACHE_TTL:
+                return cached[1], dict(cached[2]), True
+
+        try:
+            rows = (
+                self.client.table("user_roles")
+                .select("role,permissions")
+                .eq("email", email_clean)
+                .limit(1)
+                .execute()
+            ).data or []
+            if rows and rows[0].get("role") in VALID_ROLES:
+                role = str(rows[0]["role"])
+                perms = normalize_permissions(role, rows[0].get("permissions"))
+            elif email_clean in DEFAULT_EDITOR_EMAILS:
+                role = "editor"
+                perms = normalize_permissions("editor")
+            else:
+                role = "editor"
+                perms = normalize_permissions("editor")
+        except Exception as exc:
+            if _is_missing_schema_error(exc):
+                # Fallback gracefully if permissions column or user_roles table isn't migrated yet
+                fallback = "editor" if email_clean in DEFAULT_EDITOR_EMAILS else "admin"
+                return fallback, normalize_permissions(fallback), False
+            fallback = "editor" if email_clean in DEFAULT_EDITOR_EMAILS else "admin"
+            return fallback, normalize_permissions(fallback), False
+
+        with _CACHE_LOCK:
+            _ROLE_CACHE[email_clean] = (now, role, dict(perms))
+        return role, perms, True
+
+    def get_user_role(self, email: str) -> tuple[str, bool]:
+        """Backwards-compatible wrapper returning (role, roles_table_ready)."""
+        role, _, ready = self.get_user_access(email)
+        return role, ready
+
+    def list_users(self) -> list[dict[str, Any]]:
+        """List all registered CMS users, their roles, and normalized permissions."""
+        try:
+            resp = (
+                self.client.table("user_roles")
+                .select("*")
+                .order("role")
+                .order("email")
+                .execute()
+            )
+            rows = resp.data or []
+            for row in rows:
+                row["permissions"] = normalize_permissions(
+                    row.get("role", "editor"), row.get("permissions")
+                )
+            return rows
+        except Exception as exc:
+            if _is_missing_schema_error(exc):
+                raise CMSSchemaUpgradeNeeded(
+                    "user_roles table not found. Run supabase/migrations/20261229123500_roles_and_approvals.sql in Supabase SQL Editor."
+                ) from exc
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def create_cms_user(
+        self,
+        *,
+        email: str,
+        full_name: str = "",
+        role: str = "editor",
+        password: str = "",
+        permissions: dict[str, Any] | None = None,
+        added_by: str = "",
+    ) -> tuple[dict[str, Any], bool]:
+        """Add a CMS user role with granular permissions (and Auth login if service role is set).
+
+        Returns (user_role_row, auth_account_created).
+        """
+        email_clean = (email or "").strip().lower()
+        if not email_clean or "@" not in email_clean:
+            raise CMSValidationError("Please enter a valid email address.")
+        role_clean = (role or "editor").strip().lower()
+        if role_clean not in VALID_ROLES:
+            raise CMSValidationError("Role must be 'admin', 'hr', or 'editor'.")
+
+        clean_perms = normalize_permissions(role_clean, permissions)
+        user_id: str | None = None
+        auth_created = False
+
+        if password:
+            if len(password) < 6:
+                raise CMSValidationError("Password must be at least 6 characters long.")
+            if settings.has_service_role and create_client is not None:
+                try:
+                    admin_client = create_client(
+                        settings.supabase_url, settings.supabase_service_role_key
+                    )
+                    res = admin_client.auth.admin.create_user(
+                        {
+                            "email": email_clean,
+                            "password": password,
+                            "email_confirm": True,
+                            "user_metadata": {"full_name": (full_name or "").strip()},
+                        }
+                    )
+                    created_user = getattr(res, "user", None)
+                    user_id = getattr(created_user, "id", None) if created_user else None
+                    auth_created = True
+                except Exception as exc:
+                    raise CMSDatabaseError(
+                        f"Could not create Supabase Auth user: {_extract_error_message(exc)}"
+                    ) from exc
+
+        payload: dict[str, Any] = {
+            "email": email_clean,
+            "full_name": (full_name or "").strip() or email_clean.split("@", 1)[0].title(),
+            "role": role_clean,
+            "permissions": clean_perms,
+            "added_by": (added_by or "").strip(),
+        }
+        if user_id:
+            payload["user_id"] = user_id
+
+        try:
+            resp = (
+                self.client.table("user_roles")
+                .upsert(payload, on_conflict="email")
+                .execute()
+            )
+        except Exception as exc:
+            if _is_missing_schema_error(exc):
+                raise CMSSchemaUpgradeNeeded(
+                    "user_roles table not found. Run supabase/migrations/20261229123500_roles_and_approvals.sql in Supabase SQL Editor."
+                ) from exc
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+        invalidate_role_cache(email_clean)
+        rows = resp.data or []
+        result = rows[0] if rows else payload
+        result["permissions"] = clean_perms
+        return result, auth_created
+
+    def update_user_role(
+        self,
+        role_id: str,
+        new_role: str,
+        permissions: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        role_clean = (new_role or "").strip().lower()
+        if role_clean not in VALID_ROLES:
+            raise CMSValidationError("Role must be 'admin', 'hr', or 'editor'.")
+        clean_perms = normalize_permissions(role_clean, permissions)
+        try:
+            resp = (
+                self.client.table("user_roles")
+                .update(
+                    {
+                        "role": role_clean,
+                        "permissions": clean_perms,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                )
+                .eq("id", role_id)
+                .execute()
+            )
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+        rows = resp.data or []
+        if rows:
+            invalidate_role_cache(rows[0].get("email"))
+        else:
+            invalidate_role_cache()
+        result = rows[0] if rows else {"id": role_id, "role": role_clean}
+        result["permissions"] = clean_perms
+        return result
+
+    def delete_cms_user(self, role_id: str) -> None:
+        try:
+            rows = (
+                self.client.table("user_roles")
+                .select("email")
+                .eq("id", role_id)
+                .limit(1)
+                .execute()
+            ).data or []
+            self.client.table("user_roles").delete().eq("id", role_id).execute()
+            if rows:
+                invalidate_role_cache(rows[0].get("email"))
+            else:
+                invalidate_role_cache()
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def list_pending_approvals(self) -> dict[str, list[dict[str, Any]]]:
+        """Fetch all draft Posts, Pages, and Content Blocks waiting for Admin approval."""
+
+        def _q_posts() -> list[dict[str, Any]]:
+            try:
+                return (
+                    self.client.table("posts")
+                    .select("id,title,slug,author,category,status,updated_at")
+                    .eq("status", "draft")
+                    .order("updated_at", desc=True)
+                    .execute()
+                ).data or []
+            except Exception:
+                return []
+
+        def _q_pages() -> list[dict[str, Any]]:
+            try:
+                return (
+                    self.client.table("pages")
+                    .select("id,title,slug,category,status,updated_at")
+                    .eq("status", "draft")
+                    .order("updated_at", desc=True)
+                    .execute()
+                ).data or []
+            except Exception:
+                return []
+
+        def _q_blocks() -> list[dict[str, Any]]:
+            try:
+                return (
+                    self.client.table("content_blocks")
+                    .select("id,page_id,category,block_type,title,subtitle,status,updated_at")
+                    .eq("status", "draft")
+                    .order("updated_at", desc=True)
+                    .execute()
+                ).data or []
+            except Exception:
+                return []
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            fp = pool.submit(_q_posts)
+            fpg = pool.submit(_q_pages)
+            fb = pool.submit(_q_blocks)
+            return {
+                "posts": fp.result(),
+                "pages": fpg.result(),
+                "blocks": fb.result(),
+            }
+
+    def approve_item(self, kind: str, item_id: str) -> None:
+        """Promote a draft post, page, or content_block to published (Admin only)."""
+        table_map = {
+            "post": "posts",
+            "page": "pages",
+            "block": "content_blocks",
+        }
+        table = table_map.get((kind or "").strip().lower())
+        if not table:
+            raise CMSValidationError("Invalid content type for approval.")
+        try:
+            self.client.table(table).update(
+                {
+                    "status": "published",
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+            ).eq("id", item_id).execute()
         except Exception as exc:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc

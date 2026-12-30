@@ -648,6 +648,92 @@
     }
 
     // ------------------------------------------------------------------
+    // Staff Management: Password Generator, Copy Credentials & Role Presets
+    // ------------------------------------------------------------------
+    const ROLE_PRESETS = {
+        admin: {
+            can_add: true, can_edit: true, can_delete: true, can_publish: true,
+            can_upload_media: true, can_manage_categories: true, can_manage_staff: true,
+        },
+        hr: {
+            can_add: true, can_edit: true, can_delete: false, can_publish: false,
+            can_upload_media: true, can_manage_categories: false, can_manage_staff: true,
+        },
+        editor: {
+            can_add: true, can_edit: true, can_delete: false, can_publish: false,
+            can_upload_media: true, can_manage_categories: false, can_manage_staff: false,
+        },
+    };
+
+    function generatePassword(length = 14) {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*";
+        const buf = new Uint32Array(length);
+        (window.crypto || window.msCrypto).getRandomValues(buf);
+        return Array.from(buf, (n) => chars[n % chars.length]).join("");
+    }
+
+    document.addEventListener("click", (event) => {
+        const genBtn = event.target.closest("[data-generate-password]");
+        if (genBtn) {
+            const target = document.querySelector(genBtn.getAttribute("data-generate-password"));
+            if (target) {
+                target.value = generatePassword(14);
+                target.type = "text";
+                showToast("Strong password generated!", "info");
+            }
+            return;
+        }
+        const copyCredBtn = event.target.closest("[data-copy-credentials]");
+        if (copyCredBtn) {
+            const emailEl = document.querySelector(copyCredBtn.getAttribute("data-email-src"));
+            const passEl = document.querySelector(copyCredBtn.getAttribute("data-pass-src"));
+            const email = emailEl ? emailEl.value.trim() : "";
+            const pass = passEl ? passEl.value.trim() : "";
+            if (!email || !pass) {
+                showToast("Enter email and generate a password first.", "error");
+                return;
+            }
+            copyText(
+                `PulseCMS Login\nURL: ${window.location.origin}/login\nEmail: ${email}\nPassword: ${pass}`,
+                "Login credentials copied!"
+            );
+            return;
+        }
+        const editUserBtn = event.target.closest("[data-edit-user]");
+        if (editUserBtn) {
+            const modal = document.getElementById("edit-user-modal");
+            const form = document.getElementById("edit-user-form");
+            const emailTxt = document.getElementById("edit-user-email");
+            const roleSel = document.getElementById("edit-user-role");
+            const permsWrap = document.getElementById("edit-user-perms");
+            if (!modal || !form) return;
+            form.setAttribute("action", `/users/${editUserBtn.dataset.id}/role`);
+            if (emailTxt) emailTxt.textContent = editUserBtn.dataset.email || "";
+            if (roleSel) roleSel.value = editUserBtn.dataset.role || "editor";
+            try {
+                const parsed = JSON.parse(editUserBtn.dataset.perms || "{}");
+                if (permsWrap) {
+                    permsWrap.querySelectorAll("input[data-perm-key]").forEach((cb) => {
+                        cb.checked = Boolean(parsed[cb.dataset.permKey]);
+                    });
+                }
+            } catch { /* ignore */ }
+            openModal(modal);
+        }
+    });
+
+    document.querySelectorAll("select[data-role-preset]").forEach((sel) => {
+        sel.addEventListener("change", () => {
+            const wrap = document.querySelector(sel.getAttribute("data-role-preset"));
+            const preset = ROLE_PRESETS[sel.value];
+            if (!wrap || !preset) return;
+            wrap.querySelectorAll("input[data-perm-key]").forEach((cb) => {
+                if (cb.dataset.permKey in preset) cb.checked = preset[cb.dataset.permKey];
+            });
+        });
+    });
+
+    // ------------------------------------------------------------------
     // Lazy click-to-play YouTube / Video Facades (fast initial paint)
     // ------------------------------------------------------------------
     document.addEventListener("click", (event) => {

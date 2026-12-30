@@ -361,3 +361,90 @@ def test_public_headless_json_api() -> None:
         r4 = client.get("/api/public/media?type=video")
         assert r4.status_code == 200
         assert len(r4.json()["items"]) == 1
+
+
+def test_rbac_admin_hr_staff_and_approvals() -> None:
+    fake_repo = FakeRepository()
+    # Add RBAC methods dynamically for test isolation
+    users_store = [
+        {"id": "u1", "email": "admin@pulsecms.dev", "full_name": "Main Admin", "role": "admin", "permissions": cms_db.normalize_permissions("admin")},
+        {"id": "u2", "email": "hr@pulsecms.dev", "full_name": "HR Lead", "role": "hr", "permissions": cms_db.normalize_permissions("hr")},
+        {"id": "u3", "email": "testing@example.com", "full_name": "Tester", "role": "editor", "permissions": cms_db.normalize_permissions("editor")},
+    ]
+
+    def get_user_access(email: str):
+        row = next((u for u in users_store if u["email"] == email.lower()), None)
+        if row:
+            return row["role"], dict(row["permissions"]), True
+        return "editor", cms_db.normalize_permissions("editor"), True
+
+    fake_repo.get_user_access = get_user_access  # type: ignore[attr-defined]
+    fake_repo.list_users = lambda: users_store  # type: ignore[attr-defined]
+    fake_repo.list_pending_approvals = lambda: {  # type: ignore[attr-defined]
+        "posts": [{"id": "p-draft", "title": "Tester Draft", "slug": "tester-draft", "author": "Tester", "category": "about", "updated_at": "2026-12-30T10:00:00+00:00"}],
+        "pages": [],
+        "blocks": [],
+    }
+    fake_repo.approve_item = lambda kind, item_id: None  # type: ignore[attr-defined]
+    fake_repo.create_cms_user = lambda **kw: ({"id": "u-new", **kw}, False)  # type: ignore[attr-defined]
+    fake_repo.update_user_role = lambda rid, role, permissions=None: {"id": rid, "email": "testing@example.com", "role": role, "permissions": permissions}  # type: ignore[attr-defined]
+
+    def _session_for(email: str) -> AuthSession:
+        return AuthSession(
+            access_token="tok",
+            refresh_token="ref",
+            user_id="uid",
+            email=email,
+            expires_at=int(time.time()) + 3600,
+        )
+
+    client = TestClient(cms_app.app, follow_redirects=False)
+    client.cookies.update(_auth_cookies())
+
+    # 1. Admin sees Pending Approvals & Team/Staff and can approve drafts
+    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("admin@pulsecms.dev"), fake_repo, False)):
+        r = client.get("/approvals")
+        assert r.status_code == 200
+        assert "Tester Draft" in r.text
+        assert client.post("/approvals/post/p-draft/approve").status_code == 303
+
+        r_users = client.get("/users")
+        assert r_users.status_code == 200
+        assert "Generate" in r_users.text
+        assert "Data Remove" in r_users.text
+
+    # 2. HR can open /users and add staff, CANNOT assign Admin role or open /approvals
+    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@pulsecms.dev"), fake_repo, False)):
+        assert client.get("/users").status_code == 200
+        r_add = client.post(
+            "/users",
+            data={"full_name": "New Staff", "email": "staff@f13.tech", "role": "editor", "password": "StrongPassword1!", "can_add": "1", "can_edit": "1"},
+        )
+        assert r_add.status_code == 303
+        assert r_add.headers["location"] == "/users"
+        # Blocked from escalating to Admin
+        r_esc = client.post("/users", data={"email": "x@f13.tech", "role": "admin"})
+        assert r_esc.status_code == 303
+        # Blocked from /approvals
+        r_app = client.get("/approvals")
+        assert r_app.status_code == 303
+
+    # 3. Testing/Editor is draft-only: cannot publish, delete, or open /users
+    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("testing@example.com"), fake_repo, False)):
+        r_post_form = client.get("/posts/new")
+        assert r_post_form.status_code == 200
+        assert "Draft Only" in r_post_form.text
+
+        # Trying to force status=published still saves as draft
+        captured = {}
+        orig_create = fake_repo.create_post
+        def spy_create(**kw):
+            captured.update(kw)
+            return orig_create(**kw)
+        fake_repo.create_post = spy_create  # type: ignore[method-assign]
+        r_pub = client.post("/posts/new", data={"title": "Test", "status": "published", "content": "hi"})
+        assert r_pub.status_code == 303
+        assert captured["status"] == "draft"
+
+        assert client.get("/users").status_code == 303
+        assert client.post("/posts/post-1/delete").status_code == 303

@@ -20,6 +20,8 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from config import settings
 from db import (
+    PERMISSION_KEYS,
+    PERMISSION_LABELS,
     SECTION_LABELS,
     AuthSession,
     CMSAuthError,
@@ -33,6 +35,7 @@ from db import (
     get_base_client,
     get_video_embed_url,
     get_youtube_thumbnail,
+    normalize_permissions,
     refresh_admin_session,
     sign_in_admin,
     sign_out_admin,
@@ -275,6 +278,45 @@ def _load_sidebar_categories(repo: CMSRepository | None) -> list[dict[str, Any]]
         return []
 
 
+def _get_access(
+    session: AuthSession | None, repo: CMSRepository | None
+) -> tuple[str, dict[str, bool], bool]:
+    """Return (role, permissions, roles_table_ready)."""
+    if session is None or repo is None:
+        return "editor", normalize_permissions("editor"), True
+    try:
+        if hasattr(repo, "get_user_access"):
+            return repo.get_user_access(session.email)
+        role, ready = repo.get_user_role(session.email)
+        return role, normalize_permissions(role), ready
+    except Exception:
+        role = (
+            "editor"
+            if (session.email or "").strip().lower() == "testing@example.com"
+            else "admin"
+        )
+        return role, normalize_permissions(role), False
+
+
+def _get_role_info(session: AuthSession | None, repo: CMSRepository | None) -> tuple[str, bool, bool]:
+    """Return (role, can_publish_or_admin, roles_table_ready)."""
+    role, perms, ready = _get_access(session, repo)
+    return role, (role == "admin" or bool(perms.get("can_publish"))), ready
+
+
+def _effective_status(requested_status: str, can_publish: bool) -> str:
+    """Users without can_publish can NEVER publish directly — always force 'draft'."""
+    if not can_publish:
+        return "draft"
+    return "published" if (requested_status or "").strip().lower() == "published" else "draft"
+
+
+async def _parse_form_permissions(request: Request) -> dict[str, bool]:
+    """Extract boolean permission checkboxes from a submitted HTML form."""
+    form = await request.form()
+    return {k: (str(form.get(k, "")).lower() in {"1", "true", "on", "yes"}) for k in PERMISSION_KEYS}
+
+
 def _render(
     request: Request,
     template_name: str,
@@ -294,12 +336,31 @@ def _render(
     if sidebar_categories is None and session is not None and repo is not None:
         sidebar_categories = _load_sidebar_categories(repo)
 
+    user_role, user_perms, roles_table_ready = _get_access(session, repo)
+    is_admin = user_role == "admin"
+    is_hr = user_role == "hr"
+    can_manage_staff = is_admin or is_hr or bool(user_perms.get("can_manage_staff"))
+    can_publish = is_admin or bool(user_perms.get("can_publish"))
+
     base_context = {
         "request": request,
         "app_name": settings.app_name,
         "is_configured": settings.is_configured,
+        "has_service_role": settings.has_service_role,
         "storage_bucket": settings.storage_bucket,
-        "current_user": {"id": session.user_id, "email": session.email} if session else None,
+        "current_user": (
+            {"id": session.user_id, "email": session.email, "role": user_role}
+            if session
+            else None
+        ),
+        "user_role": user_role,
+        "user_perms": user_perms,
+        "is_admin": is_admin,
+        "is_hr": is_hr,
+        "can_manage_staff": can_manage_staff,
+        "can_publish": can_publish,
+        "permission_labels": PERMISSION_LABELS,
+        "roles_table_ready": roles_table_ready,
         "flash": flash,
         "active_nav": context.get("active_nav", "overview"),
         "sidebar_categories": sidebar_categories or [],
@@ -683,13 +744,18 @@ async def create_page_submit(
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_add"):
+        return _redirect_with_flash("/pages", "You do not have permission to add pages.", "error", session=session, refreshed=refreshed)
+    safe_status = _effective_status(status, bool(perms.get("can_publish")))
+
     try:
         created = repo.create_page(
             title=title,
             slug=slug,
             description=description,
             category=category,
-            status=status,
+            status=safe_status,
             seo_title=seo_title,
             seo_description=seo_description,
             sort_order=sort_order,
@@ -794,6 +860,12 @@ async def edit_page_submit(
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_edit"):
+        return _redirect_with_flash(f"/pages/{page_id}", "You do not have permission to edit pages.", "error", session=session, refreshed=refreshed)
+    can_publish = bool(perms.get("can_publish"))
+    safe_status = _effective_status(status, can_publish)
+
     try:
         updated = repo.update_page(
             page_id,
@@ -801,7 +873,7 @@ async def edit_page_submit(
             slug=slug,
             description=description,
             category=category,
-            status=status,
+            status=safe_status,
             seo_title=seo_title,
             seo_description=seo_description,
             sort_order=sort_order,
@@ -811,9 +883,14 @@ async def edit_page_submit(
             f"/pages/{page_id}", str(exc), "error", session=session, refreshed=refreshed
         )
 
+    msg = (
+        f'Page "{updated.get("title", title)}" saved as draft for Admin approval.'
+        if not can_publish
+        else f'Page "{updated.get("title", title)}" settings updated.'
+    )
     return _redirect_with_flash(
         f"/pages/{page_id}",
-        f'Page "{updated.get("title", title)}" settings updated.',
+        msg,
         "success",
         session=session,
         refreshed=refreshed,
@@ -862,6 +939,16 @@ async def delete_page(request: Request, page_id: str) -> RedirectResponse:
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_delete"):
+        return _redirect_with_flash(
+            "/pages",
+            "You do not have permission to delete pages.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+
     try:
         repo.delete_page(page_id)
     except CMSDatabaseError as exc:
@@ -902,6 +989,11 @@ async def create_block_submit(
 
     fallback = f"/pages/{page_id}" if page_id else (f"/sections/{category}" if category else "/")
     redirect_to = _safe_next_url(next_url, fallback)
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_add"):
+        return _redirect_with_flash(redirect_to, "You do not have permission to add content blocks.", "error", session=session, refreshed=refreshed)
+    can_publish = bool(perms.get("can_publish"))
+    safe_status = _effective_status(status, can_publish)
     metadata = _parse_metadata(
         cta_label=cta_label,
         cta_url=cta_url,
@@ -922,16 +1014,21 @@ async def create_block_submit(
             media_url=media_url,
             thumbnail_url=thumbnail_url,
             metadata=metadata,
-            status=status,
+            status=safe_status,
         )
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
             redirect_to, str(exc), "error", session=session, refreshed=refreshed
         )
 
+    msg = (
+        f"{block_type.replace('_', ' ').title()} block saved as draft for Admin approval."
+        if not can_publish
+        else f"{block_type.replace('_', ' ').title()} block added."
+    )
     return _redirect_with_flash(
         redirect_to,
-        f"{block_type.replace('_', ' ').title()} block added.",
+        msg,
         "success",
         session=session,
         refreshed=refreshed,
@@ -966,6 +1063,11 @@ async def edit_block_submit(
 
     fallback = f"/pages/{page_id}" if page_id else (f"/sections/{category}" if category else "/text-blocks")
     redirect_to = _safe_next_url(next_url, fallback)
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_edit"):
+        return _redirect_with_flash(redirect_to, "You do not have permission to edit content blocks.", "error", session=session, refreshed=refreshed)
+    can_publish = bool(perms.get("can_publish"))
+    safe_status = _effective_status(status, can_publish)
     metadata = _parse_metadata(
         cta_label=cta_label,
         cta_url=cta_url,
@@ -987,15 +1089,16 @@ async def edit_block_submit(
             media_url=media_url,
             thumbnail_url=thumbnail_url,
             metadata=metadata,
-            status=status,
+            status=safe_status,
         )
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
             redirect_to, str(exc), "error", session=session, refreshed=refreshed
         )
 
+    msg = "Draft updated (pending Admin approval)." if not can_publish else "Block updated."
     return _redirect_with_flash(
-        redirect_to, "Block updated.", "success", session=session, refreshed=refreshed
+        redirect_to, msg, "success", session=session, refreshed=refreshed
     )
 
 
@@ -1045,6 +1148,15 @@ async def toggle_block_submit(
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
     redirect_to = _safe_next_url(next_url, "/")
+    _, is_admin, _ = _get_role_info(session, repo)
+    if not is_admin:
+        return _redirect_with_flash(
+            redirect_to,
+            "Only Admin can publish or unpublish content.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
     try:
         updated = repo.toggle_block_status(block_id)
         label = (updated or {}).get("status", "updated")
@@ -1069,6 +1181,15 @@ async def delete_block_submit(
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
     redirect_to = _safe_next_url(next_url, "/")
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_delete"):
+        return _redirect_with_flash(
+            redirect_to,
+            "You do not have permission to delete content blocks.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
     try:
         repo.delete_block(block_id)
     except CMSDatabaseError as exc:
@@ -1231,13 +1352,19 @@ async def create_post_submit(
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_add"):
+        return _redirect_with_flash("/posts", "You do not have permission to create posts.", "error", session=session, refreshed=refreshed)
+    can_publish = bool(perms.get("can_publish"))
+    safe_status = _effective_status(status, can_publish)
+
     form_post = {
         "id": None,
         "title": title,
         "slug": slug,
         "content": content,
         "author": author or _default_author(session),
-        "status": status,
+        "status": safe_status,
         "category": category,
         "featured_image_url": featured_image_url,
     }
@@ -1248,7 +1375,7 @@ async def create_post_submit(
             slug=slug,
             content=content,
             author=author or _default_author(session),
-            status=status,
+            status=safe_status,
             category=category,
             featured_image_url=featured_image_url,
         )
@@ -1272,10 +1399,14 @@ async def create_post_submit(
             status_code=400,
         )
 
-    label = "published" if created.get("status") == "published" else "saved as draft"
+    if not can_publish:
+        msg = f'Post "{created.get("title", title)}" saved as draft and sent to Admin for approval.'
+    else:
+        label = "published" if created.get("status") == "published" else "saved as draft"
+        msg = f'Post "{created.get("title", title)}" {label}.'
     return _redirect_with_flash(
         "/posts",
-        f'Post "{created.get("title", title)}" {label}.',
+        msg,
         "success",
         session=session,
         refreshed=refreshed,
@@ -1334,13 +1465,19 @@ async def edit_post_submit(
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_edit"):
+        return _redirect_with_flash("/posts", "You do not have permission to edit posts.", "error", session=session, refreshed=refreshed)
+    can_publish = bool(perms.get("can_publish"))
+    safe_status = _effective_status(status, can_publish)
+
     form_post = {
         "id": post_id,
         "title": title,
         "slug": slug,
         "content": content,
         "author": author,
-        "status": status,
+        "status": safe_status,
         "category": category,
         "featured_image_url": featured_image_url,
     }
@@ -1352,7 +1489,7 @@ async def edit_post_submit(
             slug=slug,
             content=content,
             author=author,
-            status=status,
+            status=safe_status,
             category=category,
             featured_image_url=featured_image_url,
         )
@@ -1376,9 +1513,14 @@ async def edit_post_submit(
             status_code=400,
         )
 
+    msg = (
+        f'Post "{updated.get("title", title)}" saved as draft for Admin approval.'
+        if not can_publish
+        else f'Post "{updated.get("title", title)}" updated.'
+    )
     return _redirect_with_flash(
         f"/posts/{post_id}/edit",
-        f'Post "{updated.get("title", title)}" updated.',
+        msg,
         "success",
         session=session,
         refreshed=refreshed,
@@ -1425,6 +1567,12 @@ async def delete_post(request: Request, post_id: str) -> RedirectResponse:
     session, repo, refreshed = _resolve_auth(request)
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_delete"):
+        return _redirect_with_flash(
+            "/posts", "You do not have permission to delete posts.", "error", session=session, refreshed=refreshed
+        )
 
     try:
         repo.delete_post(post_id)
@@ -1482,6 +1630,16 @@ async def create_category(
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_manage_categories"):
+        return _redirect_with_flash(
+            "/categories",
+            "You do not have permission to manage categories.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+
     try:
         created = repo.create_category(
             name=name,
@@ -1519,6 +1677,16 @@ async def edit_category(
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_manage_categories"):
+        return _redirect_with_flash(
+            "/categories",
+            "You do not have permission to manage categories.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+
     try:
         updated = repo.update_category(
             category_id=category_id,
@@ -1548,6 +1716,16 @@ async def delete_category(request: Request, category_id: str) -> RedirectRespons
     session, repo, refreshed = _resolve_auth(request)
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_manage_categories"):
+        return _redirect_with_flash(
+            "/categories",
+            "You do not have permission to delete categories.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
 
     try:
         repo.delete_category(category_id)
@@ -1728,6 +1906,15 @@ async def media_delete(
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
 
     redirect_to = _safe_next_url(next_url, "/media")
+    _, perms, _ = _get_access(session, repo)
+    if not perms.get("can_delete"):
+        return _redirect_with_flash(
+            redirect_to,
+            "You do not have permission to delete media files.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
     try:
         repo.delete_media(media_id)
     except CMSDatabaseError as exc:
@@ -1737,6 +1924,250 @@ async def media_delete(
 
     return _redirect_with_flash(
         redirect_to, "Media item deleted.", "success", session=session, refreshed=refreshed
+    )
+
+
+# ----------------------------------------------------------------------------
+# Admin Approval Queue (Review & Publish Editor Drafts)
+# ----------------------------------------------------------------------------
+@app.get("/approvals", response_class=HTMLResponse)
+async def approvals_page(request: Request) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    _, is_admin, _ = _get_role_info(session, repo)
+    if not is_admin:
+        return _redirect_with_flash(
+            "/",
+            "Your drafts are automatically sent to the Admin approval queue.",
+            "info",
+            session=session,
+            refreshed=refreshed,
+        )
+
+    categories = _load_sidebar_categories(repo)
+    pending = repo.list_pending_approvals()
+    total_pending = (
+        len(pending["posts"]) + len(pending["pages"]) + len(pending["blocks"])
+    )
+
+    return _render(
+        request,
+        "approvals.html",
+        {
+            "page_title": "Pending Approvals",
+            "active_nav": "approvals",
+            "sidebar_categories": categories,
+            "pending": pending,
+            "total_pending": total_pending,
+            "error": None,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/approvals/{kind}/{item_id}/approve")
+async def approve_pending_item(
+    request: Request,
+    kind: str,
+    item_id: str,
+    next_url: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    _, is_admin, _ = _get_role_info(session, repo)
+    redirect_to = _safe_next_url(next_url, "/approvals")
+    if not is_admin:
+        return _redirect_with_flash(
+            "/", "Only Admin can approve and publish content.", "error", session=session, refreshed=refreshed
+        )
+
+    try:
+        repo.approve_item(kind, item_id)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            redirect_to, str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        redirect_to,
+        f"{kind.title()} approved and published live!",
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+# ----------------------------------------------------------------------------
+# Admin & HR Staff Management (Generate Credentials & Granular Permissions)
+# ----------------------------------------------------------------------------
+@app.get("/users", response_class=HTMLResponse)
+async def users_page(request: Request) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only Admin or HR can add and manage staff.", "error", session=session, refreshed=refreshed
+        )
+
+    categories = _load_sidebar_categories(repo)
+    users: list[dict[str, Any]] = []
+    schema_upgrade_needed = False
+    error: str | None = None
+    try:
+        users = repo.list_users()
+    except CMSSchemaUpgradeNeeded as exc:
+        schema_upgrade_needed = True
+        error = str(exc)
+    except CMSDatabaseError as exc:
+        error = str(exc)
+
+    return _render(
+        request,
+        "users.html",
+        {
+            "page_title": "Team & Staff Management",
+            "active_nav": "users",
+            "sidebar_categories": categories,
+            "users": users,
+            "schema_upgrade_needed": schema_upgrade_needed,
+            "error": error,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/users")
+async def create_user_submit(
+    request: Request,
+    email: str = Form(""),
+    full_name: str = Form(""),
+    role: str = Form("editor"),
+    password: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only Admin or HR can add staff.", "error", session=session, refreshed=refreshed
+        )
+
+    # Prevent HR from escalating a staff member to full Admin unless current user is Admin
+    target_role = (role or "editor").strip().lower()
+    if target_role == "admin" and cur_role != "admin":
+        return _redirect_with_flash(
+            "/users", "Only an Admin can assign the Admin role.", "error", session=session, refreshed=refreshed
+        )
+
+    submitted_perms = await _parse_form_permissions(request)
+
+    try:
+        saved, auth_created = repo.create_cms_user(
+            email=email,
+            full_name=full_name,
+            role=target_role,
+            password=password,
+            permissions=submitted_perms,
+            added_by=session.email,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            "/users", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    role_label = {"admin": "Admin", "hr": "HR", "editor": "Staff / Editor"}.get(target_role, target_role.title())
+    if auth_created:
+        msg = f'{role_label} "{saved.get("email", email)}" created with login credentials & permissions!'
+    elif password and not settings.has_service_role:
+        msg = (
+            f'Permissions saved for "{saved.get("email", email)}" ({role_label}). '
+            "To auto-create Supabase Auth logins directly, add SUPABASE_SERVICE_ROLE_KEY in .env / Vercel."
+        )
+    else:
+        msg = f'Permissions saved for "{saved.get("email", email)}" ({role_label}).'
+    return _redirect_with_flash(
+        "/users", msg, "success", session=session, refreshed=refreshed
+    )
+
+
+@app.post("/users/{role_id}/role")
+async def update_user_role_submit(
+    request: Request,
+    role_id: str,
+    role: str = Form("editor"),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only Admin or HR can update staff permissions.", "error", session=session, refreshed=refreshed
+        )
+
+    target_role = (role or "editor").strip().lower()
+    if target_role == "admin" and cur_role != "admin":
+        return _redirect_with_flash(
+            "/users", "Only an Admin can assign the Admin role.", "error", session=session, refreshed=refreshed
+        )
+
+    submitted_perms = await _parse_form_permissions(request)
+
+    try:
+        updated = repo.update_user_role(role_id, target_role, permissions=submitted_perms)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            "/users", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        "/users",
+        f'Updated role & permissions for "{updated.get("email", "user")}".',
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/users/{role_id}/delete")
+async def delete_user_submit(request: Request, role_id: str) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only Admin or HR can remove staff.", "error", session=session, refreshed=refreshed
+        )
+
+    try:
+        repo.delete_cms_user(role_id)
+    except CMSDatabaseError as exc:
+        return _redirect_with_flash(
+            "/users", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        "/users", "Staff account access removed.", "success", session=session, refreshed=refreshed
     )
 
 

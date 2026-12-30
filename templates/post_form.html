@@ -119,6 +119,7 @@
                 <div class="card-body">
                     <div class="form-group">
                         <span class="label">Status</span>
+                        {% if can_publish %}
                         <div class="status-toggle" role="radiogroup" aria-label="Post status">
                             <input
                                 type="radio"
@@ -137,6 +138,13 @@
                             >
                             <label for="status-published">Published</label>
                         </div>
+                        {% else %}
+                        <input type="hidden" name="status" value="draft">
+                        <div class="badge badge-draft" style="padding:7px 12px;width:100%;justify-content:center;">
+                            <span class="badge-dot"></span>
+                            Draft Only — Sent to Admin for Publishing
+                        </div>
+                        {% endif %}
                     </div>
 
                     <div class="form-group">
