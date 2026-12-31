@@ -104,7 +104,7 @@
         {% if not (portal_progress.submitted or portal_progress.all_signed) %}
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
             <form method="post" action="/offboarding/{{ record.id }}/send-signing-link" style="display:inline;">
-                <button type="submit" class="btn btn-primary btn-sm">Send / Resend Signing Link to Intern</button>
+                <button type="submit" class="btn btn-primary btn-sm">Send</button>
             </form>
             <button type="button" class="btn btn-secondary btn-sm" id="copy-offdetail-portal-btn" data-url="{{ portal_url }}">Copy Signing Link</button>
             {% if gmail_compose_url %}
@@ -136,7 +136,7 @@
                     <a href="/offboarding/{{ record.id }}/portal-certificate/preview" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Preview Certificate PDF</a>
                     <a href="/offboarding/{{ record.id }}/portal-certificate/download" class="btn btn-secondary btn-sm">Download Certificate PDF</a>
                     <form method="post" action="/offboarding/{{ record.id }}/send-portal-certificate" style="display:inline;">
-                        <button type="submit" class="btn btn-primary btn-sm">{% if portal_progress.certificate_sent %}Resend Certificate to Intern{% else %}Send Certificate to Intern{% endif %}</button>
+                        <button type="submit" class="btn btn-primary btn-sm">{% if portal_progress.certificate_sent %}Resend{% else %}Send{% endif %}</button>
                     </form>
                 </div>
             </div>

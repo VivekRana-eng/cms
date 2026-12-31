@@ -650,7 +650,7 @@
                 </p>
                 <div class="alert-msg" id="submit-alert"></div>
             </div>
-            <button type="button" class="btn btn-primary btn-lg" id="btn-submit-hr" disabled>Send to HR</button>
+            <button type="button" class="btn btn-primary btn-lg" id="btn-submit-hr" disabled>Submit</button>
         </section>
         {% endif %}
         {% endif %}
@@ -1131,7 +1131,7 @@
                   .then(function (res) {
                     if (!res.ok || !res.data.ok) {
                         submitBtn.disabled = false;
-                        submitBtn.textContent = "Send to HR";
+                        submitBtn.textContent = "Submit";
                         return showAlert(submitAlert, res.data.error || "Could not submit.", "error");
                     }
                     window.location.reload();
