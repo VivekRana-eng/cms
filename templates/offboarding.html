@@ -164,7 +164,10 @@
             <button type="button" class="btn btn-ghost btn-icon" id="obf-doc-editor-close" aria-label="Close">×</button>
         </div>
         <div class="modal-body">
-            <textarea id="obf-doc-editor-textarea" class="textarea" rows="16" style="width:100%;font-family:var(--font-mono,monospace);font-size:13px;line-height:1.6;"></textarea>
+            <textarea id="obf-doc-editor-textarea" class="textarea" rows="15" style="width:100%;font-family:var(--font-mono,monospace);font-size:13px;line-height:1.6;"></textarea>
+            <div style="margin-top:10px;padding:10px 13px;border:1px solid #bfdbfe;background:#eff6ff;color:#1e40af;border-radius:8px;font-size:12px;line-height:1.5;">
+                Supported placeholders: <code>{{ '{{INTERN_NAME}}' }}</code>, <code>{{ '{{ROLE}}' }}</code>, <code>{{ '{{JOINING_DATE}}' }}</code>, <code>{{ '{{LAST_WORKING_DAY}}' }}</code>, <code>{{ '{{CONTACT_NO}}' }}</code>, <code>{{ '{{ADDRESS}}' }}</code>.
+            </div>
         </div>
         <div class="modal-footer" style="justify-content:space-between;">
             <button type="button" class="btn btn-ghost btn-sm" id="obf-doc-editor-reset">Reset to Master</button>

@@ -341,20 +341,25 @@
         </div>
         <form method="post" id="sign-form" action="#">
             <div class="modal-body">
-                <div class="tabs">
-                    <button type="button" class="tab-btn active" data-sig-mode="draw">Draw Signature</button>
-                    <button type="button" class="tab-btn" data-sig-mode="type">Type Signature</button>
-                </div>
                 <input type="hidden" name="signature_data" id="sig-data-input">
-                <div id="sig-draw-wrap">
-                    <canvas id="sig-canvas" class="sig-pad" width="500" height="150"></canvas>
-                    <div style="margin-top:6px;text-align:right;">
-                        <button type="button" class="btn" id="clear-sig-btn" style="padding:4px 10px;font-size:12px;">Clear</button>
+                <input type="hidden" name="device_id" id="sig-device-id">
+                <div style="margin-bottom:12px;">
+                    <label class="label" for="sig-name-input">Full Legal Name (Type &amp; Click Use Typed Name) *</label>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <input class="input" id="sig-name-input" name="signed_name" value="{{ state.full_name }}" required style="flex:1;min-width:200px;">
+                        <button type="button" class="btn" id="use-typed-sig-btn">Use typed name</button>
                     </div>
                 </div>
-                <div style="margin-top:12px;">
-                    <label class="label" for="sig-name-input">Full Legal Name *</label>
-                    <input class="input" id="sig-name-input" name="signed_name" value="{{ state.full_name }}" required>
+                <div style="margin-bottom:12px;">
+                    <label class="label" for="sig-image-input">Or Upload a Signature Image (PNG / JPG / WEBP)</label>
+                    <input id="sig-image-input" type="file" accept="image/png,image/jpeg,image/webp" style="display:block;font-size:13px;">
+                </div>
+                <div id="sig-draw-wrap">
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                        <span class="label" style="margin:0;">Signature Pad (Draw in the box below)</span>
+                        <button type="button" class="btn" id="clear-sig-btn" style="padding:4px 10px;font-size:12px;">Clear signature</button>
+                    </div>
+                    <canvas id="sig-canvas" class="sig-pad" width="900" height="220"></canvas>
                 </div>
             </div>
             <div class="modal-footer">
@@ -372,18 +377,31 @@
     var modalTitle = document.getElementById("sign-modal-title");
     var canvas = document.getElementById("sig-canvas");
     var sigDataInput = document.getElementById("sig-data-input");
-    var drawWrap = document.getElementById("sig-draw-wrap");
-    var mode = "draw";
+    var sigNameInput = document.getElementById("sig-name-input");
+    var sigImageInput = document.getElementById("sig-image-input");
+    var useTypedBtn = document.getElementById("use-typed-sig-btn");
+    var deviceIdField = document.getElementById("sig-device-id");
     var drawing = false;
     var hasDrawn = false;
     var ctx = canvas ? canvas.getContext("2d") : null;
-    if (ctx) { ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.strokeStyle = "#0f172a"; }
+    if (ctx) { ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#172554"; }
+
+    try {
+        var devKey = "f13_agreement_browser_device_id";
+        var devId = localStorage.getItem(devKey) || "";
+        if (!/^[0-9a-f-]{36}$/i.test(devId) && window.crypto && crypto.randomUUID) {
+            devId = crypto.randomUUID();
+            localStorage.setItem(devKey, devId);
+        }
+        if (deviceIdField) deviceIdField.value = devId;
+    } catch (e) {}
 
     function clearPad() {
         if (!ctx || !canvas) return;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         hasDrawn = false;
         if (sigDataInput) sigDataInput.value = "";
+        if (sigImageInput) sigImageInput.value = "";
     }
 
     function getPos(e) {
@@ -393,9 +411,53 @@
     }
 
     if (canvas && ctx) {
-        canvas.addEventListener("pointerdown", function (e) { drawing = true; hasDrawn = true; var p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+        canvas.addEventListener("pointerdown", function (e) {
+            drawing = true;
+            hasDrawn = true;
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+            var p = getPos(e);
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x + 0.1, p.y + 0.1);
+            ctx.stroke();
+        });
         canvas.addEventListener("pointermove", function (e) { if (!drawing) return; var p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
         window.addEventListener("pointerup", function () { drawing = false; });
+        canvas.addEventListener("pointercancel", function () { drawing = false; });
+    }
+
+    if (useTypedBtn && ctx && canvas) {
+        useTypedBtn.addEventListener("click", function () {
+            var name = sigNameInput ? sigNameInput.value.trim() : "";
+            if (!name) { if (sigNameInput) sigNameInput.focus(); return; }
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "#172554";
+            ctx.font = 'italic 58px "Brush Script MT", "Segoe Script", cursive';
+            ctx.textBaseline = "middle";
+            ctx.fillText(name, 28, canvas.height / 2, canvas.width - 56);
+            hasDrawn = true;
+        });
+    }
+
+    if (sigImageInput && ctx && canvas) {
+        sigImageInput.addEventListener("change", function (e) {
+            var file = e.target.files && e.target.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function () {
+                var img = new Image();
+                img.onload = function () {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    var scale = Math.min((canvas.width - 40) / img.width, (canvas.height - 30) / img.height, 1);
+                    var w = img.width * scale;
+                    var h = img.height * scale;
+                    ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+                    hasDrawn = true;
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        });
     }
 
     document.querySelectorAll("[data-open-sign]").forEach(function (btn) {
@@ -408,14 +470,6 @@
         });
     });
 
-    document.querySelectorAll("[data-sig-mode]").forEach(function (tab) {
-        tab.addEventListener("click", function () {
-            mode = tab.getAttribute("data-sig-mode");
-            document.querySelectorAll("[data-sig-mode]").forEach(function (t) { t.classList.toggle("active", t === tab); });
-            if (drawWrap) drawWrap.style.display = mode === "draw" ? "block" : "none";
-        });
-    });
-
     ["close-sign-modal", "cancel-sign-modal"].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.addEventListener("click", function () { if (modal) modal.classList.remove("open"); });
@@ -425,11 +479,14 @@
     if (clearBtn) clearBtn.addEventListener("click", clearPad);
 
     if (signForm) {
-        signForm.addEventListener("submit", function () {
-            if (mode === "draw" && hasDrawn && canvas && sigDataInput) {
+        signForm.addEventListener("submit", function (e) {
+            if (!hasDrawn) {
+                e.preventDefault();
+                window.alert("Add your signature (draw, type, or upload) before saving.");
+                return;
+            }
+            if (canvas && sigDataInput) {
                 sigDataInput.value = canvas.toDataURL("image/png");
-            } else if (sigDataInput) {
-                sigDataInput.value = "";
             }
         });
     }

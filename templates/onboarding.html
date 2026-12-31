@@ -487,9 +487,12 @@
             <textarea
                 id="doc-editor-modal-textarea"
                 class="textarea"
-                rows="18"
+                rows="16"
                 style="width:100%;font-family:var(--font-mono, monospace);font-size:13px;line-height:1.6;"
             ></textarea>
+            <div style="margin-top:10px;padding:10px 13px;border:1px solid #bfdbfe;background:#eff6ff;color:#1e40af;border-radius:8px;font-size:12px;line-height:1.5;">
+                Supported placeholders: <code>{intern_name}</code>, <code>{date}</code>. Changes here customize only this intern's sending copy.
+            </div>
         </div>
         <div class="modal-footer" style="justify-content:space-between;">
             <button type="button" class="btn btn-ghost btn-sm" id="doc-editor-modal-reset">Reset to Master</button>

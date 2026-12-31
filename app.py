@@ -3015,6 +3015,10 @@ async def onboarding_portal_sign_doc(request: Request, token: str, doc_key: str)
     payload = await request.json()
     signed_name = str(payload.get("signed_name") or "").strip()[:120]
     consent = bool(payload.get("consent"))
+    sig_data = str(payload.get("signature_data") or "").strip()
+    if sig_data and not sig_data.startswith("data:image/png;base64,"):
+        sig_data = ""
+    device_id = str(payload.get("device_id") or "").strip()[:64]
     if not signed_name:
         return JSONResponse({"ok": False, "error": "Please type your full name to sign."}, status_code=400)
     if not consent:
@@ -3024,6 +3028,8 @@ async def onboarding_portal_sign_doc(request: Request, token: str, doc_key: str)
     now_iso = datetime.now(timezone.utc).isoformat()
     signatures[doc_key] = {
         "signed_name": signed_name,
+        "signature_data": sig_data[:250000] if sig_data else "",
+        "device_id": device_id,
         "signed_at": now_iso,
         "consent": True,
     }
@@ -4984,6 +4990,7 @@ async def offboarding_portal_sign_doc(
     doc_key: str,
     signed_name: str = Form(""),
     signature_data: str = Form(""),
+    device_id: str = Form(""),
 ) -> RedirectResponse:
     state = load_offboarding_portal_state(token)
     if not state:
@@ -5004,6 +5011,7 @@ async def offboarding_portal_sign_doc(
     signatures[doc_key] = {
         "signed_name": clean_name[:120],
         "signature_data": sig_data[:250000] if sig_data else "",
+        "device_id": (device_id or "").strip()[:64],
         "signed_at": datetime.now(timezone.utc).isoformat(),
     }
     dj["signatures"] = signatures

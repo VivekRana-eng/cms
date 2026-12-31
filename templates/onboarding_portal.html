@@ -657,18 +657,36 @@
 
     <!-- Digital Signature Modal -->
     <div class="modal-overlay" id="sign-modal" role="dialog" aria-modal="true" aria-labelledby="sign-modal-title">
-        <div class="modal">
+        <div class="modal" style="max-width:620px;width:94%;">
             <div class="modal-header">
-                <h3 id="sign-modal-title">Sign Document</h3>
+                <div>
+                    <h3 id="sign-modal-title">Sign Document</h3>
+                    <p class="card-sub" style="margin:2px 0 0;">Draw your signature, type your name, or upload a signature image for <strong id="sign-doc-name">this document</strong>.</p>
+                </div>
                 <button type="button" class="btn btn-secondary" id="sign-modal-close" style="padding:4px 10px;">×</button>
             </div>
             <div class="modal-body">
-                <p class="card-sub" style="margin:0;">Type your full legal name below to digitally sign <strong id="sign-doc-name">this document</strong>.</p>
+                <input type="hidden" id="sign-device-id">
                 <div>
-                    <label class="label" for="sign-name-input">Full Name (Signature) <span class="req">*</span></label>
-                    <input class="input" id="sign-name-input" type="text" placeholder="Enter your full name" value="{{ candidate.full_name }}">
+                    <label class="label" for="sign-name-input">Full Legal Name (Type &amp; Click Use Typed Name) <span class="req">*</span></label>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <input class="input" id="sign-name-input" type="text" placeholder="Enter your full name" value="{{ candidate.full_name }}" style="flex:1;min-width:200px;">
+                        <button type="button" class="btn btn-secondary" id="use-typed-signature">Use typed name</button>
+                    </div>
                 </div>
-                <div class="sig-preview" id="sig-preview">{{ candidate.full_name }}</div>
+                <div>
+                    <label class="label" for="sign-image-input">Or Upload a Signature Image (PNG / JPG / WEBP)</label>
+                    <input id="sign-image-input" type="file" accept="image/png,image/jpeg,image/webp" style="display:block;font-size:13px;">
+                </div>
+                <div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                        <span class="label" style="margin:0;">Signature Pad (Draw in the box below)</span>
+                        <button type="button" class="btn btn-secondary" id="clear-signature-btn" style="padding:4px 10px;font-size:12px;">Clear signature</button>
+                    </div>
+                    <div style="overflow-x:auto;border:1.5px dashed #94a3b8;border-radius:10px;background:#fff;">
+                        <canvas id="signature-pad" width="900" height="220" aria-label="Draw your signature here" style="display:block;width:100%;height:160px;touch-action:none;cursor:crosshair;"></canvas>
+                    </div>
+                </div>
                 <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:#334155;cursor:pointer;">
                     <input type="checkbox" id="sign-consent" style="margin-top:3px;">
                     <span>I confirm that I have read this document and agree to sign it electronically as my legally binding acceptance.</span>
@@ -766,23 +784,112 @@
             el.addEventListener("change", refreshReadiness);
         });
 
-        // Sign modal logic
+        // Sign modal logic (Draw, Type, or Upload signature)
         var signModal = document.getElementById("sign-modal");
         var signInput = document.getElementById("sign-name-input");
-        var sigPreview = document.getElementById("sig-preview");
         var signConsent = document.getElementById("sign-consent");
         var signAlert = document.getElementById("sign-alert");
         var signConfirm = document.getElementById("sign-modal-confirm");
+        var sigCanvas = document.getElementById("signature-pad");
+        var sigCtx = sigCanvas ? sigCanvas.getContext("2d") : null;
+        var sigImageInput = document.getElementById("sign-image-input");
+        var useTypedBtn = document.getElementById("use-typed-signature");
+        var clearSigBtn = document.getElementById("clear-signature-btn");
+        var deviceIdField = document.getElementById("sign-device-id");
+        var sigDrawing = false;
+        var hasSignature = false;
+
+        try {
+            var devKey = "f13_agreement_browser_device_id";
+            var devId = localStorage.getItem(devKey) || "";
+            if (!/^[0-9a-f-]{36}$/i.test(devId) && window.crypto && crypto.randomUUID) {
+                devId = crypto.randomUUID();
+                localStorage.setItem(devKey, devId);
+            }
+            if (deviceIdField) deviceIdField.value = devId;
+        } catch (e) {}
+
+        if (sigCtx) {
+            sigCtx.lineWidth = 3;
+            sigCtx.lineCap = "round";
+            sigCtx.lineJoin = "round";
+            sigCtx.strokeStyle = "#172554";
+        }
+
+        function clearSigPad() {
+            if (sigCtx && sigCanvas) sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+            hasSignature = false;
+            if (sigImageInput) sigImageInput.value = "";
+        }
+
+        if (sigCanvas && sigCtx) {
+            var getSigPoint = function (ev) {
+                var r = sigCanvas.getBoundingClientRect();
+                return {
+                    x: (ev.clientX - r.left) * sigCanvas.width / r.width,
+                    y: (ev.clientY - r.top) * sigCanvas.height / r.height
+                };
+            };
+            sigCanvas.addEventListener("pointerdown", function (ev) {
+                sigDrawing = true;
+                try { sigCanvas.setPointerCapture(ev.pointerId); } catch (e) {}
+                var p = getSigPoint(ev);
+                sigCtx.beginPath();
+                sigCtx.moveTo(p.x, p.y);
+                sigCtx.lineTo(p.x + 0.1, p.y + 0.1);
+                sigCtx.stroke();
+                hasSignature = true;
+            });
+            sigCanvas.addEventListener("pointermove", function (ev) {
+                if (!sigDrawing) return;
+                var p = getSigPoint(ev);
+                sigCtx.lineTo(p.x, p.y);
+                sigCtx.stroke();
+            });
+            var endSigDraw = function () { sigDrawing = false; };
+            sigCanvas.addEventListener("pointerup", endSigDraw);
+            sigCanvas.addEventListener("pointercancel", endSigDraw);
+        }
+
+        if (useTypedBtn && sigCtx && sigCanvas) {
+            useTypedBtn.addEventListener("click", function () {
+                var name = signInput ? signInput.value.trim() : "";
+                if (!name) { if (signInput) signInput.focus(); return; }
+                sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+                sigCtx.fillStyle = "#172554";
+                sigCtx.font = 'italic 58px "Brush Script MT", "Segoe Script", cursive';
+                sigCtx.textBaseline = "middle";
+                sigCtx.fillText(name, 28, sigCanvas.height / 2, sigCanvas.width - 56);
+                hasSignature = true;
+            });
+        }
+
+        if (sigImageInput && sigCtx && sigCanvas) {
+            sigImageInput.addEventListener("change", function (ev) {
+                var file = ev.target.files && ev.target.files[0];
+                if (!file) return;
+                var reader = new FileReader();
+                reader.onload = function () {
+                    var img = new Image();
+                    img.onload = function () {
+                        sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+                        var scale = Math.min((sigCanvas.width - 40) / img.width, (sigCanvas.height - 30) / img.height, 1);
+                        var w = img.width * scale;
+                        var h = img.height * scale;
+                        sigCtx.drawImage(img, (sigCanvas.width - w) / 2, (sigCanvas.height - h) / 2, w, h);
+                        hasSignature = true;
+                    };
+                    img.src = reader.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        if (clearSigBtn) clearSigBtn.addEventListener("click", clearSigPad);
 
         function closeSignModal() {
             if (signModal) signModal.classList.remove("open");
             activeDocKey = null;
-        }
-
-        if (signInput && sigPreview) {
-            signInput.addEventListener("input", function () {
-                sigPreview.textContent = signInput.value.trim() || "Signature preview";
-            });
         }
 
         document.addEventListener("click", function (ev) {
@@ -792,7 +899,7 @@
                 document.getElementById("sign-doc-name").textContent = openBtn.getAttribute("data-doc-title") || activeDocKey;
                 if (signConsent) signConsent.checked = false;
                 clearAlert(signAlert);
-                if (sigPreview && signInput) sigPreview.textContent = signInput.value.trim() || "Signature preview";
+                clearSigPad();
                 signModal.classList.add("open");
                 if (signInput) signInput.focus();
                 return;
@@ -826,13 +933,17 @@
                 var sName = signInput ? signInput.value.trim() : "";
                 var consent = signConsent ? signConsent.checked : false;
                 if (!sName) return showAlert(signAlert, "Please enter your full name.", "error");
+                if (!hasSignature) return showAlert(signAlert, "Draw, type ('Use typed name'), or upload your signature before submitting.", "error");
                 if (!consent) return showAlert(signAlert, "Please check the consent box to sign.", "error");
+
+                var sigDataUrl = (sigCanvas && hasSignature) ? sigCanvas.toDataURL("image/png") : "";
+                var devIdVal = deviceIdField ? deviceIdField.value : "";
 
                 signConfirm.disabled = true;
                 fetch("/onboarding/portal/" + encodeURIComponent(TOKEN) + "/sign/" + encodeURIComponent(activeDocKey), {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ signed_name: sName, consent: consent })
+                    body: JSON.stringify({ signed_name: sName, signature_data: sigDataUrl, device_id: devIdVal, consent: consent })
                 }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
                   .then(function (res) {
                     signConfirm.disabled = false;
