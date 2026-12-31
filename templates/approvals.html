@@ -22,6 +22,57 @@
     </div>
 </div>
 
+<!-- Pending Intern Offboarding Requests -->
+<section class="card" style="margin-bottom:20px;">
+    <div class="card-header">
+        <h2 class="card-title">Intern Offboarding Requests ({{ (pending.offboarding or []) | length }})</h2>
+        <a href="/offboarding" class="btn btn-secondary btn-sm">Open Offboarding Portal</a>
+    </div>
+    {% if pending.offboarding %}
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Intern</th>
+                    <th>Position &amp; Dept</th>
+                    <th>Last Working Day</th>
+                    <th>Reason</th>
+                    <th class="text-right">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for obf in pending.offboarding %}
+                <tr>
+                    <td>
+                        <strong>{{ obf.full_name }}</strong>
+                        <span class="post-slug">{{ obf.email }}</span>
+                    </td>
+                    <td>
+                        <div>{{ obf.position or 'Intern' }}</div>
+                        <span class="post-slug">{{ obf.department or '—' }}</span>
+                    </td>
+                    <td style="white-space:nowrap;">{{ obf.last_working_day or '—' }}</td>
+                    <td class="text-muted" style="font-size:12.5px;max-width:260px;">{{ obf.reason or '—' }}</td>
+                    <td>
+                        <div class="row-actions">
+                            <a href="/offboarding/{{ obf.id }}" class="btn btn-secondary btn-sm">Review</a>
+                            <form method="post" action="/offboarding/{{ obf.id }}/approve" style="display:inline;">
+                                <input type="hidden" name="next_url" value="/approvals">
+                                <button type="submit" class="btn btn-primary btn-sm">Approve</button>
+                            </form>
+                            <button type="button" class="btn btn-danger-soft btn-sm" data-reject-offboarding data-id="{{ obf.id }}" data-name="{{ obf.full_name }}">Reject</button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-muted">No intern offboarding requests waiting for approval.</div>
+    {% endif %}
+</section>
+
 <!-- Pending Intern Onboarding Requests -->
 <section class="card" style="margin-bottom:20px;">
     <div class="card-header">
@@ -269,14 +320,26 @@
 <script>
 document.addEventListener("click", function (event) {
     var btn = event.target.closest("[data-reject-onboarding]");
-    if (!btn) return;
-    var modal = document.getElementById("reject-onboarding-modal");
-    var form = document.getElementById("reject-onboarding-form");
-    var label = document.getElementById("reject-onboarding-name");
-    if (!modal || !form) return;
-    form.action = "/onboarding/" + encodeURIComponent(btn.getAttribute("data-id") || "") + "/reject";
-    if (label) label.textContent = "Intern: " + (btn.getAttribute("data-name") || "");
-    modal.classList.add("open");
+    if (btn) {
+        var modal = document.getElementById("reject-onboarding-modal");
+        var form = document.getElementById("reject-onboarding-form");
+        var label = document.getElementById("reject-onboarding-name");
+        if (!modal || !form) return;
+        form.action = "/onboarding/" + encodeURIComponent(btn.getAttribute("data-id") || "") + "/reject";
+        if (label) label.textContent = "Intern: " + (btn.getAttribute("data-name") || "");
+        modal.classList.add("open");
+        return;
+    }
+    var obfBtn = event.target.closest("[data-reject-offboarding]");
+    if (obfBtn) {
+        var oModal = document.getElementById("reject-onboarding-modal");
+        var oForm = document.getElementById("reject-onboarding-form");
+        var oLabel = document.getElementById("reject-onboarding-name");
+        if (!oModal || !oForm) return;
+        oForm.action = "/offboarding/" + encodeURIComponent(obfBtn.getAttribute("data-id") || "") + "/reject";
+        if (oLabel) oLabel.textContent = "Offboarding — Intern: " + (obfBtn.getAttribute("data-name") || "");
+        oModal.classList.add("open");
+    }
 });
 </script>
 {% endblock %}

@@ -1,0 +1,480 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/offboarding" class="btn btn-secondary">← All Offboarding</a>
+{% if cert %}
+<a href="/offboarding/{{ req.id }}/certificate/preview" target="_blank" class="btn btn-secondary">Full Preview</a>
+<a href="/offboarding/{{ req.id }}/certificate/pdf" class="btn btn-primary">Download PDF</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<style>
+.stepper-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.stepper-item {
+    flex: 1;
+    min-width: 120px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 600;
+}
+.stepper-item.done {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #047857;
+}
+.stepper-item.current {
+    background: #0f172a;
+    border-color: #0f172a;
+    color: #ffffff;
+}
+.stepper-item.revision {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+.stepper-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    background: rgba(15, 23, 42, 0.08);
+    flex-shrink: 0;
+}
+.stepper-item.current .stepper-dot { background: rgba(255, 255, 255, 0.22); }
+.stepper-item.done .stepper-dot { background: #10b981; color: #fff; }
+.stepper-item.revision .stepper-dot { background: #ef4444; color: #fff; }
+.detail-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+}
+.detail-kv span { display: block; font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+.detail-kv strong { font-size: 13.5px; color: #0f172a; margin-top: 2px; display: block; }
+.cert-iframe-wrap {
+    width: 100%;
+    aspect-ratio: 1323 / 846;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+.cert-iframe-wrap iframe { width: 100%; height: 100%; border: 0; display: block; }
+.badge-st-published, .badge-st-success { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.badge-st-warning { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.badge-st-danger { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.badge-st-info { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.badge-st-draft { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+</style>
+
+<!-- 1. Header & 16-Status Visual Timeline -->
+<div class="card" style="margin-bottom:18px;">
+    <div class="card-header" style="flex-wrap:wrap;gap:12px;">
+        <div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <h2 class="card-title" style="margin:0;">{{ req.full_name }}</h2>
+                <span class="badge badge-st-{{ req.status_tone }}">{{ req.status_label }}</span>
+                <code style="font-size:12px;color:#64748b;">{{ req.employee_code }}</code>
+            </div>
+            <p class="card-subtitle" style="margin:4px 0 0;">{{ req.email }} · {{ req.position or 'Intern' }}{% if req.department %} · {{ req.department }}{% endif %}</p>
+        </div>
+        {% if req.status != 'completed' and is_admin %}
+        <form method="post" action="/offboarding/{{ req.id }}/complete">
+            <button type="submit" class="btn btn-primary" {% if mandatory_pending_count > 0 or not checklists %}disabled title="Complete all mandatory clearances first"{% endif %}>
+                Complete Offboarding &amp; Mark Former Intern
+            </button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        {% set st_key = req.status %}
+        {% set stage_idx = 0 %}
+        {% if st_key in ('submitted', 'pending_admin', 'requires_revision') %}
+            {% set stage_idx = 1 %}
+        {% elif st_key in ('approved', 'clearance_in_progress', 'dept_clearance_pending', 'hr_clearance_pending', 'it_clearance_pending', 'finance_clearance_pending', 'final_verification') %}
+            {% set stage_idx = 2 %}
+        {% elif st_key in ('certificate_generation', 'certificate_review', 'certificate_approved', 'certificate_sent') %}
+            {% set stage_idx = 3 %}
+        {% elif st_key == 'completed' %}
+            {% set stage_idx = 4 %}
+        {% endif %}
+        {% set steps = [
+            'Request',
+            'Admin Approval',
+            'Clearance',
+            'Certificate',
+            'Completed'
+        ] %}
+        <div class="stepper-bar">
+            {% for label in steps %}
+            {% set i = loop.index0 %}
+            {% set is_rev = (st_key == 'requires_revision' and i == 1) %}
+            {% set is_done = (i < stage_idx or st_key == 'completed') %}
+            {% set is_cur = (i == stage_idx and st_key != 'completed') %}
+            <div class="stepper-item {% if is_rev %}revision{% elif is_cur %}current{% elif is_done %}done{% endif %}">
+                <span class="stepper-dot">{% if is_rev %}!{% elif is_done %}✓{% else %}{{ loop.index }}{% endif %}</span>
+                <span>{{ label }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="text-muted" style="font-size:12.5px;margin-top:10px;">
+            Current status: <strong style="color:#0f172a;">{{ req.status_label }}</strong>
+            {% if cert %} &middot; Certificate: <code>{{ cert.cert_no }}</code> ({{ cert.status.replace('_', ' ') | title }}){% endif %}
+        </div>
+    </div>
+</div>
+
+{% if req.admin_feedback and req.status == 'requires_revision' %}
+<div class="alert alert-error" style="margin-bottom:18px;">
+    <span><strong>Admin Rejection Feedback (Revision Required):</strong> {{ req.admin_feedback }}</span>
+</div>
+{% endif %}
+
+<!-- 2. Admin Approval Action Box -->
+{% if is_admin and req.status in ('pending_admin', 'submitted') %}
+<div class="card" style="margin-bottom:18px;border-color:#fbbf24;">
+    <div class="card-header" style="background:#fffbeb;">
+        <div>
+            <h2 class="card-title" style="color:#92400e;">Admin Review Required</h2>
+            <p class="card-subtitle">Approve to initiate the 5-department clearance checklist, or reject with mandatory feedback.</p>
+        </div>
+    </div>
+    <div class="card-body" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;">
+        <form method="post" action="/offboarding/{{ req.id }}/approve" style="flex:1;min-width:260px;display:flex;gap:8px;align-items:flex-end;">
+            <div style="flex:1;">
+                <label class="label">Approval Note (Optional)</label>
+                <input type="text" name="feedback" class="input" placeholder="e.g. Approved — initiate clearance">
+            </div>
+            <button type="submit" class="btn btn-primary">Approve &amp; Start Clearances</button>
+        </form>
+        <form method="post" action="/offboarding/{{ req.id }}/reject" style="flex:1;min-width:260px;display:flex;gap:8px;align-items:flex-end;">
+            <div style="flex:1;">
+                <label class="label">Rejection Feedback (Mandatory) *</label>
+                <input type="text" name="feedback" class="input" placeholder="Explain what HR must correct..." required>
+            </div>
+            <button type="submit" class="btn btn-danger-soft">Reject</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- 3. Intern Snapshot & HR Editable Request Details -->
+<div class="card" style="margin-bottom:18px;">
+    <div class="card-header">
+        <h2 class="card-title">Intern &amp; Exit Details</h2>
+    </div>
+    <div class="card-body">
+        <div class="detail-grid" style="margin-bottom:16px;">
+            <div class="detail-kv"><span>Full Name</span><strong>{{ req.full_name }}</strong></div>
+            <div class="detail-kv"><span>Email</span><strong>{{ req.email }}</strong></div>
+            <div class="detail-kv"><span>Position</span><strong>{{ req.position or 'Intern' }}</strong></div>
+            <div class="detail-kv"><span>Department</span><strong>{{ req.department or '—' }}</strong></div>
+            <div class="detail-kv"><span>Reporting Manager</span><strong>{{ req.reporting_manager or '—' }}</strong></div>
+            <div class="detail-kv"><span>Joining Date</span><strong>{{ req.joining_date or '—' }}</strong></div>
+            <div class="detail-kv"><span>Last Working Day</span><strong>{{ req.last_working_day or '—' }}</strong></div>
+            <div class="detail-kv"><span>Duration</span><strong>{{ req.duration_text or '—' }}</strong></div>
+        </div>
+
+        {% if req.status in ('draft', 'requires_revision') %}
+        <form method="post" action="/offboarding/{{ req.id }}/update" style="border-top:1px solid #e2e8f0;padding-top:16px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:12px;">
+                <div class="form-group"><label class="label">Position</label><input name="position" class="input" value="{{ req.position }}"></div>
+                <div class="form-group"><label class="label">Department</label><input name="department" class="input" value="{{ req.department }}"></div>
+                <div class="form-group"><label class="label">Reporting Manager</label><input name="reporting_manager" class="input" value="{{ req.reporting_manager }}"></div>
+                <div class="form-group"><label class="label">Last Working Day *</label><input name="last_working_day" type="date" class="input" value="{{ req.last_working_day or '' }}" required></div>
+                <div class="form-group"><label class="label">Offboarding Reason *</label><input name="reason" class="input" value="{{ req.reason }}" required></div>
+                <div class="form-group">
+                    <label class="label">Pronoun</label>
+                    <select name="pronoun" class="input">
+                        <option value="they" {% if req.pronoun == 'they' %}selected{% endif %}>They / Their</option>
+                        <option value="he" {% if req.pronoun == 'he' %}selected{% endif %}>He / His</option>
+                        <option value="she" {% if req.pronoun == 'she' %}selected{% endif %}>She / Her</option>
+                    </select>
+                </div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;">
+                <div class="form-group"><label class="label">Handover Info</label><textarea name="handover_info" class="textarea" rows="2">{{ req.handover_info }}</textarea></div>
+                <div class="form-group"><label class="label">Exit Remarks</label><textarea name="exit_remarks" class="textarea" rows="2">{{ req.exit_remarks }}</textarea></div>
+                <div class="form-group"><label class="label">Additional Comments</label><textarea name="additional_comments" class="textarea" rows="2">{{ req.additional_comments }}</textarea></div>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;">
+                <button type="submit" name="submit_action" value="draft" class="btn btn-secondary">Save Draft</button>
+                <button type="submit" name="submit_action" value="submit" class="btn btn-primary">{% if req.status == 'requires_revision' %}Resubmit to Admin{% else %}Submit to Admin{% endif %}</button>
+            </div>
+        </form>
+        {% else %}
+        <div class="detail-grid" style="border-top:1px solid #e2e8f0;padding-top:12px;">
+            <div class="detail-kv"><span>Reason</span><strong>{{ req.reason or '—' }}</strong></div>
+            <div class="detail-kv"><span>Handover Info</span><strong>{{ req.handover_info or '—' }}</strong></div>
+            <div class="detail-kv"><span>Exit Remarks</span><strong>{{ req.exit_remarks or '—' }}</strong></div>
+            <div class="detail-kv"><span>Additional Comments</span><strong>{{ req.additional_comments or '—' }}</strong></div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 4. Certificate of Completion Generation, Preview & Email Delivery -->
+<div class="card" style="margin-bottom:18px;">
+    <div class="card-header" style="flex-wrap:wrap;gap:10px;">
+        <div>
+            <h2 class="card-title">Internship Completion Certificate</h2>
+            <p class="card-subtitle">Matches the official F13 Technologies sample layout with unique ID &amp; live QR validator.</p>
+        </div>
+        {% if cert %}
+        <span class="badge {% if cert.status == 'sent' %}badge-st-published{% elif cert.status == 'approved' %}badge-st-info{% else %}badge-st-warning{% endif %}">
+            {{ cert.cert_no }} · v{{ cert.version_number }} · {{ cert.status.replace('_', ' ') | title }}
+        </span>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        {% if cert %}
+        <div class="cert-iframe-wrap" style="margin-bottom:16px;">
+            <iframe src="/offboarding/{{ req.id }}/certificate/preview?embed=1" title="F13 Certificate Preview"></iframe>
+        </div>
+
+        <!-- HR Review & Email Delivery Bar -->
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:16px;">
+            <div style="font-size:12.5px;color:#334155;">
+                <strong>Verify before sending:</strong> {{ cert.intern_name }} · {{ cert.position }} {% if cert.department %}({{ cert.department }}){% endif %} · {{ cert.start_date or '—' }} → {{ cert.end_date or '—' }}
+                <br><span class="text-muted">Recipient email: <strong>{{ req.email }}</strong> · Storage: <code>{{ cert.storage_status }}</code></span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="/offboarding/{{ req.id }}/certificate/pdf" class="btn btn-secondary btn-sm">Download PDF</a>
+                {% if cert.status in ('awaiting_hr_review', 'changes_requested') %}
+                <form method="post" action="/offboarding/{{ req.id }}/certificate/review" style="display:inline;">
+                    <input type="hidden" name="decision" value="approve">
+                    <button type="submit" class="btn btn-primary btn-sm">Approve Certificate</button>
+                </form>
+                {% endif %}
+                {% if cert.status == 'approved' %}
+                <form method="post" action="/offboarding/{{ req.id }}/certificate/send" style="display:inline;">
+                    <button type="submit" class="btn btn-primary btn-sm">Send Certificate to Intern</button>
+                </form>
+                {% elif cert.status == 'sent' %}
+                <form method="post" action="/offboarding/{{ req.id }}/certificate/send" style="display:inline;">
+                    <input type="hidden" name="allow_retry" value="1">
+                    <button type="submit" class="btn btn-secondary btn-sm">Resend Email</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Generate / Customize New Version Form -->
+        <details {% if not cert %}open{% endif %} style="border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;">
+            <summary style="cursor:pointer;font-weight:600;font-size:13.5px;color:#0f172a;">
+                {% if cert %}Edit &amp; Regenerate Certificate (Creates v{{ cert.version_number + 1 }}){% else %}Generate Personalized Certificate (v1){% endif %}
+            </summary>
+            <form method="post" action="/offboarding/{{ req.id }}/certificate/generate" style="margin-top:14px;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));gap:12px;">
+                    <div class="form-group"><label class="label">Intern Name *</label><input name="intern_name" class="input" value="{{ (cert.intern_name if cert else req.full_name) }}" required></div>
+                    <div class="form-group"><label class="label">Position *</label><input name="position" class="input" value="{{ (cert.position if cert else req.position) or 'Intern' }}" required></div>
+                    <div class="form-group"><label class="label">Department</label><input name="department" class="input" value="{{ (cert.department if cert else req.department) }}"></div>
+                    <div class="form-group"><label class="label">Start Date</label><input name="start_date" type="date" class="input" value="{{ (cert.start_date if cert else req.joining_date) or '' }}"></div>
+                    <div class="form-group"><label class="label">End / Completion Date</label><input name="end_date" type="date" class="input" value="{{ (cert.end_date if cert else req.last_working_day) or '' }}"></div>
+                    <div class="form-group"><label class="label">Issue Date</label><input name="issue_date" type="date" class="input" value="{{ (cert.issue_date if cert else today_iso) }}"></div>
+                    <div class="form-group">
+                        <label class="label">Pronoun</label>
+                        {% set pr_cur = (cert.pronoun if cert else req.pronoun) %}
+                        <select name="pronoun" class="input">
+                            <option value="they" {% if pr_cur == 'they' %}selected{% endif %}>They / Their</option>
+                            <option value="he" {% if pr_cur == 'he' %}selected{% endif %}>He / His</option>
+                            <option value="she" {% if pr_cur == 'she' %}selected{% endif %}>She / Her</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label class="label">Signatory Name</label><input name="signatory_name" class="input" value="{{ (cert.signatory_name if cert else 'Kartik Kharbanda') }}"></div>
+                    <div class="form-group"><label class="label">Signatory Title</label><input name="signatory_title" class="input" value="{{ (cert.signatory_title if cert else 'Co-founder & Director') }}"></div>
+                </div>
+                <div class="form-group">
+                    <label class="label">Paragraph 1 <span class="label-hint">Leave blank for default factual wording</span></label>
+                    <textarea name="body_paragraph_1" class="textarea" rows="2">{{ cert.body_paragraph_1 if cert else '' }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label class="label">Paragraph 2 <span class="label-hint">Leave blank for default wording</span></label>
+                    <textarea name="body_paragraph_2" class="textarea" rows="2">{{ cert.body_paragraph_2 if cert else '' }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label class="label">Change Reason (Version History)</label>
+                    <input name="change_reason" class="input" value="{% if cert %}Correction / updated details{% else %}Initial certificate generation{% endif %}">
+                </div>
+                <button type="submit" class="btn btn-primary">{% if cert %}Regenerate Certificate PDF{% else %}Generate Certificate PDF{% endif %}</button>
+            </form>
+        </details>
+
+        {% if cert_versions %}
+        <div style="margin-top:14px;">
+            <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:6px;">Version History</div>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Version</th><th>Reason</th><th>Created By</th><th>Time</th><th class="text-right">PDF</th></tr></thead>
+                    <tbody>
+                        {% for v in cert_versions %}
+                        <tr>
+                            <td><strong>v{{ v.version_number }}</strong></td>
+                            <td>{{ v.change_reason }}</td>
+                            <td class="text-muted">{{ v.created_by }}</td>
+                            <td class="text-muted">{{ v.created_at | datetime }}</td>
+                            <td class="text-right"><a href="/offboarding/{{ req.id }}/certificate/pdf?version={{ v.version_number }}" class="btn btn-secondary btn-sm">Download</a></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 5. 5-Department Clearance Checklists -->
+{% if checklists %}
+<div class="card" style="margin-bottom:18px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Offboarding Clearance Checklists</h2>
+            <p class="card-subtitle">{{ mandatory_pending_count }} mandatory task(s) still pending across HR, Manager, IT, Finance &amp; Final clearance.</p>
+        </div>
+    </div>
+    <div class="card-body" style="display:flex;flex-direction:column;gap:14px;">
+        {% for dept in dept_order %}
+        {% set clr = clearances.get(dept) %}
+        <div style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+            <div style="background:#f8fafc;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e2e8f0;">
+                <strong style="font-size:13.5px;">{{ dept_labels[dept] }}</strong>
+                <span class="badge {% if clr and clr.status == 'cleared' %}badge-st-published{% elif clr and clr.status == 'in_progress' %}badge-st-info{% else %}badge-st-warning{% endif %}">
+                    {{ (clr.status if clr else 'pending') | replace('_', ' ') | title }}
+                </span>
+            </div>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <tbody>
+                        {% for item in grouped_checklists.get(dept, []) %}
+                        <tr>
+                            <td style="width:36%;">
+                                <strong>{{ item.title }}</strong>{% if item.is_mandatory %} <span style="color:#b91c1c;">*</span>{% endif %}
+                                <div class="post-slug">{{ item.description }}</div>
+                                {% if item.completed_at %}
+                                <div style="font-size:11px;color:#047857;margin-top:2px;">Done by {{ item.completed_by }} · {{ item.completed_at | datetime }}</div>
+                                {% endif %}
+                            </td>
+                            <td style="width:64%;">
+                                <form method="post" action="/offboarding/{{ req.id }}/checklist/{{ item.id }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                                    <input name="assigned_to" class="input" style="max-width:140px;" value="{{ item.assigned_to }}" placeholder="Assignee">
+                                    <select name="status" class="input" style="max-width:135px;">
+                                        <option value="pending" {% if item.status == 'pending' %}selected{% endif %}>Pending</option>
+                                        <option value="in_progress" {% if item.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                                        <option value="completed" {% if item.status == 'completed' %}selected{% endif %}>Completed</option>
+                                        <option value="na" {% if item.status == 'na' %}selected{% endif %}>N/A</option>
+                                    </select>
+                                    <input name="comments" class="input" style="flex:1;min-width:140px;" value="{{ item.comments }}" placeholder="Comments...">
+                                    <button type="submit" class="btn btn-secondary btn-sm">Save</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- 6. Exit Interview -->
+<div class="card" style="margin-bottom:18px;">
+    <div class="card-header"><h2 class="card-title">Exit Interview</h2></div>
+    <div class="card-body">
+        <form method="post" action="/offboarding/{{ req.id }}/exit-interview">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:12px;">
+                <div class="form-group"><label class="label">Conducted By</label><input name="conducted_by" class="input" value="{{ exit_interview.conducted_by if exit_interview else current_user.email }}"></div>
+                <div class="form-group"><label class="label">Interview Date</label><input name="interview_date" type="date" class="input" value="{{ (exit_interview.interview_date if exit_interview else '') or '' }}"></div>
+                <div class="form-group">
+                    <label class="label">Rehire Eligible</label>
+                    <select name="rehire_eligible" class="input">
+                        <option value="">Not specified</option>
+                        <option value="yes" {% if exit_interview and exit_interview.rehire_eligible == True %}selected{% endif %}>Yes</option>
+                        <option value="no" {% if exit_interview and exit_interview.rehire_eligible == False %}selected{% endif %}>No</option>
+                    </select>
+                </div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;">
+                <div class="form-group"><label class="label">Feedback Summary</label><textarea name="feedback_summary" class="textarea" rows="2">{{ exit_interview.feedback_summary if exit_interview else '' }}</textarea></div>
+                <div class="form-group"><label class="label">Strengths</label><textarea name="strengths" class="textarea" rows="2">{{ exit_interview.strengths if exit_interview else '' }}</textarea></div>
+                <div class="form-group"><label class="label">Improvements / Notes</label><textarea name="improvements" class="textarea" rows="2">{{ exit_interview.improvements if exit_interview else '' }}</textarea></div>
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm">Save Exit Interview</button>
+        </form>
+    </div>
+</div>
+
+<!-- 7. Email Delivery Logs, Approval History & Audit Trail -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(300px, 1fr));gap:16px;">
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Email Delivery History</h2></div>
+        {% if email_logs %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Recipient</th><th>Status</th><th>Time</th></tr></thead>
+                <tbody>
+                    {% for e in email_logs %}
+                    <tr>
+                        <td>{{ e.recipient_email }}<div class="post-slug">Attempt #{{ e.attempt_number }}{% if e.error_message %} · {{ e.error_message }}{% endif %}</div></td>
+                        <td><span class="badge {% if e.status == 'sent' %}badge-st-published{% else %}badge-st-danger{% endif %}">{{ e.status }}</span></td>
+                        <td class="text-muted">{{ e.created_at | datetime }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="card-body text-muted">No certificate emails attempted yet.</div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Approval &amp; Audit History</h2></div>
+        {% if approvals or audit_logs %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Action</th><th>Actor</th><th>Time</th></tr></thead>
+                <tbody>
+                    {% for a in approvals %}
+                    <tr>
+                        <td><strong>{{ a.action | title }}</strong><div class="post-slug">{{ a.feedback }}</div></td>
+                        <td class="text-muted">{{ a.actor_email }}</td>
+                        <td class="text-muted">{{ a.created_at | datetime }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% for log in audit_logs[:15] %}
+                    <tr>
+                        <td>{{ log.action }}<div class="post-slug">{{ log.from_status }} → {{ log.to_status }}</div></td>
+                        <td class="text-muted">{{ log.actor_email }}</td>
+                        <td class="text-muted">{{ log.created_at | datetime }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="card-body text-muted">No audit entries yet.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

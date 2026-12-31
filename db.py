@@ -2020,16 +2020,30 @@ class CMSRepository:
             except Exception:
                 return []
 
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        def _q_offboarding() -> list[dict[str, Any]]:
+            try:
+                return (
+                    self.client.table("offboarding_requests")
+                    .select("*")
+                    .in_("status", ["pending_admin", "submitted"])
+                    .order("updated_at", desc=True)
+                    .execute()
+                ).data or []
+            except Exception:
+                return []
+
+        with ThreadPoolExecutor(max_workers=5) as pool:
             fp = pool.submit(_q_posts)
             fpg = pool.submit(_q_pages)
             fb = pool.submit(_q_blocks)
             fo = pool.submit(_q_onboarding)
+            fob = pool.submit(_q_offboarding)
             return {
                 "posts": fp.result(),
                 "pages": fpg.result(),
                 "blocks": fb.result(),
                 "onboarding": fo.result(),
+                "offboarding": fob.result(),
             }
 
     def approve_item(self, kind: str, item_id: str) -> None:

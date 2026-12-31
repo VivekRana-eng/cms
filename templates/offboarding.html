@@ -1,0 +1,724 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/onboarding" class="btn btn-secondary">Onboarding</a>
+{% if is_admin %}
+<button type="button" class="btn btn-secondary" data-open-cert-assets>Certificate Assets</button>
+{% endif %}
+<button type="button" class="btn btn-primary" data-open-new-offboarding>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    New Offboarding
+</button>
+{% endblock %}
+
+{% block content %}
+<style>
+.obf-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+.obf-kpi {
+    background: var(--bg-card, #fff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+.obf-kpi-val {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--text-primary, #0f172a);
+    line-height: 1.1;
+}
+.obf-kpi-lbl {
+    font-size: 12px;
+    color: var(--text-muted, #64748b);
+    margin-top: 5px;
+    font-weight: 500;
+}
+.obf-filter-bar {
+    display: grid;
+    grid-template-columns: 2fr 1.2fr 1fr 1fr auto;
+    gap: 10px;
+    align-items: end;
+}
+.obf-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.obf-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid var(--border, #e2e8f0);
+    background: #fff;
+    color: var(--text-secondary, #475569);
+    text-decoration: none;
+    cursor: pointer;
+}
+.obf-tab.active {
+    background: #0f172a;
+    color: #fff;
+    border-color: #0f172a;
+}
+.obf-auto-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+}
+.obf-auto-item span { display: block; font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+.obf-auto-item strong { font-size: 13px; color: #0f172a; margin-top: 2px; display: block; }
+.badge-st-published, .badge-st-success { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.badge-st-warning { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.badge-st-danger { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.badge-st-info { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.badge-st-draft { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+.obf-person { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.obf-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 12.5px;
+    font-weight: 700;
+    flex-shrink: 0;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+.obf-avatar.red { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.obf-avatar.blue { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.obf-avatar.amber { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.obf-avatar.teal { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
+.obf-avatar.green { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.obf-click-row { cursor: pointer; transition: background 0.12s ease; }
+.obf-click-row:hover { background: #f8fafc; }
+.obf-sections { display: flex; flex-direction: column; gap: 18px; }
+@media (max-width: 900px) { .obf-filter-bar { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .obf-filter-bar { grid-template-columns: 1fr; } }
+</style>
+
+{% if not has_smtp %}
+<div class="alert alert-warning" style="margin-bottom:16px;">
+    <span><strong>Email delivery note:</strong> SMTP is not configured in <code>cms/.env</code> yet (<code>SMTP_HOST</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code>). You can still generate, preview, approve, and download PDF certificates; sending will log <code>smtp_not_configured</code> until SMTP is set.</span>
+</div>
+{% endif %}
+
+<!-- KPI Dashboard Cards (Essential Metrics, 100% live from Supabase) -->
+<div class="obf-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
+    <div class="obf-kpi">
+        <div class="obf-kpi-val">{{ metrics.total }}</div>
+        <div class="obf-kpi-lbl">Total Requests</div>
+    </div>
+    <div class="obf-kpi">
+        <div class="obf-kpi-val">{{ metrics.pending_admin }}</div>
+        <div class="obf-kpi-lbl">Pending Approval</div>
+    </div>
+    <div class="obf-kpi">
+        <div class="obf-kpi-val">{{ metrics.clearance_in_progress }}</div>
+        <div class="obf-kpi-lbl">Clearance</div>
+    </div>
+    <div class="obf-kpi">
+        <div class="obf-kpi-val">{{ metrics.certificates_generated }}</div>
+        <div class="obf-kpi-lbl">Certificates</div>
+    </div>
+    <div class="obf-kpi">
+        <div class="obf-kpi-val">{{ metrics.completed }}</div>
+        <div class="obf-kpi-lbl">Completed</div>
+    </div>
+</div>
+
+<!-- Navigation Tabs -->
+<div class="obf-tabs">
+    <a href="/offboarding?tab=requests" class="obf-tab {% if active_tab == 'requests' %}active{% endif %}">
+        Offboarding Requests ({{ requests_list | length }})
+    </a>
+    <a href="/offboarding?tab=former" class="obf-tab {% if active_tab == 'former' %}active{% endif %}">
+        Former Interns ({{ former_interns | length }})
+    </a>
+    <a href="/offboarding?tab=notifications" class="obf-tab {% if active_tab == 'notifications' %}active{% endif %}">
+        Notifications
+        {% if unread_count > 0 %}
+        <span class="badge badge-draft" style="background:#ef4444;color:#fff;border:none;padding:1px 7px;">{{ unread_count }}</span>
+        {% endif %}
+    </a>
+</div>
+
+{% if active_tab == 'requests' %}
+<!-- Search & Filter Bar -->
+<div class="card" style="margin-bottom:16px;">
+    <div class="card-body">
+        <form method="get" action="/offboarding" class="obf-filter-bar">
+            <input type="hidden" name="tab" value="requests">
+            <div>
+                <label class="label" for="obf-q">Search</label>
+                <input id="obf-q" name="q" type="text" class="input" placeholder="Name, email, role, dept, or ID..." value="{{ filter_q }}">
+            </div>
+            <div>
+                <label class="label" for="obf-status">Status</label>
+                <select id="obf-status" name="status" class="input">
+                    <option value="">All Statuses</option>
+                    {% for st in status_options %}
+                    <option value="{{ st.key }}" {% if filter_status == st.key %}selected{% endif %}>{{ st.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="label" for="obf-dept">Department</label>
+                <input id="obf-dept" name="department" type="text" class="input" placeholder="e.g. Cloud" value="{{ filter_department }}">
+            </div>
+            <div>
+                <label class="label" for="obf-lwd">Last Working Day</label>
+                <input id="obf-lwd" name="lwd" type="date" class="input" value="{{ filter_lwd }}">
+            </div>
+            <div style="display:flex;gap:6px;">
+                <button type="submit" class="btn btn-primary">Filter</button>
+                <a href="/offboarding" class="btn btn-secondary">Clear</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Grouped Status Sections (Matching Onboarding Portal Style) -->
+{% macro intern_person_cell(r, tone='blue') %}
+{% set parts = (r.full_name or 'I').split() %}
+{% set initials = (parts[0][0] ~ (parts[1][0] if parts | length > 1 else '')) | upper %}
+<div class="obf-person">
+    <span class="obf-avatar {{ tone }}" aria-hidden="true">{{ initials }}</span>
+    <div style="min-width:0;">
+        <a href="/offboarding/{{ r.id }}" class="post-title-link"><strong>{{ r.full_name }}</strong></a>
+        <div class="post-slug">{{ r.email }}</div>
+    </div>
+</div>
+{% endmacro %}
+
+<div class="obf-sections">
+    <!-- 1. Needs Changes (Rejected by Admin) -->
+    {% if revision_requests %}
+    <div class="card" style="border-color:#fca5a5;">
+        <div class="card-header" style="background:#fef2f2;">
+            <div>
+                <h2 class="card-title" style="color:#991b1b;">Needs Changes (Rejected by Admin)</h2>
+                <p class="card-subtitle">{{ revision_requests | length }} request(s) returned with feedback</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Intern</th>
+                        <th>Admin Feedback</th>
+                        <th>Last Working Day</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in revision_requests %}
+                    <tr class="obf-click-row" data-obf-href="/offboarding/{{ r.id }}" title="Click to open offboarding">
+                        <td>{{ intern_person_cell(r, 'red') }}</td>
+                        <td style="font-size:13px;color:#991b1b;max-width:300px;">{{ r.admin_feedback or 'Please review and resubmit.' }}</td>
+                        <td style="white-space:nowrap;">{{ r.last_working_day or '—' }}</td>
+                        <td>
+                            <div class="row-actions">
+                                <a href="/offboarding/{{ r.id }}" class="btn btn-primary btn-sm">Edit &amp; Resubmit</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 2. Pending Admin Approval -->
+    {% if pending_requests %}
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Pending Admin Approval</h2>
+                <p class="card-subtitle">{{ pending_requests | length }} waiting for Admin review</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Intern</th>
+                        <th>Role &amp; Dept</th>
+                        <th>Last Working Day</th>
+                        <th>Status</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in pending_requests %}
+                    <tr class="obf-click-row" data-obf-href="/offboarding/{{ r.id }}" title="Click to open offboarding">
+                        <td>{{ intern_person_cell(r, 'blue') }}</td>
+                        <td>
+                            <div>{{ r.position or 'Intern' }}</div>
+                            <div class="post-slug">{{ r.department or '—' }}</div>
+                        </td>
+                        <td style="white-space:nowrap;">{{ r.last_working_day or '—' }}</td>
+                        <td><span class="badge badge-st-{{ r.status_tone }}">{{ r.status_label }}</span></td>
+                        <td>
+                            <div class="row-actions">
+                                {% if is_admin and r.status in ('pending_admin', 'submitted') %}
+                                <form method="post" action="/offboarding/{{ r.id }}/approve" style="display:inline;">
+                                    <button type="submit" class="btn btn-primary btn-sm">Approve</button>
+                                </form>
+                                {% endif %}
+                                <a href="/offboarding/{{ r.id }}" class="btn btn-secondary btn-sm">Open</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 3. Clearance In Progress -->
+    {% if clearance_requests %}
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Clearance In Progress</h2>
+                <p class="card-subtitle">{{ clearance_requests | length }} completing HR, Manager, IT, Finance &amp; Final clearance</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Intern</th>
+                        <th>Role &amp; Dept</th>
+                        <th>Last Working Day</th>
+                        <th>Status</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in clearance_requests %}
+                    <tr class="obf-click-row" data-obf-href="/offboarding/{{ r.id }}" title="Click to open offboarding">
+                        <td>{{ intern_person_cell(r, 'amber') }}</td>
+                        <td>
+                            <div>{{ r.position or 'Intern' }}</div>
+                            <div class="post-slug">{{ r.department or '—' }}</div>
+                        </td>
+                        <td style="white-space:nowrap;">{{ r.last_working_day or '—' }}</td>
+                        <td><span class="badge badge-st-{{ r.status_tone }}">{{ r.status_label }}</span></td>
+                        <td>
+                            <div class="row-actions">
+                                <a href="/offboarding/{{ r.id }}" class="btn btn-primary btn-sm">Clearance</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 4. Certificate Ready / Awaiting Review -->
+    {% if certificate_requests %}
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Certificate Ready</h2>
+                <p class="card-subtitle">{{ certificate_requests | length }} ready for review, download, or email delivery</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Intern</th>
+                        <th>Certificate</th>
+                        <th>Last Working Day</th>
+                        <th>Status</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in certificate_requests %}
+                    <tr class="obf-click-row" data-obf-href="/offboarding/{{ r.id }}" title="Click to open offboarding">
+                        <td>{{ intern_person_cell(r, 'teal') }}</td>
+                        <td>
+                            {% if r.certificate %}
+                            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                                <a href="/offboarding/{{ r.id }}/certificate/preview" target="_blank" class="badge {% if r.certificate.status == 'sent' %}badge-st-published{% elif r.certificate.status == 'approved' %}badge-st-info{% else %}badge-st-warning{% endif %}" style="text-decoration:none;">
+                                    {{ r.certificate.cert_no }} · {{ r.certificate.status.replace('_', ' ') | title }}
+                                </a>
+                                <a href="/offboarding/{{ r.id }}/certificate/pdf" target="_blank" class="badge badge-category" style="text-decoration:none;">PDF</a>
+                            </div>
+                            {% else %}
+                            <span class="text-muted" style="font-size:12px;">Not generated yet</span>
+                            {% endif %}
+                        </td>
+                        <td style="white-space:nowrap;">{{ r.last_working_day or '—' }}</td>
+                        <td><span class="badge badge-st-{{ r.status_tone }}">{{ r.status_label }}</span></td>
+                        <td>
+                            <div class="row-actions">
+                                {% if r.certificate %}
+                                <a href="/offboarding/{{ r.id }}/certificate/preview" target="_blank" class="btn btn-secondary btn-sm">Preview</a>
+                                {% endif %}
+                                <a href="/offboarding/{{ r.id }}" class="btn btn-primary btn-sm">Open</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 5. Completed Offboarding (Former Interns) -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Completed (Former Interns)</h2>
+                <p class="card-subtitle">{{ completed_requests | length }} completed offboarding record(s)</p>
+            </div>
+        </div>
+        {% if completed_requests %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Intern</th>
+                        <th>Role &amp; Dept</th>
+                        <th>Certificate</th>
+                        <th>Status</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in completed_requests %}
+                    <tr class="obf-click-row" data-obf-href="/offboarding/{{ r.id }}" title="Click to view archived record">
+                        <td>{{ intern_person_cell(r, 'green') }}</td>
+                        <td>
+                            <div>{{ r.position or 'Intern' }}</div>
+                            <div class="post-slug">{{ r.department or '—' }}</div>
+                        </td>
+                        <td>
+                            {% if r.certificate %}
+                            <a href="/offboarding/{{ r.id }}/certificate/pdf" target="_blank" class="badge badge-st-published" style="text-decoration:none;">
+                                {{ r.certificate.cert_no }} · PDF
+                            </a>
+                            {% else %}
+                            <span class="text-muted" style="font-size:12px;">—</span>
+                            {% endif %}
+                        </td>
+                        <td><span class="badge badge-st-published">Completed</span></td>
+                        <td>
+                            <div class="row-actions">
+                                <a href="/offboarding/{{ r.id }}" class="btn btn-secondary btn-sm">View</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state" style="padding:22px 20px;">
+            <h3 style="margin-bottom:4px;">No completed offboarding yet</h3>
+            <p>{% if not requests_list %}Click <strong>New Offboarding</strong> to start offboarding an intern.{% else %}Once clearances and certificates are finalized, interns appear here as <strong>Former Intern</strong>.{% endif %}</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% elif active_tab == 'former' %}
+<!-- Former Interns Archive -->
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Former Interns Archive</h2>
+            <p class="card-subtitle">Historical records preserved after offboarding completion (never deleted).</p>
+        </div>
+        <form method="get" action="/offboarding" style="display:flex;gap:8px;">
+            <input type="hidden" name="tab" value="former">
+            <input type="text" name="q" class="input" placeholder="Search former interns..." value="{{ filter_q }}" style="min-width:200px;">
+            <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+        </form>
+    </div>
+    {% if former_interns %}
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Former Intern</th>
+                    <th>Role &amp; Dept</th>
+                    <th>Joining Date</th>
+                    <th>Offboarded</th>
+                    <th>Records</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fi in former_interns %}
+                <tr>
+                    <td>
+                        <strong>{{ fi.full_name }}</strong>
+                        <div class="post-slug">{{ fi.email }} · <code>{{ fi.employee_code }}</code></div>
+                    </td>
+                    <td>
+                        <div>{{ fi.position }}</div>
+                        <div class="post-slug">{{ fi.department or '—' }}</div>
+                    </td>
+                    <td>{{ fi.joining_date or '—' }}</td>
+                    <td style="white-space:nowrap;">{{ fi.offboarded_at | date_short }}</td>
+                    <td>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <span class="badge badge-st-draft">Former Intern</span>
+                            {% if fi.signed_doc_url %}
+                            <a href="{{ fi.signed_doc_url }}" target="_blank" rel="noopener" class="badge badge-category" style="text-decoration:none;">Signed Doc</a>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:32px 20px;">
+        <h3 style="margin-bottom:4px;">No former interns yet</h3>
+        <p>Completed offboarding requests automatically archive interns here as <strong>Former Intern</strong>.</p>
+    </div>
+    {% endif %}
+</div>
+
+{% else %}
+<!-- Notifications Tab -->
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Offboarding Notifications</h2>
+            <p class="card-subtitle">{{ notifications | length }} recent alert(s) for {{ 'Admin' if is_admin else 'HR' }}</p>
+        </div>
+    </div>
+    {% if notifications %}
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Alert</th>
+                    <th>Time</th>
+                    <th class="text-right">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for n in notifications %}
+                <tr style="{% if not n.is_read %}background:#f8fafc;{% endif %}">
+                    <td>
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <span class="badge badge-st-{{ n.category }}">{{ n.category | upper }}</span>
+                            <strong>{{ n.title }}</strong>
+                        </div>
+                        <div class="text-muted" style="font-size:12.5px;margin-top:3px;">{{ n.message }}</div>
+                    </td>
+                    <td class="text-muted" style="white-space:nowrap;">{{ n.created_at | datetime }}</td>
+                    <td>
+                        <div class="row-actions">
+                            {% if n.offboarding_id %}
+                            <a href="/offboarding/{{ n.offboarding_id }}" class="btn btn-secondary btn-sm">Open</a>
+                            {% endif %}
+                            {% if not n.is_read %}
+                            <form method="post" action="/offboarding/notifications/{{ n.id }}/read" style="display:inline;">
+                                <button type="submit" class="btn btn-ghost btn-sm">Mark Read</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-muted">No notifications yet.</div>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- Initiate New Offboarding Modal -->
+<div class="modal-overlay" id="new-offboarding-modal" role="dialog" aria-modal="true" aria-labelledby="new-obf-title">
+    <div class="modal" style="max-width:740px;width:94%;max-height:92vh;display:flex;flex-direction:column;">
+        <div class="modal-header">
+            <div>
+                <h3 id="new-obf-title" style="margin:0;">Initiate Intern Offboarding</h3>
+                <p class="text-muted" style="margin:2px 0 0;font-size:12px;">Select an intern from the Onboarding database — details auto-populate automatically.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <form method="post" action="/offboarding" style="display:flex;flex-direction:column;min-height:0;flex:1;">
+            <div class="modal-body" style="overflow-y:auto;">
+                <div class="form-group">
+                    <label class="label" for="obf-intern-select">Select Intern *</label>
+                    <select id="obf-intern-select" name="candidate_id" class="input" required>
+                        <option value="">Choose an intern from database...</option>
+                        {% for i in eligible_interns %}
+                        <option value="{{ i.candidate_id }}" {% if preselect_intern == i.candidate_id %}selected{% endif %}>
+                            {{ i.full_name }} ({{ i.email }}) — {{ i.position }} [{{ i.status }}]
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- Auto-populated preview card -->
+                <div class="obf-auto-grid" id="obf-auto-preview" style="display:none;">
+                    <div class="obf-auto-item"><span>Full Name</span><strong id="ap-name">—</strong></div>
+                    <div class="obf-auto-item"><span>Email</span><strong id="ap-email">—</strong></div>
+                    <div class="obf-auto-item"><span>Employee / Intern ID</span><strong id="ap-id">—</strong></div>
+                    <div class="obf-auto-item"><span>Position</span><strong id="ap-pos">—</strong></div>
+                    <div class="obf-auto-item"><span>Department</span><strong id="ap-dept">—</strong></div>
+                    <div class="obf-auto-item"><span>Reporting Manager</span><strong id="ap-mgr">—</strong></div>
+                    <div class="obf-auto-item"><span>Joining Date</span><strong id="ap-join">—</strong></div>
+                    <div class="obf-auto-item"><span>Duration</span><strong id="ap-dur">—</strong></div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));gap:14px;">
+                    <div class="form-group">
+                        <label class="label" for="obf-new-lwd">Last Working Day *</label>
+                        <input id="obf-new-lwd" name="last_working_day" type="date" class="input" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="obf-new-reason">Offboarding Reason *</label>
+                        <select id="obf-new-reason" name="reason" class="input" required>
+                            {% for rsn in offboarding_reasons %}
+                            <option value="{{ rsn }}">{{ rsn }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="label" for="obf-new-pronoun">Certificate Pronoun</label>
+                        <select id="obf-new-pronoun" name="pronoun" class="input">
+                            <option value="they">They / Their</option>
+                            <option value="he">He / His</option>
+                            <option value="she">She / Her</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="label" for="obf-handover">Handover Information</label>
+                    <textarea id="obf-handover" name="handover_info" class="textarea" rows="2" placeholder="Assigned repos, docs, tasks handed over to..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="label" for="obf-remarks">Exit Remarks</label>
+                    <textarea id="obf-remarks" name="exit_remarks" class="textarea" rows="2" placeholder="Summary of exit remarks..."></textarea>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="label" for="obf-comments">Additional Comments</label>
+                    <textarea id="obf-comments" name="additional_comments" class="textarea" rows="2" placeholder="Any notes for Admin approval..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <div style="display:flex;gap:8px;">
+                    <button type="submit" name="submit_action" value="draft" class="btn btn-secondary" formnovalidate>Save as Draft</button>
+                    <button type="submit" name="submit_action" value="submit" class="btn btn-primary">Submit to Admin</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if is_admin %}
+<!-- Official Certificate Assets Upload Modal (Never fabricates seal/signature) -->
+<div class="modal-overlay" id="cert-assets-modal" role="dialog" aria-modal="true" aria-labelledby="cert-assets-title">
+    <div class="modal" style="max-width:560px;width:94%;">
+        <div class="modal-header">
+            <h3 id="cert-assets-title" style="margin:0;">Certificate Official Seal &amp; Signature</h3>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <form method="post" action="/offboarding/certificate-assets" enctype="multipart/form-data">
+            <div class="modal-body">
+                <p class="text-muted" style="font-size:12.5px;margin:0 0 14px;">
+                    Upload transparent PNG files of the authorized F13 Technologies seal and signatory signature. They will embed directly into generated PDFs and previews (no fabricated seals or signatures are used).
+                </p>
+                <div class="form-group">
+                    <label class="label">Official Company Seal (PNG) {% if cert_assets.has_seal %}<span class="badge badge-st-published">Uploaded</span>{% endif %}</label>
+                    <input type="file" name="official_seal" accept="image/png" class="input">
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="label">Authorized Signatory Signature (PNG) {% if cert_assets.has_signature %}<span class="badge badge-st-published">Uploaded</span>{% endif %}</label>
+                    <input type="file" name="authorized_signature" accept="image/png" class="input">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Assets</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<script>
+(function () {
+    var interns = {{ eligible_interns | tojson }};
+    var map = {};
+    interns.forEach(function (i) { map[i.candidate_id] = i; });
+
+    var sel = document.getElementById("obf-intern-select");
+    var preview = document.getElementById("obf-auto-preview");
+    function updateAuto() {
+        var id = sel ? sel.value : "";
+        var info = map[id];
+        if (!info || !preview) {
+            if (preview) preview.style.display = "none";
+            return;
+        }
+        document.getElementById("ap-name").textContent = info.full_name || "—";
+        document.getElementById("ap-email").textContent = info.email || "—";
+        document.getElementById("ap-id").textContent = info.employee_code || "—";
+        document.getElementById("ap-pos").textContent = info.position || "Intern";
+        document.getElementById("ap-dept").textContent = info.department || "Not specified";
+        document.getElementById("ap-mgr").textContent = info.reporting_manager || "Not specified";
+        document.getElementById("ap-join").textContent = info.joining_date || "Not specified";
+        document.getElementById("ap-dur").textContent = info.duration_text || "Auto-calculated on exit";
+        var prSel = document.getElementById("obf-new-pronoun");
+        if (prSel && info.pronoun) prSel.value = info.pronoun;
+        preview.style.display = "grid";
+    }
+    if (sel) sel.addEventListener("change", updateAuto);
+    updateAuto();
+
+    document.addEventListener("click", function (e) {
+        if (e.target.closest("[data-open-new-offboarding]")) {
+            var m = document.getElementById("new-offboarding-modal");
+            if (m) m.classList.add("open");
+            return;
+        }
+        if (e.target.closest("[data-open-cert-assets]")) {
+            var cm = document.getElementById("cert-assets-modal");
+            if (cm) cm.classList.add("open");
+            return;
+        }
+        var row = e.target.closest("[data-obf-href]");
+        if (row && !e.target.closest("a, button, form, input, select, textarea, label")) {
+            window.location.href = row.getAttribute("data-obf-href");
+        }
+    });
+
+    {% if preselect_intern %}
+    var autoModal = document.getElementById("new-offboarding-modal");
+    if (autoModal) autoModal.classList.add("open");
+    {% endif %}
+})();
+</script>
+{% endblock %}

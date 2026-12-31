@@ -11,6 +11,9 @@ venv/
 env/
 .pytest_cache/
 /supabase/.temp/
+generated_certs/
+static/assets/certificate/official_seal.png
+static/assets/certificate/authorized_signature.png
 
 # OS / Editor
 .DS_Store

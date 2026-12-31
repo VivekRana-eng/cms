@@ -44,6 +44,7 @@ from db import (
     get_base_client,
     get_video_embed_url,
     get_youtube_thumbnail,
+    invalidate_role_cache,
     normalize_permissions,
     refresh_admin_session,
     sign_in_admin,
@@ -74,14 +75,30 @@ app.add_middleware(GZipMiddleware, minimum_size=500)
 
 
 @app.middleware("http")
-async def add_cache_headers(request: Request, call_next: Any) -> Response:
+async def add_cache_and_security_headers(request: Request, call_next: Any) -> Response:
     response = await call_next(request)
-    if request.url.path.startswith("/static/"):
+    # Baseline security headers (SAMEORIGIN preserves our internal certificate preview iframe)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+
+    path = request.url.path
+    if path.startswith("/static/"):
         response.headers.setdefault("Cache-Control", "public, max-age=86400")
-    elif request.url.path.startswith("/api/public/"):
-        response.headers.setdefault(
-            "Cache-Control", "public, max-age=30, stale-while-revalidate=60"
-        )
+    elif path.startswith("/api/public/"):
+        if response.status_code == 200:
+            response.headers.setdefault(
+                "Cache-Control", "public, max-age=30, stale-while-revalidate=60"
+            )
+        else:
+            response.headers.setdefault("Cache-Control", "no-store")
+    elif not path.startswith("/validate/") and path != "/health":
+        # Prevent browser back-button from displaying cached authenticated pages after Sign Out
+        ct = response.headers.get("content-type", "")
+        if "text/html" in ct or path == "/logout":
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+            response.headers["Pragma"] = "no-cache"
     return response
 
 
@@ -511,6 +528,7 @@ async def login_submit(
             status_code=401,
         )
 
+    invalidate_role_cache(session.email)
     response = RedirectResponse(url="/", status_code=303)
     _set_session_cookie(response, session)
     _set_flash(response, f"Welcome back, {session.email}.", "success")
@@ -522,8 +540,12 @@ async def logout(request: Request) -> RedirectResponse:
     _require_same_origin(request)
     session = _read_session(request)
     if session:
+        invalidate_role_cache(session.email)
         sign_out_admin(session.access_token)
-    return _redirect_to_login("You have been signed out.", "info")
+    response = _redirect_to_login("You have been signed out.", "info")
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    response.headers["Pragma"] = "no-cache"
+    return response
 
 
 # ----------------------------------------------------------------------------
@@ -1962,6 +1984,7 @@ async def approvals_page(request: Request) -> Response:
         + len(pending.get("pages", []))
         + len(pending.get("blocks", []))
         + len(pending.get("onboarding", []))
+        + len(pending.get("offboarding", []))
     )
 
     return _render(
@@ -2994,3 +3017,764 @@ async def api_public_media(type: str = "", category: str = "") -> JSONResponse:
     except CMSDatabaseError as exc:
         return _public_cors_json({"error": str(exc)}, status_code=500)
     return _public_cors_json({"items": items})
+
+
+# ----------------------------------------------------------------------------
+# Complete Offboarding Portal, Certificate Generator & Public QR Validator
+# ----------------------------------------------------------------------------
+def _offboarding_service(repo: CMSRepository) -> Any:
+    """Build OffboardingService using the same Supabase client (supports mocking)."""
+    from offboarding_service import OffboardingService
+
+    if hasattr(repo, "offboarding_service"):
+        return repo.offboarding_service
+    return OffboardingService(repo.client)
+
+
+def _require_hr_or_admin(session: AuthSession | None, repo: CMSRepository | None) -> tuple[bool, str, dict[str, bool]]:
+    if not session or not repo:
+        return False, "", {}
+    role, perms, _ = _get_access(session, repo)
+    allowed = role in {"admin", "hr"} or bool(perms.get("can_manage_staff"))
+    return allowed, role, perms
+
+
+@app.get("/offboarding", response_class=HTMLResponse)
+def offboarding_dashboard(
+    request: Request,
+    tab: str = "requests",
+    q: str = "",
+    status: str = "",
+    department: str = "",
+    lwd: str = "",
+    intern: str = "",
+) -> Response:
+    from certificate_gen import get_certificate_asset_paths
+    from offboarding_service import OFFBOARDING_REASONS, OFFBOARDING_STATUSES
+
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    allowed, role, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        return _redirect_with_flash("/", "Only HR or Admin can access Offboarding.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    categories = _load_sidebar_categories(repo)
+    error: str | None = None
+    all_rows: list[dict[str, Any]] = []
+    filtered_rows: list[dict[str, Any]] = []
+    eligible_interns: list[dict[str, Any]] = []
+    former_interns: list[dict[str, Any]] = []
+    notifications: list[dict[str, Any]] = []
+
+    try:
+        # Fetch all requests ONCE and filter in memory; run independent queries in parallel!
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            f_reqs = pool.submit(svc.list_requests)
+            f_elig = pool.submit(svc.list_eligible_interns)
+            f_former = pool.submit(svc.list_former_interns, q if tab == "former" else "")
+            f_notif = pool.submit(svc.list_notifications, role)
+            all_rows = f_reqs.result()
+            eligible_interns = f_elig.result()
+            former_interns = f_former.result()
+            notifications = f_notif.result()
+
+        ql = (q or "").strip().lower()
+        stl = (status or "").strip().lower()
+        deptl = (department or "").strip().lower()
+        lwds = (lwd or "").strip()
+        filtered_rows = []
+        for row in all_rows:
+            if stl and (row.get("status") or "").lower() != stl:
+                continue
+            if deptl and deptl not in (row.get("department") or "").lower():
+                continue
+            if lwds and str(row.get("last_working_day") or "")[:10] != lwds:
+                continue
+            if ql:
+                blob = " ".join([
+                    str(row.get("full_name") or ""),
+                    str(row.get("email") or ""),
+                    str(row.get("position") or ""),
+                    str(row.get("department") or ""),
+                    str(row.get("employee_code") or ""),
+                ]).lower()
+                if ql not in blob:
+                    continue
+            filtered_rows.append(row)
+    except CMSDatabaseError as exc:
+        error = str(exc)
+
+    metrics = svc.get_dashboard_metrics(all_rows)
+    assets = get_certificate_asset_paths()
+    unread_count = sum(1 for n in notifications if not n.get("is_read"))
+
+    revision_requests = [r for r in filtered_rows if (r.get("status") or "") == "requires_revision"]
+    pending_requests = [
+        r for r in filtered_rows if (r.get("status") or "") in {"draft", "submitted", "pending_admin"}
+    ]
+    clearance_requests = [
+        r
+        for r in filtered_rows
+        if (r.get("status") or "")
+        in {
+            "approved",
+            "clearance_in_progress",
+            "dept_clearance_pending",
+            "hr_clearance_pending",
+            "it_clearance_pending",
+            "finance_clearance_pending",
+            "final_verification",
+        }
+    ]
+    certificate_requests = [
+        r
+        for r in filtered_rows
+        if (r.get("status") or "")
+        in {"certificate_generation", "certificate_review", "certificate_approved", "certificate_sent"}
+    ]
+    completed_requests = [r for r in filtered_rows if (r.get("status") or "") == "completed"]
+
+    return _render(
+        request,
+        "offboarding.html",
+        {
+            "page_title": "Offboarding",
+            "active_nav": "offboarding",
+            "sidebar_categories": categories,
+            "active_tab": tab if tab in {"requests", "former", "notifications"} else "requests",
+            "metrics": metrics,
+            "requests_list": filtered_rows,
+            "revision_requests": revision_requests,
+            "pending_requests": pending_requests,
+            "clearance_requests": clearance_requests,
+            "certificate_requests": certificate_requests,
+            "completed_requests": completed_requests,
+            "eligible_interns": eligible_interns,
+            "former_interns": former_interns,
+            "notifications": notifications,
+            "unread_count": unread_count,
+            "status_options": OFFBOARDING_STATUSES,
+            "offboarding_reasons": OFFBOARDING_REASONS,
+            "filter_q": q,
+            "filter_status": status,
+            "filter_department": department,
+            "filter_lwd": lwd,
+            "preselect_intern": intern,
+            "has_smtp": settings.has_smtp,
+            "cert_assets": {
+                "has_seal": bool(assets["seal"]),
+                "has_signature": bool(assets["signature"]),
+            },
+            "error": error,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/offboarding")
+async def offboarding_create_submit(
+    request: Request,
+    candidate_id: str = Form(""),
+    last_working_day: str = Form(""),
+    reason: str = Form(""),
+    exit_remarks: str = Form(""),
+    additional_comments: str = Form(""),
+    handover_info: str = Form(""),
+    pronoun: str = Form("they"),
+    submit_action: str = Form("submit"),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    allowed, role, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        return _redirect_with_flash("/", "Only HR or Admin can initiate offboarding.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    try:
+        created = svc.create_request(
+            candidate_id=candidate_id,
+            last_working_day=last_working_day,
+            reason=reason,
+            exit_remarks=exit_remarks,
+            additional_comments=additional_comments,
+            handover_info=handover_info,
+            pronoun=pronoun,
+            submit_action=submit_action,
+            actor_email=session.email,
+            actor_role=role,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash("/offboarding", str(exc), "error", session=session, refreshed=refreshed)
+
+    dest = f"/offboarding/{created['id']}" if created.get("id") else "/offboarding"
+    msg = (
+        f'Offboarding request for "{created.get("full_name", "Intern")}" submitted to Admin!'
+        if submit_action == "submit"
+        else f'Offboarding draft saved for "{created.get("full_name", "Intern")}".'
+    )
+    return _redirect_with_flash(dest, msg, "success", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/certificate-assets")
+async def offboarding_upload_cert_assets(
+    request: Request,
+    official_seal: UploadFile | None = File(None),
+    authorized_signature: UploadFile | None = File(None),
+) -> RedirectResponse:
+    from certificate_gen import (
+        CERT_ASSETS_DIR,
+        OFFICIAL_SEAL_FILENAME,
+        OFFICIAL_SIGNATURE_FILENAME,
+    )
+
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    _, is_admin, _ = _get_role_info(session, repo)
+    if not is_admin:
+        return _redirect_with_flash("/offboarding", "Only Admin can upload official certificate seal or signature assets.", "error", session=session, refreshed=refreshed)
+
+    PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+    try:
+        CERT_ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return _redirect_with_flash(
+            "/offboarding",
+            "This serverless host has a read-only filesystem; upload official seal/signature PNGs to static/assets/certificate/ in the repository and redeploy.",
+            "info",
+            session=session,
+            refreshed=refreshed,
+        )
+    saved: list[str] = []
+    rejected: list[str] = []
+    try:
+        if official_seal and official_seal.filename:
+            data = await official_seal.read(5 * 1024 * 1024)
+            if data and data.startswith(PNG_MAGIC):
+                (CERT_ASSETS_DIR / OFFICIAL_SEAL_FILENAME).write_bytes(data)
+                saved.append("official seal")
+            elif data:
+                rejected.append("official seal (must be a valid PNG)")
+        if authorized_signature and authorized_signature.filename:
+            data = await authorized_signature.read(5 * 1024 * 1024)
+            if data and data.startswith(PNG_MAGIC):
+                (CERT_ASSETS_DIR / OFFICIAL_SIGNATURE_FILENAME).write_bytes(data)
+                saved.append("authorized signature")
+            elif data:
+                rejected.append("authorized signature (must be a valid PNG)")
+    except OSError:
+        return _redirect_with_flash(
+            "/offboarding",
+            "Cannot write PNG files on read-only serverless filesystem.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+
+    if rejected and not saved:
+        return _redirect_with_flash("/offboarding", f"Rejected invalid file(s): {', '.join(rejected)}.", "error", session=session, refreshed=refreshed)
+    if not saved:
+        return _redirect_with_flash("/offboarding", "No PNG file selected.", "info", session=session, refreshed=refreshed)
+    return _redirect_with_flash(
+        "/offboarding",
+        f"Uploaded {', '.join(saved)}. Regenerate any certificate to embed the updated image.",
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/offboarding/notifications/{notif_id}/read")
+async def offboarding_mark_notif_read(request: Request, notif_id: str) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    svc = _offboarding_service(repo)
+    svc.mark_notification_read(notif_id, session.email)
+    return _redirect_with_flash("/offboarding?tab=notifications", "Notification marked as read.", "info", session=session, refreshed=refreshed)
+
+
+@app.get("/offboarding/{offboarding_id}", response_class=HTMLResponse)
+def offboarding_detail_page(request: Request, offboarding_id: str) -> Response:
+    from datetime import date as _date
+    from offboarding_service import DEPARTMENT_LABELS, DEPARTMENT_ORDER, OFFBOARDING_STATUSES
+
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    allowed, _, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        return _redirect_with_flash("/", "Only HR or Admin can view offboarding records.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    detail = svc.get_detail(offboarding_id)
+    if not detail:
+        return _redirect_with_flash("/offboarding", "Offboarding record not found.", "error", session=session, refreshed=refreshed)
+
+    mandatory_pending = sum(
+        1 for i in detail["checklists"]
+        if i.get("is_mandatory") and i.get("status") not in {"completed", "na"}
+    )
+    categories = _load_sidebar_categories(repo)
+
+    return _render(
+        request,
+        "offboarding_detail.html",
+        {
+            "page_title": f"Offboarding · {detail['request'].get('full_name', '')}",
+            "active_nav": "offboarding",
+            "sidebar_categories": categories,
+            "req": detail["request"],
+            "candidate": detail["candidate"],
+            "checklists": detail["checklists"],
+            "grouped_checklists": detail["grouped_checklists"],
+            "clearances": detail["clearances"],
+            "approvals": detail["approvals"],
+            "exit_interview": detail["exit_interview"],
+            "cert": detail["certificate"],
+            "cert_versions": detail["certificate_versions"],
+            "email_logs": detail["email_logs"],
+            "audit_logs": detail["audit_logs"],
+            "mandatory_pending_count": mandatory_pending,
+            "status_timeline": OFFBOARDING_STATUSES,
+            "dept_order": DEPARTMENT_ORDER,
+            "dept_labels": DEPARTMENT_LABELS,
+            "today_iso": _date.today().isoformat(),
+            "error": None,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/offboarding/{offboarding_id}/update")
+async def offboarding_update_submit(
+    request: Request,
+    offboarding_id: str,
+    last_working_day: str = Form(""),
+    reason: str = Form(""),
+    exit_remarks: str = Form(""),
+    additional_comments: str = Form(""),
+    handover_info: str = Form(""),
+    department: str = Form(""),
+    position: str = Form(""),
+    reporting_manager: str = Form(""),
+    pronoun: str = Form("they"),
+    submit_action: str = Form("submit"),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    allowed, role, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        return _redirect_with_flash("/", "Access denied.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    try:
+        svc.update_and_resubmit(
+            offboarding_id,
+            last_working_day=last_working_day,
+            reason=reason,
+            exit_remarks=exit_remarks,
+            additional_comments=additional_comments,
+            handover_info=handover_info,
+            department=department,
+            position=position,
+            reporting_manager=reporting_manager,
+            pronoun=pronoun,
+            submit=(submit_action == "submit"),
+            actor_email=session.email,
+            actor_role=role,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{offboarding_id}", str(exc), "error", session=session, refreshed=refreshed)
+    msg = "Request submitted to Admin for review." if submit_action == "submit" else "Draft updated."
+    return _redirect_with_flash(f"/offboarding/{offboarding_id}", msg, "success", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{offboarding_id}/approve")
+async def offboarding_approve_submit(
+    request: Request,
+    offboarding_id: str,
+    feedback: str = Form(""),
+    next_url: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    _, is_admin, _ = _get_role_info(session, repo)
+    dest = _safe_next_url(next_url, f"/offboarding/{offboarding_id}")
+    if not is_admin:
+        return _redirect_with_flash(dest, "Only Admin can approve offboarding requests.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    try:
+        svc.approve_request(offboarding_id, actor_email=session.email, feedback=feedback)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(dest, str(exc), "error", session=session, refreshed=refreshed)
+    return _redirect_with_flash(dest, "Offboarding approved! 5-department clearance checklist initiated.", "success", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{offboarding_id}/reject")
+async def offboarding_reject_submit(
+    request: Request,
+    offboarding_id: str,
+    feedback: str = Form(""),
+    next_url: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    _, is_admin, _ = _get_role_info(session, repo)
+    dest = _safe_next_url(next_url, f"/offboarding/{offboarding_id}")
+    if not is_admin:
+        return _redirect_with_flash(dest, "Only Admin can reject offboarding requests.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    try:
+        svc.reject_request(offboarding_id, actor_email=session.email, feedback=feedback)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(dest, str(exc), "error", session=session, refreshed=refreshed)
+    return _redirect_with_flash(dest, "Offboarding request returned to HR with feedback.", "info", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{offboarding_id}/checklist/{item_id}")
+async def offboarding_checklist_update(
+    request: Request,
+    offboarding_id: str,
+    item_id: str,
+    status: str = Form("pending"),
+    comments: str = Form(""),
+    assigned_to: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    allowed, role, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        return _redirect_with_flash("/", "Access denied.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    try:
+        svc.update_checklist_item(
+            offboarding_id,
+            item_id,
+            status=status,
+            comments=comments,
+            assigned_to=assigned_to,
+            actor_email=session.email,
+            actor_role=role,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{offboarding_id}", str(exc), "error", session=session, refreshed=refreshed)
+    return _redirect_with_flash(f"/offboarding/{offboarding_id}", "Clearance task updated.", "success", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{offboarding_id}/exit-interview")
+async def offboarding_exit_interview_submit(
+    request: Request,
+    offboarding_id: str,
+    conducted_by: str = Form(""),
+    interview_date: str = Form(""),
+    feedback_summary: str = Form(""),
+    strengths: str = Form(""),
+    improvements: str = Form(""),
+    rehire_eligible: str = Form(""),
+    notes: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    allowed, role, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        return _redirect_with_flash("/", "Access denied.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    try:
+        svc.save_exit_interview(
+            offboarding_id,
+            conducted_by=conducted_by,
+            interview_date=interview_date,
+            feedback_summary=feedback_summary,
+            strengths=strengths,
+            improvements=improvements,
+            rehire_eligible=rehire_eligible,
+            notes=notes,
+            actor_email=session.email,
+            actor_role=role,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{offboarding_id}", str(exc), "error", session=session, refreshed=refreshed)
+    return _redirect_with_flash(f"/offboarding/{offboarding_id}", "Exit interview saved.", "success", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{offboarding_id}/certificate/generate")
+async def offboarding_certificate_generate(
+    request: Request,
+    offboarding_id: str,
+    intern_name: str = Form(""),
+    position: str = Form(""),
+    department: str = Form(""),
+    start_date: str = Form(""),
+    end_date: str = Form(""),
+    duration_text: str = Form(""),
+    issue_date: str = Form(""),
+    pronoun: str = Form(""),
+    body_paragraph_1: str = Form(""),
+    body_paragraph_2: str = Form(""),
+    signatory_name: str = Form("Kartik Kharbanda"),
+    signatory_title: str = Form("Co-founder & Director"),
+    change_reason: str = Form("Certificate generated"),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    allowed, role, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        return _redirect_with_flash("/", "Access denied.", "error", session=session, refreshed=refreshed)
+
+    base_url = str(request.base_url).rstrip("/")
+    svc = _offboarding_service(repo)
+    try:
+        cert = svc.generate_or_regenerate_certificate(
+            offboarding_id,
+            base_url=base_url,
+            actor_email=session.email,
+            actor_role=role,
+            intern_name=intern_name,
+            position=position,
+            department=department,
+            start_date=start_date,
+            end_date=end_date,
+            duration_text=duration_text,
+            issue_date=issue_date,
+            pronoun=pronoun,
+            body_paragraph_1=body_paragraph_1,
+            body_paragraph_2=body_paragraph_2,
+            signatory_name=signatory_name,
+            signatory_title=signatory_title,
+            change_reason=change_reason,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{offboarding_id}", str(exc), "error", session=session, refreshed=refreshed)
+    return _redirect_with_flash(
+        f"/offboarding/{offboarding_id}",
+        f"Certificate {cert.get('cert_no')} (v{cert.get('version_number')}) generated! Preview and approve before sending.",
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.get("/offboarding/{offboarding_id}/certificate/preview", response_class=HTMLResponse)
+def offboarding_certificate_preview(request: Request, offboarding_id: str, embed: int = 0) -> Response:
+    import base64
+    from certificate_gen import (
+        article_for,
+        format_cert_date,
+        get_certificate_asset_paths,
+        make_styled_qr_png,
+        normalize_display_name,
+        pronoun_forms,
+    )
+
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    allowed, _, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        raise HTTPException(status_code=403, detail="Access denied.")
+
+    svc = _offboarding_service(repo)
+    detail = svc.get_detail(offboarding_id)
+    if not detail or not detail["certificate"]:
+        raise HTTPException(status_code=404, detail="Certificate not generated yet.")
+    cert = detail["certificate"]
+
+    qr_target = cert.get("validation_url") or f"{str(request.base_url).rstrip('/')}/validate/{cert['cert_no']}"
+    qr_b64 = base64.b64encode(make_styled_qr_png(qr_target, size_px=420)).decode("ascii")
+    assets = get_certificate_asset_paths()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="certificate_preview.html",
+        context={
+            "cert": cert,
+            "display_name": normalize_display_name(cert.get("intern_name")),
+            "pronoun_forms": pronoun_forms(cert.get("pronoun")),
+            "role_article": article_for(cert.get("position")),
+            "issue_date_formatted": format_cert_date(cert.get("issue_date")),
+            "qr_b64": qr_b64,
+            "has_seal": bool(assets["seal"]),
+            "has_signature": bool(assets["signature"]),
+            "embed_mode": bool(embed),
+        },
+    )
+
+
+@app.get("/offboarding/{offboarding_id}/certificate/pdf")
+def offboarding_certificate_pdf(request: Request, offboarding_id: str, version: int | None = None) -> Response:
+    session, repo, _ = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    allowed, _, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        raise HTTPException(status_code=403, detail="Access denied.")
+
+    svc = _offboarding_service(repo)
+    try:
+        pdf_bytes, fname = svc.get_certificate_pdf_bytes(offboarding_id, version=version)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{fname}"'},
+    )
+
+
+@app.post("/offboarding/{offboarding_id}/certificate/review")
+async def offboarding_certificate_review(
+    request: Request,
+    offboarding_id: str,
+    decision: str = Form("approve"),
+    notes: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    allowed, role, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        return _redirect_with_flash("/", "Access denied.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    try:
+        svc.review_certificate(
+            offboarding_id,
+            decision=decision,
+            notes=notes,
+            actor_email=session.email,
+            actor_role=role,
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{offboarding_id}", str(exc), "error", session=session, refreshed=refreshed)
+    msg = "Certificate approved and ready to email!" if decision == "approve" else "Corrections requested."
+    return _redirect_with_flash(f"/offboarding/{offboarding_id}", msg, "success", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{offboarding_id}/certificate/send")
+async def offboarding_certificate_send(
+    request: Request,
+    offboarding_id: str,
+    allow_retry: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    allowed, role, _ = _require_hr_or_admin(session, repo)
+    if not allowed:
+        return _redirect_with_flash("/", "Access denied.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    try:
+        email_status, err_msg = svc.send_certificate_email_to_intern(
+            offboarding_id,
+            actor_email=session.email,
+            actor_role=role,
+            allow_retry=(allow_retry == "1"),
+        )
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{offboarding_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+    if email_status == "sent":
+        return _redirect_with_flash(f"/offboarding/{offboarding_id}", "Certificate PDF emailed to the intern!", "success", session=session, refreshed=refreshed)
+    if email_status == "smtp_not_configured":
+        return _redirect_with_flash(f"/offboarding/{offboarding_id}", "Logged as smtp_not_configured: set SMTP_HOST, SMTP_USER, and SMTP_PASS in cms/.env, then retry.", "info", session=session, refreshed=refreshed)
+    return _redirect_with_flash(f"/offboarding/{offboarding_id}", f"Email failed: {err_msg}", "error", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{offboarding_id}/complete")
+async def offboarding_complete_submit(request: Request, offboarding_id: str) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    _, is_admin, _ = _get_role_info(session, repo)
+    if not is_admin:
+        return _redirect_with_flash(f"/offboarding/{offboarding_id}", "Only Admin can finalize offboarding.", "error", session=session, refreshed=refreshed)
+
+    svc = _offboarding_service(repo)
+    try:
+        svc.complete_offboarding(offboarding_id, actor_email=session.email, actor_role="admin")
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{offboarding_id}", str(exc), "error", session=session, refreshed=refreshed)
+    return _redirect_with_flash(f"/offboarding/{offboarding_id}", "Offboarding completed! Intern archived as Former Intern.", "success", session=session, refreshed=refreshed)
+
+
+# ----------------------------------------------------------------------------
+# Public QR Certificate Validator (NO private email leaked)
+# ----------------------------------------------------------------------------
+def _lookup_public_certificate(cert_no: str) -> dict[str, Any] | None:
+    if not settings.is_configured:
+        return None
+    try:
+        client = get_base_client()
+        res = client.rpc("verify_certificate", {"p_cert_no": cert_no.strip()}).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+    except Exception:
+        return None
+
+
+@app.get("/validate/{cert_no}", response_class=HTMLResponse)
+def validate_certificate_page(request: Request, cert_no: str) -> Response:
+    from certificate_gen import format_cert_date, format_short_date
+
+    cert = _lookup_public_certificate(cert_no)
+    tenure_display = "—"
+    issue_date_display = "—"
+    if cert:
+        if cert.get("start_date") or cert.get("end_date"):
+            tenure_display = f"{format_short_date(cert.get('start_date'))} – {format_short_date(cert.get('end_date'))}"
+            if cert.get("duration_text"):
+                tenure_display += f" ({cert['duration_text']})"
+        issue_date_display = format_cert_date(cert.get("issue_date"))
+
+    return templates.TemplateResponse(
+        request=request,
+        name="certificate_validate.html",
+        context={
+            "cert": cert,
+            "cert_no": cert_no,
+            "tenure_display": tenure_display,
+            "issue_date_display": issue_date_display,
+        },
+    )
+
+
+@app.get("/api/public/certificates/{cert_no}")
+def api_public_certificate_validate(cert_no: str) -> JSONResponse:
+    cert = _lookup_public_certificate(cert_no)
+    if not cert:
+        return _public_cors_json({"valid": False, "error": "Certificate not found."}, status_code=404)
+    return _public_cors_json({"valid": cert.get("status") != "revoked", "certificate": cert})

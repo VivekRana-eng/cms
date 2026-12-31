@@ -48,18 +48,29 @@
     });
 
     // ------------------------------------------------------------------
-    // Mobile sidebar drawer
+    // Mobile sidebar drawer (with body scroll lock + Escape close)
     // ------------------------------------------------------------------
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("sidebar-backdrop");
     const menuBtn = document.getElementById("mobile-menu-btn");
+    const syncDrawerLock = () => {
+        if (!sidebar) return;
+        document.body.classList.toggle("drawer-open", sidebar.classList.contains("open"));
+    };
+    const closeDrawer = () => {
+        if (!sidebar || !backdrop) return;
+        sidebar.classList.remove("open");
+        backdrop.classList.remove("open");
+        syncDrawerLock();
+    };
     if (menuBtn && sidebar && backdrop) {
         const toggle = () => {
             sidebar.classList.toggle("open");
             backdrop.classList.toggle("open");
+            syncDrawerLock();
         };
         menuBtn.addEventListener("click", toggle);
-        backdrop.addEventListener("click", toggle);
+        backdrop.addEventListener("click", closeDrawer);
     }
 
     // ------------------------------------------------------------------
@@ -132,14 +143,33 @@
     });
 
     // ------------------------------------------------------------------
-    // Modal Helpers
+    // Modal Helpers (automatic body scroll lock for ALL modals, including inline ones)
     // ------------------------------------------------------------------
+    function syncModalScrollLock() {
+        const anyOpen = Boolean(document.querySelector(".modal-overlay.open"));
+        document.body.classList.toggle("modal-open", anyOpen);
+    }
+
     function openModal(modal) {
-        if (modal) modal.classList.add("open");
+        if (modal) {
+            modal.classList.add("open");
+            syncModalScrollLock();
+        }
     }
 
     function closeModal(modal) {
-        if (modal) modal.classList.remove("open");
+        if (modal) {
+            modal.classList.remove("open");
+            syncModalScrollLock();
+        }
+    }
+
+    // Keep body scroll lock in sync even when page-specific scripts toggle .open directly
+    if (typeof MutationObserver !== "undefined") {
+        const modalObserver = new MutationObserver(syncModalScrollLock);
+        document.querySelectorAll(".modal-overlay").forEach((ov) => {
+            modalObserver.observe(ov, { attributes: true, attributeFilter: ["class"] });
+        });
     }
 
     document.addEventListener("click", (e) => {
@@ -163,6 +193,7 @@
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
             document.querySelectorAll(".modal-overlay.open").forEach(closeModal);
+            closeDrawer();
         }
     });
 
