@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 from datetime import date
+import html
 from io import BytesIO
 from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import tempfile
 from typing import Any
 
 from reportlab.graphics import renderPDF
@@ -17,6 +22,7 @@ from reportlab.pdfgen import canvas
 
 BASE_DIR = Path(__file__).resolve().parent
 LOGO_PATH = BASE_DIR / "static" / "img" / "f13-logo.png"
+CERTIFICATE_TEMPLATE_PATH = BASE_DIR / "templates" / "certificate_completion.html"
 
 NAVY = colors.HexColor("#0d2842")
 TEAL = colors.HexColor("#008b7b")
@@ -132,8 +138,153 @@ def _draw_signature(pdf: canvas.Canvas, cx: float, base_y: float, name: str, tit
     pdf.restoreState()
 
 
+def generate_unique_certificate_id(
+    existing_ids: set[str] | None = None,
+    year: int | None = None,
+) -> str:
+    """Generate a unique F13-{year}-{8-digit-random} certificate ID."""
+    cert_year = year or date.today().year
+    used = {str(item).strip().upper() for item in (existing_ids or set()) if str(item).strip()}
+    for _ in range(1000):
+        digits = 10_000_000 + secrets.randbelow(90_000_000)
+        candidate = f"F13-{cert_year}-{digits:08d}"
+        if candidate.upper() not in used:
+            return candidate
+    raise RuntimeError("Unable to allocate a unique certificate ID.")
+
+
+def _find_headless_browser() -> str | None:
+    candidates = [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        shutil.which("msedge"),
+        shutil.which("chrome"),
+        shutil.which("chromium"),
+    ]
+    for candidate in candidates:
+        if candidate and Path(candidate).exists():
+            return str(candidate)
+    return None
+
+
+def render_certificate_html(data: dict[str, Any]) -> str:
+    """Render the A4 landscape HTML certificate template with escaped variables."""
+    if not CERTIFICATE_TEMPLATE_PATH.exists():
+        raise FileNotFoundError(f"Certificate template not found: {CERTIFICATE_TEMPLATE_PATH}")
+    template = CERTIFICATE_TEMPLATE_PATH.read_text(encoding="utf-8")
+
+    intern_name = _clean(data.get("intern_name"), "Intern")
+    position = _clean(data.get("position"), "Intern")
+    start_date_raw = data.get("start_date")
+    end_date_raw = data.get("completion_date") or data.get("end_date")
+    start_date = _date_text(start_date_raw)
+    end_date = _date_text(end_date_raw)
+    duration = _clean(data.get("duration")) or _duration(start_date_raw, end_date_raw) or "Not specified"
+    reference_id = _clean(data.get("reference_id"), "F13-INT")
+    issue_date = _date_text(data.get("issue_date") or date.today().isoformat())
+    verification_url = _clean(data.get("verification_url")) or f"https://www.f13.tech/verify/{reference_id}"
+    if not (verification_url.startswith("https://") or verification_url.startswith("http://")):
+        verification_url = f"https://www.f13.tech/verify/{reference_id}"
+
+    replacements = {
+        "{{full_name}}": html.escape(intern_name, quote=True),
+        "{{role}}": html.escape(position, quote=True),
+        "{{start_date}}": html.escape(start_date, quote=True),
+        "{{end_date}}": html.escape(end_date, quote=True),
+        "{{duration}}": html.escape(duration, quote=True),
+        "{{certificate_id}}": html.escape(reference_id, quote=True),
+        "{{verification_url}}": html.escape(verification_url, quote=True),
+        "{{issue_date}}": html.escape(issue_date, quote=True),
+    }
+    rendered = template
+    for key, val in replacements.items():
+        rendered = rendered.replace(key, val)
+    return rendered
+
+
+def _render_html_to_pdf_edge(html_content: str) -> bytes | None:
+    """Render HTML to A4 landscape PDF bytes using headless Edge/Chrome."""
+    browser = _find_headless_browser()
+    if not browser:
+        return None
+    try:
+        with tempfile.TemporaryDirectory(prefix="f13_cert_") as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            html_file = tmp_path / "certificate.html"
+            pdf_file = tmp_path / "certificate.pdf"
+            user_data_dir = tmp_path / "edge_profile"
+            html_file.write_text(html_content, encoding="utf-8")
+            cmd = [
+                browser,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                f"--user-data-dir={user_data_dir}",
+                "--no-pdf-header-footer",
+                "--print-to-pdf-no-header",
+                f"--print-to-pdf={pdf_file}",
+                html_file.resolve().as_uri(),
+            ]
+            subprocess.run(cmd, check=False, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if pdf_file.exists() and pdf_file.stat().st_size > 0:
+                return pdf_file.read_bytes()
+    except Exception:
+        return None
+    return None
+
+
+def render_certificate_preview_png(data: dict[str, Any]) -> bytes | None:
+    """Render the A4 landscape HTML certificate template to a cropped PNG preview."""
+    browser = _find_headless_browser()
+    if not browser or not CERTIFICATE_TEMPLATE_PATH.exists():
+        return None
+    try:
+        html_content = render_certificate_html(data)
+        crop_css = (
+            "<style>html,body{width:297mm;height:210mm;margin:0!important;padding:0!important;"
+            "background:#fff!important;min-width:0!important;display:block!important;overflow:hidden!important;}"
+            ".certificate{box-shadow:none!important;}</style></head>"
+        )
+        html_content = html_content.replace("</head>", crop_css, 1)
+        with tempfile.TemporaryDirectory(prefix="f13_cert_png_") as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            html_file = tmp_path / "certificate.html"
+            png_file = tmp_path / "certificate.png"
+            user_data_dir = tmp_path / "edge_profile"
+            html_file.write_text(html_content, encoding="utf-8")
+            cmd = [
+                browser,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                f"--user-data-dir={user_data_dir}",
+                "--hide-scrollbars",
+                "--window-size=1123,794",
+                f"--screenshot={png_file}",
+                html_file.resolve().as_uri(),
+            ]
+            subprocess.run(cmd, check=False, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if png_file.exists() and png_file.stat().st_size > 0:
+                return png_file.read_bytes()
+    except Exception:
+        return None
+    return None
+
+
 def build_completion_certificate(data: dict[str, Any]) -> bytes:
-    """Create an A4 landscape certificate matching the F13 Technologies sample."""
+    """Create an A4 landscape certificate matching the F13 Technologies template."""
+    if CERTIFICATE_TEMPLATE_PATH.exists():
+        html_content = render_certificate_html(data)
+        edge_pdf = _render_html_to_pdf_edge(html_content)
+        if edge_pdf:
+            return edge_pdf
+    return _build_completion_certificate_reportlab(data)
+
+
+def _build_completion_certificate_reportlab(data: dict[str, Any]) -> bytes:
+    """Fallback ReportLab A4 landscape certificate."""
     width, height = landscape(A4)
     right_width = 232
     split_x = width - right_width

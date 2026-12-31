@@ -454,8 +454,8 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
         assert portal_token
         r_onboard_proc = client.get("/onboarding")
         assert "Processing (Sent to Intern)" in r_onboard_proc.text
-        assert "Copy Link" in r_onboard_proc.text
-        assert "Open Portal" in r_onboard_proc.text
+        assert "data-edit-active-profile" in r_onboard_proc.text
+        assert "data-view-active-profile" in r_onboard_proc.text
         doc_items = onboarding_store[0]["documents_json"]["items"]
         assert doc_items["offer_letter"]["edited"] is True
         assert "CUSTOM OFFER FOR RAHUL ONLY" in doc_items["offer_letter"]["body"]

@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
 from config import settings
 from offboarding_docs import (
     OFFBOARDING_DOC_TEMPLATES,
@@ -154,13 +156,19 @@ def get_offboarding_portal_progress(state: dict[str, Any] | None) -> dict[str, A
     cert_info = (state or {}).get("certificate_info") if isinstance((state or {}).get("certificate_info"), dict) else {}
     tok = str((state or {}).get("portal_token") or "")
     cert_exists = bool(cert_info.get("reference_id")) and bool(_cert_pdf_path(tok) and _cert_pdf_path(tok).exists())
+    hr_verified = bool((state or {}).get("hr_verified"))
+    handover_confirmed = bool((state or {}).get("handover_confirmed")) or hr_verified or cert_exists
     return {
         "total_docs": total_docs,
         "signed_count": signed_count,
         "all_signed": total_docs > 0 and signed_count >= total_docs,
         "submitted": submitted,
         "submitted_at": str(docs.get("submitted_at") or ""),
-        "hr_verified": bool((state or {}).get("hr_verified")),
+        "handover_confirmed": handover_confirmed,
+        "handover_confirmed_by": str((state or {}).get("handover_confirmed_by") or ""),
+        "handover_confirmed_at": str((state or {}).get("handover_confirmed_at") or ""),
+        "handover_notes": str((state or {}).get("handover_notes") or ""),
+        "hr_verified": hr_verified,
         "hr_verified_by": str((state or {}).get("hr_verified_by") or ""),
         "hr_verified_at": str((state or {}).get("hr_verified_at") or ""),
         "certificate_generated": cert_exists,
@@ -297,6 +305,30 @@ def send_offboarding_signing_email(
         sender=sender,
         note=note,
     )))
+    base_dir = Path(__file__).resolve().parent
+    templates_dir = base_dir / "templates"
+    if (templates_dir / "email_offboarding_signing.html").exists():
+        env = Environment(
+            loader=FileSystemLoader(str(templates_dir)),
+            autoescape=select_autoescape(["html", "xml"]),
+        )
+        first_name = (full_name or "").strip().split()[0] if (full_name or "").strip() else "there"
+        html_body = env.get_template("email_offboarding_signing.html").render(
+            first_name=first_name,
+            full_name=(full_name or "").strip(),
+            portal_url=portal_url,
+            note=(note or "").strip(),
+        )
+        msg.add_alternative(html_body, subtype="html")
+        html_part = msg.get_payload()[1]
+        logo_path = base_dir / "static" / "img" / "f13-logo.png"
+        if logo_path.exists():
+            html_part.add_related(
+                logo_path.read_bytes(),
+                maintype="image",
+                subtype="png",
+                cid="f13-brand-logo",
+            )
     try:
         if settings.smtp_port == 465:
             with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15) as server:

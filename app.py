@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import mimetypes
+import re
 import smtplib
 import time
 import uuid
@@ -44,13 +45,18 @@ from onboarding_portal import (
     save_portal_upload_file,
     validate_submission_details,
 )
-from offboarding_certificate import build_completion_certificate
+from offboarding_certificate import (
+    build_completion_certificate,
+    generate_unique_certificate_id,
+    render_certificate_preview_png,
+)
 from offboarding_docs import EXIT_CHECKLIST_ITEMS, OFFBOARDING_DOC_TEMPLATES
 from offboarding_portal import (
     build_offboarding_gmail_compose_url,
     create_or_get_offboarding_portal,
     find_offboarding_portal,
     get_offboarding_portal_progress,
+    list_all_offboarding_portals,
     load_offboarding_certificate_pdf,
     load_offboarding_portal_state,
     refresh_offboarding_docs_with_details,
@@ -2481,8 +2487,19 @@ def onboarding_page(request: Request) -> Response:
         c for c in candidates
         if (c.get("status") or "") == "processing" and not (c.get("portal_progress") or {}).get("submitted")
     ]
-    active_candidates = [c for c in candidates if (c.get("status") or "") == "active"]
-    active_interns_demo = not active_candidates
+    offboarded_candidate_ids: set[str] = set()
+    try:
+        for req in repo.list_offboarding_requests():
+            cid = str(req.get("candidate_id") or "")
+            if cid:
+                offboarded_candidate_ids.add(cid)
+    except Exception:
+        pass
+    active_candidates = [
+        c for c in candidates
+        if (c.get("status") or "") == "active" and str(c.get("id") or "") not in offboarded_candidate_ids
+    ]
+    active_interns_demo = not active_candidates and not offboarded_candidate_ids
     if active_interns_demo:
         active_candidates = [
             {
@@ -3683,10 +3700,8 @@ def offboarding_page(request: Request, q: str = "", status: str = "", view: str 
                 return RedirectResponse(url=f"/offboarding/{existing_request['id']}", status_code=303)
             selected_candidate_id = candidate_id
 
-    former_requests = [item for item in filtered_requests if item.get("status") == "completed"]
-    active_requests = [item for item in filtered_requests if item.get("status") != "completed"]
     base_url = str(request.base_url).rstrip("/")
-    for item in active_requests:
+    for item in filtered_requests:
         portal = find_offboarding_portal(
             candidate_id=str(item.get("candidate_id") or ""),
             request_id=str(item.get("id") or ""),
@@ -3708,6 +3723,12 @@ def offboarding_page(request: Request, q: str = "", status: str = "", view: str 
             item["portal_progress"] = {"total_docs": 4, "signed_count": 0, "all_signed": False, "submitted": False}
             item["gmail_compose_url"] = ""
 
+    def _is_offboarded(item: dict[str, Any]) -> bool:
+        return item.get("status") == "completed" or bool((item.get("portal_progress") or {}).get("certificate_generated"))
+
+    former_requests = [item for item in filtered_requests if _is_offboarded(item)]
+    active_requests = [item for item in filtered_requests if not _is_offboarded(item)]
+
     raw_compose = (request.query_params.get("compose_url") or "").strip()
     pending_compose_url = raw_compose if raw_compose.startswith("https://mail.google.com/") else ""
     pending_compose_to = (request.query_params.get("compose_to") or "").strip()
@@ -3721,7 +3742,7 @@ def offboarding_page(request: Request, q: str = "", status: str = "", view: str 
         "certificates": sum(item.get("status") in {"certificate_awaiting_review", "certificate_correction_requested", "certificate_approved", "certificate_sent", "completed"} for item in requests),
         "awaiting_review": sum(item.get("status") == "certificate_awaiting_review" for item in requests),
         "sent": sum(item.get("status") in {"certificate_sent", "completed"} for item in requests),
-        "completed": sum(item.get("status") == "completed" for item in requests),
+        "completed": len(former_requests),
     }
     return _render(request, "offboarding.html", {
         "page_title": "Offboarding",
@@ -4136,6 +4157,31 @@ def _certificate_data_for_request(record: dict[str, Any], reference_id: str, iss
     }
 
 
+def _collect_existing_certificate_ids(repo: Any) -> set[str]:
+    existing: set[str] = set()
+    try:
+        for item in list_all_offboarding_portals():
+            ref = str((item.get("certificate_info") or {}).get("reference_id") or "").strip()
+            if ref:
+                existing.add(ref.upper())
+    except Exception:
+        pass
+    try:
+        if repo and getattr(repo, "client", None):
+            rows = repo.client.table("offboarding_certificates").select("reference_id").execute().data or []
+            for row in rows:
+                ref = str((row or {}).get("reference_id") or "").strip()
+                if ref:
+                    existing.add(ref.upper())
+    except Exception:
+        pass
+    return existing
+
+
+def _allocate_unique_certificate_id(repo: Any, year: int | None = None) -> str:
+    return generate_unique_certificate_id(_collect_existing_certificate_ids(repo), year=year)
+
+
 @app.post("/offboarding/{request_id}/generate-certificate")
 async def offboarding_generate_certificate_submit(request: Request, request_id: str) -> RedirectResponse:
     _require_same_origin(request)
@@ -4157,9 +4203,10 @@ async def offboarding_generate_certificate_submit(request: Request, request_id: 
         cert = record.get("certificate")
         if cert and cert.get("status") != "correction_requested":
             raise CMSValidationError("A certificate has already been generated and is awaiting review.")
-        reference_id = cert.get("reference_id") if cert else f"F13-INT-{date.today().year}-{uuid.uuid4().hex[:8].upper()}"
+        reference_id = cert.get("reference_id") if cert else _allocate_unique_certificate_id(repo)
         version_number = int(cert.get("current_version", 0)) + 1 if cert else 1
         data = _certificate_data_for_request(record, reference_id, date.today().isoformat())
+        data["verification_url"] = f"{str(request.base_url).rstrip('/')}/verify/{reference_id}"
         pdf_bytes = build_completion_certificate(data)
         storage_path = f"{request_id}/{reference_id}-v{version_number}.pdf"
         repo.upload_offboarding_certificate(storage_path, pdf_bytes)
@@ -4405,15 +4452,133 @@ async def offboarding_send_signing_link(request: Request, request_id: str) -> Re
     )
 
 
+@app.post("/offboarding/{request_id}/confirm-handover")
+async def offboarding_confirm_handover(
+    request: Request,
+    request_id: str,
+    handover_notes: str = Form(""),
+) -> RedirectResponse:
+    """Confirm that the intern has completed handover before HR verification."""
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    access_role, perms, _ = _get_access(session, repo)
+    if not (access_role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/offboarding", "Only HR or Admin can confirm handover.", "error", session=session, refreshed=refreshed)
+
+    record = repo.get_offboarding_bundle(request_id)
+    if not record:
+        return _redirect_with_flash("/offboarding", "Offboarding request not found.", "error", session=session, refreshed=refreshed)
+
+    snap = dict(record.get("intern_snapshot") or {})
+    snap["last_working_day"] = record.get("last_working_day") or date.today().isoformat()
+    portal_state = create_or_get_offboarding_portal(
+        candidate_id=str(record.get("candidate_id") or ""),
+        request_id=request_id,
+        profile=snap,
+    )
+    token = str(portal_state.get("portal_token") or "")
+    notes = " ".join((handover_notes or "").split()).strip()
+    portal_state["handover_confirmed"] = True
+    portal_state["handover_confirmed_by"] = session.email
+    portal_state["handover_confirmed_at"] = datetime.now(timezone.utc).isoformat()
+    if notes:
+        portal_state["handover_notes"] = notes
+    save_offboarding_portal_state(token, portal_state)
+
+    if notes:
+        try:
+            repo.update_offboarding_request(request_id, {"handover_info": notes})
+        except Exception:
+            pass
+    try:
+        repo.add_offboarding_audit(request_id, session.email, "handover_confirmed", {"notes": notes})
+    except Exception:
+        pass
+    return _redirect_with_flash(
+        f"/offboarding/{request_id}",
+        "Handover marked as given. You can now verify the submitted documents.",
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/offboarding/{request_id}/verify-documents")
+async def offboarding_verify_documents(request: Request, request_id: str) -> RedirectResponse:
+    """Verify the intern's signed offboarding documents before certificate generation."""
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    access_role, perms, _ = _get_access(session, repo)
+    if not (access_role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/offboarding", "Only HR or Admin can verify offboarding documents.", "error", session=session, refreshed=refreshed)
+
+    record = repo.get_offboarding_bundle(request_id)
+    if not record:
+        return _redirect_with_flash("/offboarding", "Offboarding request not found.", "error", session=session, refreshed=refreshed)
+
+    snap = dict(record.get("intern_snapshot") or {})
+    snap["last_working_day"] = record.get("last_working_day") or date.today().isoformat()
+    portal_state = create_or_get_offboarding_portal(
+        candidate_id=str(record.get("candidate_id") or ""),
+        request_id=request_id,
+        profile=snap,
+    )
+    progress = get_offboarding_portal_progress(portal_state)
+    if not (progress["submitted"] or progress["all_signed"]):
+        return _redirect_with_flash(
+            f"/offboarding/{request_id}",
+            "Candidate has not signed and submitted the offboarding document yet.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+    if not progress["handover_confirmed"]:
+        return _redirect_with_flash(
+            f"/offboarding/{request_id}",
+            "Confirm handover given before verifying documents.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+
+    token = str(portal_state.get("portal_token") or "")
+    portal_state["hr_verified"] = True
+    portal_state["hr_verified_by"] = session.email
+    portal_state["hr_verified_at"] = datetime.now(timezone.utc).isoformat()
+    save_offboarding_portal_state(token, portal_state)
+    try:
+        repo.add_offboarding_audit(request_id, session.email, "hr_verified_documents", {})
+    except Exception:
+        pass
+    return _redirect_with_flash(
+        f"/offboarding/{request_id}",
+        "Documents verified! Review candidate details below to generate the certificate.",
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
 @app.post("/offboarding/{request_id}/verify-and-generate-certificate")
-async def offboarding_verify_and_generate_certificate(request: Request, request_id: str) -> RedirectResponse:
+async def offboarding_verify_and_generate_certificate(
+    request: Request,
+    request_id: str,
+    full_name: str = Form(""),
+    role: str = Form(""),
+    start_date: str = Form(""),
+    end_date: str = Form(""),
+) -> RedirectResponse:
     """HR verifies the candidate's signed offboarding document and generates their Certificate of Completion."""
     _require_same_origin(request)
     session, repo, refreshed = _resolve_auth(request)
     if not session or not repo:
         return _redirect_to_login("Your session expired. Please sign in again.", "error")
-    role, perms, _ = _get_access(session, repo)
-    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+    access_role, perms, _ = _get_access(session, repo)
+    if not (access_role in {"admin", "hr"} or perms.get("can_manage_staff")):
         return _redirect_with_flash("/offboarding", "Only HR or Admin can verify and generate certificates.", "error", session=session, refreshed=refreshed)
 
     record = repo.get_offboarding_bundle(request_id)
@@ -4436,21 +4601,57 @@ async def offboarding_verify_and_generate_certificate(request: Request, request_
             session=session,
             refreshed=refreshed,
         )
+    if not progress["handover_confirmed"]:
+        return _redirect_with_flash(
+            f"/offboarding/{request_id}",
+            "Confirm handover given before verifying documents.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+    if not progress["hr_verified"]:
+        return _redirect_with_flash(
+            f"/offboarding/{request_id}",
+            "Verify the signed documents before generating the certificate.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
 
     token = str(portal_state.get("portal_token") or "")
-    candidate_name = str(portal_state.get("full_name") or snap.get("full_name") or "Intern").strip()
-    role_name = str(snap.get("position") or "Intern").strip()
+    existing_cert = portal_state.get("certificate_info") or {}
+    candidate_name = " ".join((full_name or "").split()).strip() or str(existing_cert.get("intern_name") or portal_state.get("full_name") or snap.get("full_name") or "Intern").strip()
+    role_name = " ".join((role or "").split()).strip() or str(existing_cert.get("position") or snap.get("position") or "Intern").strip()
+    start_val = (start_date or "").strip() or str(existing_cert.get("start_date") or snap.get("joining_date") or "").strip()
+    end_val = (end_date or "").strip() or str(existing_cert.get("completion_date") or record.get("last_working_day") or date.today().isoformat()).strip()
+
+    try:
+        if start_val:
+            start_val = _valid_iso_date(start_val, "Starting date", required=True)
+        if end_val:
+            end_val = _valid_iso_date(end_val, "End date", required=True)
+        if start_val and end_val and end_val < start_val:
+            raise CMSValidationError("End date cannot be earlier than starting date.")
+    except CMSValidationError as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
     issue_date_iso = date.today().isoformat()
-    reference_id = str((portal_state.get("certificate_info") or {}).get("reference_id") or "").strip() or uuid.uuid4().hex[:6]
+    existing_ref = str(existing_cert.get("reference_id") or "").strip()
+    if re.fullmatch(r"F13-\d{4}-\d{8}", existing_ref, flags=re.IGNORECASE):
+        reference_id = existing_ref.upper()
+    else:
+        reference_id = _allocate_unique_certificate_id(repo)
+    verification_url = f"{str(request.base_url).rstrip('/')}/verify/{reference_id}"
 
     cert_data = {
         "intern_name": candidate_name,
         "position": role_name,
         "department": str(snap.get("department") or "").strip(),
-        "start_date": str(snap.get("joining_date") or "").strip(),
-        "completion_date": str(record.get("last_working_day") or issue_date_iso).strip(),
-        "duration": str(snap.get("duration") or "").strip(),
+        "start_date": start_val,
+        "completion_date": end_val,
+        "duration": "",
         "reference_id": reference_id,
+        "verification_url": verification_url,
         "issue_date": issue_date_iso,
         "signatory_name": "Kartik Kharbanda",
         "signatory_title": "Co-founder & Director",
@@ -4458,11 +4659,25 @@ async def offboarding_verify_and_generate_certificate(request: Request, request_
     pdf_bytes = build_completion_certificate(cert_data)
     save_offboarding_certificate_pdf(token, pdf_bytes)
 
+    portal_state["full_name"] = candidate_name
     portal_state["hr_verified"] = True
     portal_state["hr_verified_by"] = session.email
     portal_state["hr_verified_at"] = datetime.now(timezone.utc).isoformat()
     portal_state["certificate_info"] = cert_data
     save_offboarding_portal_state(token, portal_state)
+
+    try:
+        updated_snap = dict(snap)
+        updated_snap["full_name"] = candidate_name
+        updated_snap["position"] = role_name
+        if start_val:
+            updated_snap["joining_date"] = start_val
+        repo.update_offboarding_request(
+            request_id,
+            {"intern_snapshot": updated_snap, "last_working_day": end_val, "status": "completed"},
+        )
+    except Exception:
+        pass
 
     try:
         repo.add_offboarding_audit(request_id, session.email, "hr_verified_certificate_generated", {"reference_id": reference_id})
@@ -4502,8 +4717,75 @@ def offboarding_portal_certificate_file(request: Request, request_id: str, mode:
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'{disposition}; filename="F13-Certificate-{ref}.pdf"'},
+        headers={
+            "Content-Disposition": f'{disposition}; filename="F13-Certificate-{ref}.pdf"',
+            "Cache-Control": "no-store, max-age=0",
+        },
     )
+
+
+@app.get("/verify/{certificate_id}", response_class=HTMLResponse)
+def verify_certificate_page(certificate_id: str) -> HTMLResponse:
+    """Public verification endpoint for F13 completion certificates."""
+    target = certificate_id.strip().upper()
+    cert_info: dict[str, Any] | None = None
+    for item in list_all_offboarding_portals():
+        info = item.get("certificate_info") or {}
+        if str(info.get("reference_id") or "").strip().upper() == target:
+            cert_info = info
+            break
+    if not cert_info:
+        return HTMLResponse(
+            f"""<!doctype html><html><head><meta charset="utf-8"><title>Certificate Verification | F13 Technologies</title>
+            <style>body{{font-family:Helvetica,Arial,sans-serif;background:#f4f8f8;color:#13242a;display:flex;justify-content:center;padding:48px 16px}}
+            .card{{max-width:520px;width:100%;background:#fff;border:1px solid #d5e4e3;border-radius:16px;padding:32px;text-align:center;box-shadow:0 12px 32px rgba(19,36,42,.08)}}</style></head>
+            <body><div class="card"><h2 style="margin:0 0 8px">Certificate Not Found</h2>
+            <p style="color:#52676d;margin:0">No verified F13 Technologies certificate matched ID <strong>{html.escape(target)}</strong>.</p></div></body></html>""",
+            status_code=404,
+        )
+    name = html.escape(str(cert_info.get("intern_name") or ""))
+    role_name = html.escape(str(cert_info.get("position") or ""))
+    start_s = html.escape(str(cert_info.get("start_date") or ""))
+    end_s = html.escape(str(cert_info.get("completion_date") or ""))
+    issued_s = html.escape(str(cert_info.get("issue_date") or ""))
+    ref_s = html.escape(str(cert_info.get("reference_id") or target))
+    return HTMLResponse(
+        f"""<!doctype html><html><head><meta charset="utf-8"><title>Verified Certificate {ref_s} | F13 Technologies</title>
+        <style>body{{font-family:Helvetica,Arial,sans-serif;background:#eef6f5;color:#13242a;display:flex;justify-content:center;padding:48px 16px}}
+        .card{{max-width:560px;width:100%;background:#fff;border:1px solid #d5e4e3;border-top:5px solid #4c979a;border-radius:16px;padding:32px;box-shadow:0 12px 32px rgba(19,36,42,.08)}}
+        .badge{{display:inline-block;background:#dcfce7;color:#166534;font-weight:700;font-size:12px;padding:4px 10px;border-radius:999px;margin-bottom:14px}}
+        .row{{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eef6f5;font-size:14px}}
+        .lbl{{color:#52676d}}.val{{font-weight:700;text-align:right}}</style></head>
+        <body><div class="card"><span class="badge">VERIFIED F13 TECHNOLOGIES CERTIFICATE</span>
+        <h2 style="margin:0 0 6px">{name}</h2><p style="margin:0 0 20px;color:#4c979a;font-weight:600">{role_name}</p>
+        <div class="row"><span class="lbl">Certificate ID</span><span class="val">{ref_s}</span></div>
+        <div class="row"><span class="lbl">Period of Association</span><span class="val">{start_s} to {end_s}</span></div>
+        <div class="row"><span class="lbl">Issue Date</span><span class="val">{issued_s}</span></div>
+        <div class="row" style="border-bottom:none"><span class="lbl">Issuing Entity</span><span class="val">FXIII Enhance Private Limited</span></div>
+        </div></body></html>"""
+    )
+
+
+@app.get("/verify/{certificate_id}/download")
+def verify_certificate_download(certificate_id: str) -> Response:
+    """Public download endpoint for an issued F13 completion certificate PDF."""
+    target = certificate_id.strip().upper()
+    for item in list_all_offboarding_portals():
+        info = item.get("certificate_info") or {}
+        if str(info.get("reference_id") or "").strip().upper() == target:
+            tok = str(item.get("portal_token") or "")
+            pdf_bytes = load_offboarding_certificate_pdf(tok) if tok else None
+            if pdf_bytes:
+                ref = str(info.get("reference_id") or target)
+                return Response(
+                    content=pdf_bytes,
+                    media_type="application/pdf",
+                    headers={
+                        "Content-Disposition": f'attachment; filename="F13-Certificate-{ref}.pdf"',
+                        "Cache-Control": "no-store, max-age=0",
+                    },
+                )
+    raise HTTPException(status_code=404, detail="Certificate PDF not found.")
 
 
 @app.post("/offboarding/{request_id}/send-portal-certificate")
@@ -4545,15 +4827,61 @@ async def offboarding_send_portal_certificate(request: Request, request_id: str)
     msg["Subject"] = f"Certificate of Completion | F13 Technologies ({ref})"
     msg["From"] = sender
     msg["To"] = to_email
+    start_raw = str(cert_info.get("start_date") or snap.get("joining_date") or "").strip()
+    end_raw = str(cert_info.get("completion_date") or (record or {}).get("last_working_day") or "").strip()
+    period_str = f"{start_raw} to {end_raw}" if start_raw and end_raw else (end_raw or start_raw or "Completed")
+    issue_str = str(cert_info.get("issue_date") or date.today().isoformat()).strip()
+    verify_url = str(cert_info.get("verification_url") or f"{str(request.base_url).rstrip('/')}/verify/{ref}").strip()
+    download_url = f"{str(request.base_url).rstrip('/')}/verify/{ref}/download"
+
     msg.set_content(
         f"Dear {first_name},\n\n"
         f"Congratulations on completing your tenure as {role_name} at F13 Technologies!\n\n"
         f"Please find your official Certificate of Completion (Cert No: {ref}) attached to this email.\n\n"
+        f"Download certificate: {download_url}\n\n"
         "We thank you for your contributions and wish you all the best in your future endeavours.\n\n"
         "Warm regards,\n"
         "People & Culture Team\n"
         "F13 Technologies"
     )
+    html_body = templates.get_template("email_certificate_completion.html").render(
+        first_name=first_name,
+        full_name=intern_name,
+        role=role_name,
+        certificate_id=ref,
+        period=period_str,
+        issue_date=issue_str,
+        verification_url=verify_url,
+        download_url=download_url,
+    )
+    msg.add_alternative(html_body, subtype="html")
+    html_part = msg.get_payload()[1]
+    logo_path = STATIC_DIR / "img" / "f13-logo.png"
+    if logo_path.exists():
+        html_part.add_related(
+            logo_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid="f13-brand-logo",
+        )
+    preview_png = render_certificate_preview_png(
+        {
+            "intern_name": intern_name,
+            "position": role_name,
+            "start_date": start_raw,
+            "completion_date": end_raw,
+            "reference_id": ref,
+            "issue_date": issue_str,
+            "verification_url": verify_url,
+        }
+    )
+    if preview_png:
+        html_part.add_related(
+            preview_png,
+            maintype="image",
+            subtype="png",
+            cid="f13-certificate-preview",
+        )
     msg.add_attachment(
         pdf_bytes,
         maintype="application",
@@ -4576,6 +4904,10 @@ async def offboarding_send_portal_certificate(request: Request, request_id: str)
     portal_state["certificate_sent"] = True
     portal_state["certificate_sent_at"] = datetime.now(timezone.utc).isoformat()
     save_offboarding_portal_state(token, portal_state)
+    try:
+        repo.update_offboarding_request(request_id, {"status": "completed"})
+    except Exception:
+        pass
     return _redirect_with_flash(
         f"/offboarding/{request_id}",
         f"Certificate {ref} emailed from {sender} to {to_email}!",
@@ -4680,6 +5012,72 @@ async def offboarding_portal_sign_doc(
     return RedirectResponse(url=f"/offboarding/portal/{token}?msg=Document+signed+successfully&cat=success", status_code=303)
 
 
+def _send_offboarding_submitted_email(to_email: str, full_name: str) -> tuple[bool, str]:
+    """Send the styled HTML offboarding submission confirmation email to the candidate."""
+    recipient = (to_email or "").strip()
+    if not recipient or not settings.has_smtp:
+        return False, "SMTP_PASS / GMAIL_APP_PASSWORD not set in .env"
+
+    sender = settings.smtp_from or settings.smtp_user or settings.gmail_sender_email
+    msg = EmailMessage()
+    msg["Subject"] = "Offboarding Submission | F13 Technologies"
+    msg["From"] = sender
+    msg["To"] = recipient
+    msg.set_content(
+        "\n".join([
+            f"Hi {(full_name or '').strip() or 'there'},",
+            "",
+            "Offboarding submitted",
+            "Wishing you success in your journey to greater heights.",
+            "",
+            "Thank you for submitting your offboarding details. We have received your information successfully.",
+            "Thank you for being part of F13 Technologies. We appreciate your time and contributions.",
+            "",
+            "What happens next?",
+            "Our People & Culture team will review your submission and contact you regarding any remaining handover, "
+            "applicable asset returns and clearance formalities. Submission does not confirm that all exit "
+            "formalities or final settlement are complete.",
+            "",
+            "F13 Technologies • People & Culture",
+        ])
+    )
+    html_body = templates.get_template("email_offboarding_submitted.html").render(
+        full_name=(full_name or "").strip(),
+    )
+    msg.add_alternative(html_body, subtype="html")
+    html_part = msg.get_payload()[1]
+    logo_path = STATIC_DIR / "img" / "f13-logo.png"
+    farewell_path = STATIC_DIR / "img" / "f13-offboarding-farewell.png"
+    if logo_path.exists():
+        html_part.add_related(
+            logo_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid="f13-brand-logo",
+        )
+    if farewell_path.exists():
+        html_part.add_related(
+            farewell_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid="f13-offboarding-farewell",
+        )
+
+    try:
+        if settings.smtp_port == 465:
+            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+                server.starttls()
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(msg)
+        return True, ""
+    except Exception as exc:
+        return False, str(exc)
+
+
 @app.post("/offboarding/portal/{token}/submit")
 async def offboarding_portal_submit(request: Request, token: str) -> RedirectResponse:
     state = load_offboarding_portal_state(token)
@@ -4729,6 +5127,10 @@ async def offboarding_portal_submit(request: Request, token: str) -> RedirectRes
         f"Offboarding Documents Signed — {state.get('full_name', 'Intern')}",
         f"{state.get('full_name', 'An intern')} ({state.get('email', '')}) has signed and submitted all 4 offboarding documents.\n"
         f"Contact: {phone}\nAddress: {address}\nDOB: {dob}",
+    )
+    _send_offboarding_submitted_email(
+        state.get("email", ""),
+        state.get("full_name", ""),
     )
     return RedirectResponse(url=f"/offboarding/portal/{token}", status_code=303)
 

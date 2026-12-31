@@ -25,14 +25,22 @@
 </div>
 
 <div class="offdetail-timeline card">
-    {% set stages = [('pending_admin','Submitted to Admin'),('clearance_in_progress','Clearance'),('final_verification','Final verification'),('certificate_awaiting_review','Certificate review'),('certificate_approved','Certificate approved'),('certificate_sent','Certificate sent'),('completed','Completed')] %}
-    {% for stage,label in stages %}<div class="offdetail-stage {% if record.status == stage or (record.status == 'needs_hr_revision' and stage == 'pending_admin') or (record.status == 'certificate_correction_requested' and stage == 'certificate_awaiting_review') %}current{% elif loop.index < 2 and record.status not in ('draft','needs_hr_revision') or (stage == 'clearance_in_progress' and record.status in ('final_verification','certificate_awaiting_review','certificate_correction_requested','certificate_approved','certificate_sent','completed')) or (stage == 'final_verification' and record.status in ('certificate_awaiting_review','certificate_correction_requested','certificate_approved','certificate_sent','completed')) or (stage == 'certificate_awaiting_review' and record.status in ('certificate_approved','certificate_sent','completed')) or (stage == 'certificate_approved' and record.status in ('certificate_sent','completed')) or (stage == 'certificate_sent' and record.status == 'completed') %}done{% endif %}><i></i><span>{{ label }}</span></div>{% endfor %}
+    {% set doc_done = portal_progress.submitted or portal_progress.all_signed %}
+    {% set handover_done = portal_progress.handover_confirmed %}
+    {% set verified_done = portal_progress.hr_verified or portal_progress.certificate_generated %}
+    {% set cert_done = portal_progress.certificate_generated %}
+    <div class="offdetail-stage done"><i></i><span>1. Initiated</span></div>
+    <div class="offdetail-stage {% if doc_done %}done{% else %}current{% endif %}"><i></i><span>2. Document Submission</span></div>
+    <div class="offdetail-stage {% if handover_done %}done{% elif doc_done %}current{% endif %}"><i></i><span>3. Handover Given</span></div>
+    <div class="offdetail-stage {% if verified_done %}done{% elif handover_done %}current{% endif %}"><i></i><span>4. Verified</span></div>
+    <div class="offdetail-stage {% if cert_done %}done{% elif verified_done %}current{% endif %}"><i></i><span>5. Certificate Generation</span></div>
 </div>
 
 {% if record.admin_feedback %}<div class="alert alert-warning" role="alert"><strong>Admin feedback:</strong> {{ record.admin_feedback }}</div>{% endif %}
 
+{% set show_draft_editor = (record.status == 'needs_hr_revision') or (record.status == 'draft' and not portal_url) %}
 <div class="offdetail-grid">
-    <section class="card offdetail-panel">
+    <section class="card offdetail-panel" {% if not show_draft_editor %}style="grid-column:1/-1;"{% endif %}>
         <div class="card-header"><div><h2 class="card-title">Intern &amp; exit details</h2><p class="card-subtitle">Profile captured from onboarding and HR's exit request.</p></div></div>
         <div class="offdetail-facts">
             <div><span>Registered email</span><strong>{{ intern.get('email','—') }}</strong></div><div><span>Intern ID</span><strong>{{ intern.get('employee_id','—') }}</strong></div>
@@ -47,7 +55,7 @@
         </div>
     </section>
 
-    {% if record.status in ('draft','needs_hr_revision') %}
+    {% if show_draft_editor %}
     <section class="card offdetail-panel">
         <div class="card-header"><div><h2 class="card-title">{% if record.status == 'draft' %}Offboarding draft{% else %}Revise request{% endif %}</h2><p class="card-subtitle">Update the request and submit it to Admin when ready.</p></div></div>
         <form method="post" action="/offboarding/{{ record.id }}/update" class="offdetail-edit-form">
@@ -75,12 +83,25 @@
         <div class="card-header">
             <div>
                 <h2 class="card-title">Offboarding Signing Portal &amp; Document</h2>
-                <p class="card-subtitle">Send the tokenized signing link to {{ intern.get('email', 'the intern') }} so they can review and digitally sign the offboarding PDF document.</p>
+                <p class="card-subtitle">
+                    {% if not (portal_progress.submitted or portal_progress.all_signed) %}
+                    Step 2 · Send the tokenized signing link to {{ intern.get('email', 'the intern') }} so they can review and digitally sign the offboarding PDF document.
+                    {% elif not portal_progress.handover_confirmed %}
+                    Step 3 · Candidate has signed &amp; submitted the document. Confirm handover given to proceed.
+                    {% elif not portal_progress.hr_verified %}
+                    Step 4 · Handover confirmed. Review and verify the signed document to unlock certificate generation.
+                    {% elif not portal_progress.certificate_generated %}
+                    Step 5 · Documents verified. Generate the Certificate of Completion below.
+                    {% else %}
+                    All steps complete · Certificate generated for {{ intern.get('full_name', 'the intern') }}.
+                    {% endif %}
+                </p>
             </div>
             <span class="badge {% if portal_progress.submitted %}badge-published{% elif portal_progress.all_signed %}badge-type-button{% else %}badge-draft{% endif %}">
                 {{ portal_progress.signed_count }}/{{ portal_progress.total_docs }} Signed{% if portal_progress.submitted %} · Submitted{% endif %}
             </span>
         </div>
+        {% if not (portal_progress.submitted or portal_progress.all_signed) %}
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
             <form method="post" action="/offboarding/{{ record.id }}/send-signing-link" style="display:inline;">
                 <button type="submit" class="btn btn-primary btn-sm">Send / Resend Signing Link to Intern</button>
@@ -91,6 +112,7 @@
             {% endif %}
             <a href="{{ portal_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open Signing Portal</a>
         </div>
+        {% endif %}
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
             {% for dk, dinfo in pdocs.items() %}
             {% set dsig = psigs.get(dk) if psigs else None %}
@@ -102,27 +124,93 @@
         </div>
 
         {% if portal_progress.submitted or portal_progress.all_signed %}
-        <div style="margin-top:14px;padding:14px;border:1px solid #bbf7d0;border-radius:10px;background:#f0fdf4;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div style="margin-top:14px;padding:16px;border:1px solid #bbf7d0;border-radius:10px;background:#f0fdf4;">
             {% if portal_progress.certificate_generated %}
             {% set cinfo = portal_progress.certificate_info or {} %}
-            <div>
-                <strong style="color:#166534;display:block;font-size:13.5px;">Verified by HR · Certificate Generated ({{ cinfo.get('reference_id', '') }})</strong>
-                <span style="color:#15803d;font-size:12.5px;">Candidate: {{ cinfo.get('intern_name', intern.get('full_name', '')) }} · Role: {{ cinfo.get('position', intern.get('position', '')) }} · Issued: {{ cinfo.get('issue_date', '') }}</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <div>
+                    <strong style="color:#166534;display:block;font-size:13.5px;">Verified by HR · Certificate Generated ({{ cinfo.get('reference_id', '') }})</strong>
+                    <span style="color:#15803d;font-size:12.5px;">Candidate: {{ cinfo.get('intern_name', intern.get('full_name', '')) }} · Role: {{ cinfo.get('position', intern.get('position', '')) }} · {{ cinfo.get('start_date', '') }} to {{ cinfo.get('completion_date', '') }} · Issued: {{ cinfo.get('issue_date', '') }}</span>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <a href="/offboarding/{{ record.id }}/portal-certificate/preview" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Preview Certificate PDF</a>
+                    <a href="/offboarding/{{ record.id }}/portal-certificate/download" class="btn btn-secondary btn-sm">Download Certificate PDF</a>
+                    <form method="post" action="/offboarding/{{ record.id }}/send-portal-certificate" style="display:inline;">
+                        <button type="submit" class="btn btn-primary btn-sm">{% if portal_progress.certificate_sent %}Resend Certificate to Intern{% else %}Send Certificate to Intern{% endif %}</button>
+                    </form>
+                </div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <a href="/offboarding/{{ record.id }}/portal-certificate/preview" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Preview Certificate PDF</a>
-                <a href="/offboarding/{{ record.id }}/portal-certificate/download" class="btn btn-secondary btn-sm">Download Certificate PDF</a>
-                <form method="post" action="/offboarding/{{ record.id }}/send-portal-certificate" style="display:inline;">
-                    <button type="submit" class="btn btn-primary btn-sm">{% if portal_progress.certificate_sent %}Resend Certificate to Intern{% else %}Send Certificate to Intern{% endif %}</button>
+            <details style="margin-top:12px;">
+                <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:#166534;">Edit Certificate Details &amp; Regenerate</summary>
+                <form method="post" action="/offboarding/{{ record.id }}/verify-and-generate-certificate" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;">
+                    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1e293b;">
+                        Candidate Name
+                        <input type="text" name="full_name" required value="{{ cinfo.get('intern_name', portal_state.full_name or intern.get('full_name', '')) }}" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </label>
+                    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1e293b;">
+                        Role
+                        <input type="text" name="role" required value="{{ cinfo.get('position', intern.get('position', '')) }}" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </label>
+                    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1e293b;">
+                        Starting Date
+                        <input type="date" name="start_date" required value="{{ (cinfo.get('start_date') or intern.get('joining_date') or '')[:10] }}" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </label>
+                    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1e293b;">
+                        End Date
+                        <input type="date" name="end_date" required value="{{ (cinfo.get('completion_date') or record.last_working_day or '')[:10] }}" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </label>
+                    <div>
+                        <button type="submit" class="btn btn-secondary btn-sm">Update &amp; Regenerate</button>
+                    </div>
+                </form>
+            </details>
+            {% elif not portal_progress.handover_confirmed %}
+            <div style="margin-bottom:10px;">
+                <strong style="color:#166534;display:block;font-size:13.5px;">Step 3 · Confirm Handover Given</strong>
+                <span style="color:#15803d;font-size:12.5px;">Candidate has signed &amp; submitted the offboarding documents. Confirm that handover has been given before verifying.</span>
+            </div>
+            <form method="post" action="/offboarding/{{ record.id }}/confirm-handover" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
+                <label style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1e293b;">
+                    Handover Notes (Optional)
+                    <input type="text" name="handover_notes" value="{{ portal_progress.handover_notes or record.handover_info or '' }}" placeholder="e.g. Laptop, ID card, and project KT handed over" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                </label>
+                <button type="submit" class="btn btn-primary btn-sm">Confirm Handover Given</button>
+            </form>
+            {% elif not portal_progress.hr_verified %}
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <div>
+                    <strong style="color:#166534;display:block;font-size:13.5px;">Step 4 · Verify Documents &amp; Details</strong>
+                    <span style="color:#15803d;font-size:12.5px;">Handover confirmed{% if portal_progress.handover_confirmed_by %} by {{ portal_progress.handover_confirmed_by }}{% endif %}. Verify the signed documents to unlock Certificate Generation.</span>
+                </div>
+                <form method="post" action="/offboarding/{{ record.id }}/verify-documents" style="display:inline;">
+                    <button type="submit" class="btn btn-primary btn-sm">Verify &amp; Proceed to Certificate</button>
                 </form>
             </div>
             {% else %}
-            <div>
-                <strong style="color:#166534;display:block;font-size:13.5px;">Candidate has signed &amp; submitted the offboarding document</strong>
-                <span style="color:#15803d;font-size:12.5px;">Verify the signed document and generate the Certificate of Completion for {{ portal_state.full_name or intern.get('full_name', 'the intern') }}.</span>
+            <div style="margin-bottom:12px;">
+                <strong style="color:#166534;display:block;font-size:13.5px;">Step 5 · Certificate Generation</strong>
+                <span style="color:#15803d;font-size:12.5px;">Documents verified{% if portal_progress.hr_verified_by %} by {{ portal_progress.hr_verified_by }}{% endif %}. Review or edit the candidate's name, role, starting date, and end date below to generate the Certificate of Completion.</span>
             </div>
-            <form method="post" action="/offboarding/{{ record.id }}/verify-and-generate-certificate" style="display:inline;">
-                <button type="submit" class="btn btn-primary btn-sm">Verify &amp; Generate Certificate</button>
+            <form method="post" action="/offboarding/{{ record.id }}/verify-and-generate-certificate" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;">
+                <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1e293b;">
+                    Candidate Name
+                    <input type="text" name="full_name" required value="{{ portal_state.full_name or intern.get('full_name', '') }}" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                </label>
+                <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1e293b;">
+                    Role
+                    <input type="text" name="role" required value="{{ intern.get('position', '') }}" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                </label>
+                <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1e293b;">
+                    Starting Date
+                    <input type="date" name="start_date" required value="{{ (intern.get('joining_date') or '')[:10] }}" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                </label>
+                <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1e293b;">
+                    End Date
+                    <input type="date" name="end_date" required value="{{ (record.last_working_day or '')[:10] }}" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                </label>
+                <div>
+                    <button type="submit" class="btn btn-primary btn-sm">Generate Certificate</button>
+                </div>
             </form>
             {% endif %}
         </div>

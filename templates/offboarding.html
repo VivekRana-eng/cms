@@ -79,6 +79,17 @@
     {% endfor %}</tbody></table></div>
     {% else %}<div class="empty-state"><h3>No offboarding requests yet</h3><p>Start a request for an active intern when their internship is ending.</p></div>{% endif %}
 </div>
+
+{% if former_requests %}
+<div class="card" style="margin-top:18px;">
+    <div class="card-header"><div><h2 class="card-title">Offboarded</h2><p class="card-subtitle">Interns whose offboarding is complete and certificate has been generated.</p></div></div>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Intern</th><th>Department / role</th><th>Last working day</th><th>Certificate</th><th>Status</th><th></th></tr></thead><tbody>
+    {% for item in former_requests %}{% set profile = item.intern_snapshot or {} %}{% set cert = item.get('certificate') or {} %}{% set pcert = (item.portal_progress or {}).get('certificate_info') or {} %}
+    {% set ref_id = cert.get('reference_id') or pcert.get('reference_id') %}
+    <tr><td><strong>{{ profile.get('full_name','Intern') }}</strong><div class="post-slug">{{ profile.get('email','') }}</div></td><td>{{ profile.get('department','—') }}<div class="post-slug">{{ profile.get('position','') }}</div></td><td>{{ item.last_working_day or '—' }}</td><td>{% if ref_id %}<span class="badge badge-published">{{ ref_id }}</span>{% else %}—{% endif %}</td><td><span class="badge badge-published">Offboarded</span></td><td style="white-space:nowrap;text-align:right;"><a class="btn btn-secondary btn-sm" href="/offboarding/{{ item.id }}">View record</a></td></tr>
+    {% endfor %}</tbody></table></div>
+</div>
+{% endif %}
 {% endif %}
 
 {% if view != 'former' %}

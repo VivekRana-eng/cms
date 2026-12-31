@@ -282,19 +282,13 @@
                             {% endif %}
                         </td>
                         <td>
-                            <div class="row-actions">
-                                {% if c.portal_url %}
-                                <button type="button" class="btn btn-secondary btn-sm" data-copy-portal-link="{{ c.portal_url }}">Copy Link</button>
-                                {% if c.gmail_compose_url %}
-                                <a href="{{ c.gmail_compose_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Send via Gmail</a>
-                                {% endif %}
-                                <a href="{{ c.portal_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Portal</a>
-                                {% else %}
-                                <form action="/onboarding/{{ c.id }}/send-link" method="post" style="display:inline;">
-                                    <button type="submit" class="btn btn-primary btn-sm">Send Link</button>
-                                </form>
-                                {% endif %}
-                                <button type="button" class="btn btn-danger-soft btn-sm" data-confirm-delete data-action="/onboarding/{{ c.id }}/delete" data-title="Remove intern?" data-message="Remove &ldquo;{{ c.full_name }}&rdquo; from onboarding list?">Remove</button>
+                            <div class="row-actions profile-action-box">
+                                <button type="button" class="btn btn-ghost btn-icon btn-sm" data-edit-active-profile="{{ c.id }}" title="Edit intern" aria-label="Edit {{ c.full_name }}">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-icon btn-sm" data-view-active-profile="{{ c.id }}" title="View intern" aria-label="View {{ c.full_name }}">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                </button>
                             </div>
                         </td>
                     </tr>
@@ -1222,27 +1216,32 @@
 {% for dk, dv in doc_items.items() %}
     {% set is_signed = doc_sigs.get(dk) and doc_sigs.get(dk).get('signed_name') %}
     {% set _ = docs_list.append({
-        "label": (dv.short_title or dk) ~ (" ✓ Signed" if is_signed else (" *" if dv.edited else "")),
+        "label": dv.short_title or dk,
+        "status_text": "Signed" if is_signed else ("Edited" if dv.edited else "Pending"),
         "url": ("/onboarding/portal/" ~ c.portal_token ~ "/doc/" ~ dk) if c.portal_token else ("/onboarding/" ~ c.id ~ "/doc/" ~ dk),
-        "kind": "signed" if is_signed else ("edited" if dv.edited else "default")
+        "kind": "signed" if is_signed else ("edited" if dv.edited else "default"),
+        "group": "signed_doc"
     }) %}
 {% endfor %}
 {% for uf in doc_uploads %}
     {% set _ = docs_list.append({
-        "label": (uf.doc_type or "Upload") ~ ": " ~ (uf.name or "File"),
+        "label": uf.doc_type or "Upload",
+        "file_name": uf.name or "File",
         "url": uf.url,
-        "kind": "signed"
+        "kind": "signed",
+        "group": "uploaded_doc"
     }) %}
 {% endfor %}
 {% if (c.documents_json or {}).get('include_poster') %}
-    {% set _ = docs_list.append({"label": "Joining Poster", "url": joining_poster_url, "kind": "default"}) %}
+    {% set _ = docs_list.append({"label": "Joining Poster", "status_text": "Poster", "url": joining_poster_url, "kind": "default", "group": "extra"}) %}
 {% endif %}
 {% if c.sent_doc_url %}
-    {% set _ = docs_list.append({"label": c.sent_doc_name or "Attachment", "url": c.sent_doc_url, "kind": "default"}) %}
+    {% set _ = docs_list.append({"label": c.sent_doc_name or "Attachment", "status_text": "File", "url": c.sent_doc_url, "kind": "default", "group": "extra"}) %}
 {% endif %}
 {% if c.signed_doc_url %}
-    {% set _ = docs_list.append({"label": c.signed_doc_name or "Signed Doc", "url": c.signed_doc_url, "kind": "signed"}) %}
+    {% set _ = docs_list.append({"label": c.signed_doc_name or "Signed Doc", "status_text": "Signed", "url": c.signed_doc_url, "kind": "signed", "group": "signed_doc"}) %}
 {% endif %}
+{% set pprog = c.portal_progress or {} %}
 {{ c.id | tojson }}: {{ {
     "id": c.id,
     "full_name": c.full_name or "",
@@ -1257,6 +1256,10 @@
     "reviewed_at": (c.reviewed_at or "")[:10],
     "activated_at": (c.activated_at or "")[:10],
     "email_sent": true if c.email_sent else false,
+    "portal_submitted": true if pprog.get("submitted") else false,
+    "all_signed": true if pprog.get("all_signed") else false,
+    "signed_count": pprog.get("signed_count", 0),
+    "total_docs": pprog.get("total_docs", 0),
     "docs": docs_list
 } | tojson | replace('</', '<\\/') }}{% if not loop.last %},{% endif %}
 {% endfor %}
@@ -1349,6 +1352,17 @@
             bIcon = ICONS.alert;
             bTitle = "Changes requested" + (c.reviewed_by ? " (" + c.reviewed_by + ")" : "") + ".";
             bDesc = c.admin_feedback || "Review feedback, update the sending copy or notes, and resend the portal link.";
+        } else if (status === "processing" && (c.portal_submitted || c.all_signed)) {
+            if (badge) { badge.textContent = "Awaiting HR Verify"; badge.className = "badge badge-draft"; badge.style.cssText = ""; }
+            stages[1].state = "is-done";
+            stages[2].state = "is-done";
+            stages[2].sub = c.total_docs ? (c.signed_count + "/" + c.total_docs + " Signed") : "Signed & submitted";
+            stages[3].state = "is-active";
+            stages[3].sub = "Awaiting HR review";
+            bTone = "blue";
+            bIcon = ICONS.clock;
+            bTitle = "Submitted by intern — awaiting HR verification.";
+            bDesc = "Review the signed documents, uploaded files, and intern details below, then click Verify & Activate to mark " + (c.full_name || "the intern") + " as Active.";
         } else if (status === "processing") {
             if (badge) { badge.textContent = "Processing"; badge.className = "badge badge-draft"; badge.style.cssText = ""; }
             stages[1].state = "is-done";
@@ -1433,17 +1447,53 @@
                 iTitle.className = "obp-docs-title";
                 iTitle.style.marginTop = extra.children.length ? "12px" : "0";
                 iTitle.textContent = "Intern Information";
-                var iBox = document.createElement("div");
-                iBox.className = "obp-note-box";
-                iBox.textContent = c.intern_info;
                 extra.appendChild(iTitle);
-                extra.appendChild(iBox);
+
+                var rawLines = String(c.intern_info).split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+                var kvItems = [];
+                var plainLines = [];
+                rawLines.forEach(function (line) {
+                    var idx = line.indexOf(":");
+                    if (idx > 0 && idx < 40) {
+                        kvItems.push({ k: line.slice(0, idx).trim(), v: line.slice(idx + 1).trim() });
+                    } else {
+                        plainLines.push(line);
+                    }
+                });
+
+                if (kvItems.length) {
+                    var iGrid = document.createElement("div");
+                    iGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;padding:12px 14px;";
+                    kvItems.forEach(function (item) {
+                        var cell = document.createElement("div");
+                        var isWide = /address|notes|remarks/i.test(item.k) || (item.v || "").length > 48;
+                        cell.style.cssText = (isWide ? "grid-column:1/-1;" : "") + "background:#fff;border:1px solid #e2e8f0;border-radius:9px;padding:9px 12px;min-width:0;";
+                        var lbl = document.createElement("span");
+                        lbl.style.cssText = "display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#64748b;margin-bottom:3px;";
+                        lbl.textContent = item.k;
+                        var val = document.createElement("strong");
+                        val.style.cssText = "display:block;font-size:13px;font-weight:600;color:#0f172a;word-break:break-word;";
+                        val.textContent = item.v || "—";
+                        cell.appendChild(lbl);
+                        cell.appendChild(val);
+                        iGrid.appendChild(cell);
+                    });
+                    extra.appendChild(iGrid);
+                }
+                if (plainLines.length) {
+                    var iBox = document.createElement("div");
+                    iBox.className = "obp-note-box";
+                    iBox.style.marginTop = kvItems.length ? "8px" : "0";
+                    iBox.textContent = plainLines.join("\n");
+                    extra.appendChild(iBox);
+                }
             }
             extra.style.display = hasExtra ? "block" : "none";
         }
 
         if (docsList) {
             docsList.innerHTML = "";
+            docsList.style.display = "block";
             var docs = c.docs || [];
             if (!docs.length) {
                 var empty = document.createElement("span");
@@ -1452,16 +1502,54 @@
                 empty.textContent = "No documents attached.";
                 docsList.appendChild(empty);
             } else {
-                docs.forEach(function (d) {
-                    var a = document.createElement("a");
-                    a.href = d.url;
-                    a.target = "_blank";
-                    a.rel = "noopener";
-                    a.className = "badge " + (d.kind === "signed" ? "badge-published" : d.kind === "edited" ? "badge-draft" : "badge-category");
-                    a.style.textDecoration = "none";
-                    a.textContent = d.label;
-                    docsList.appendChild(a);
-                });
+                var signedDocs = docs.filter(function (d) { return d.group === "signed_doc"; });
+                var uploadedDocs = docs.filter(function (d) { return d.group === "uploaded_doc"; });
+                var extraDocs = docs.filter(function (d) { return d.group !== "signed_doc" && d.group !== "uploaded_doc"; });
+
+                function renderDocSection(heading, items, showFilename) {
+                    if (!items.length) return;
+                    var sec = document.createElement("div");
+                    sec.style.marginBottom = "12px";
+                    var h = document.createElement("div");
+                    h.style.cssText = "font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#64748b;margin-bottom:6px;";
+                    h.textContent = heading + " (" + items.length + ")";
+                    sec.appendChild(h);
+
+                    var grid = document.createElement("div");
+                    grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;";
+                    items.forEach(function (d) {
+                        var a = document.createElement("a");
+                        a.href = d.url;
+                        a.target = "_blank";
+                        a.rel = "noopener";
+                        a.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border:1px solid #e2e8f0;border-radius:9px;background:#fff;text-decoration:none;color:#1e293b;font-size:12.5px;min-width:0;";
+                        var left = document.createElement("span");
+                        left.style.cssText = "font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+                        left.textContent = d.label;
+                        a.appendChild(left);
+
+                        var right = document.createElement("span");
+                        if (showFilename && d.file_name) {
+                            right.style.cssText = "font-size:11.5px;color:#0f766e;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:2px 7px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0;";
+                            right.textContent = d.file_name;
+                        } else {
+                            right.className = "badge " + (d.kind === "signed" ? "badge-published" : d.kind === "edited" ? "badge-draft" : "badge-category");
+                            right.style.cssText = "flex-shrink:0;font-size:11px;";
+                            right.textContent = d.status_text || (d.kind === "signed" ? "Signed" : "View");
+                        }
+                        a.appendChild(right);
+                        grid.appendChild(a);
+                    });
+                    sec.appendChild(grid);
+                    docsList.appendChild(sec);
+                }
+
+                renderDocSection("Signed Onboarding Documents", signedDocs, false);
+                renderDocSection("Uploaded Candidate Documents", uploadedDocs, true);
+                renderDocSection("Additional Items", extraDocs, false);
+                if (docsList.lastElementChild) {
+                    docsList.lastElementChild.style.marginBottom = "0";
+                }
             }
         }
 
@@ -1842,7 +1930,7 @@
         }
 
         var progressRow = event.target.closest("[data-open-progress]");
-        if (progressRow && !event.target.closest("a, button, form, input, label, select, textarea")) {
+        if (progressRow && (progressRow.tagName === "BUTTON" || !event.target.closest("a, button, form, input, label, select, textarea"))) {
             openInternProgress(progressRow.getAttribute("data-open-progress"));
         }
     });
