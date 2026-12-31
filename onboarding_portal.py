@@ -3,15 +3,23 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-PORTAL_STATE_DIR = Path(__file__).resolve().parent / "onboarding_documents" / ".portal_state"
-PORTAL_UPLOAD_DIR = Path(__file__).resolve().parent / "onboarding_documents" / "portal_uploads"
+_BASE_PORTAL_DIR = (
+    Path(tempfile.gettempdir()) / "f13cms_onboarding_portal"
+    if (os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+    else Path(__file__).resolve().parent / "onboarding_documents"
+)
+
+PORTAL_STATE_DIR = _BASE_PORTAL_DIR / ".portal_state"
+PORTAL_UPLOAD_DIR = _BASE_PORTAL_DIR / "portal_uploads"
 
 ALLOWED_PORTAL_UPLOAD_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".webp"}
 MAX_PORTAL_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB
@@ -37,9 +45,14 @@ REQUIRED_DETAIL_FIELDS = (
 )
 
 
-def _ensure_dirs() -> None:
-    PORTAL_STATE_DIR.mkdir(parents=True, exist_ok=True)
-    PORTAL_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+def _ensure_dirs() -> bool:
+    """Create portal storage directories if writable; return False on read-only FS."""
+    try:
+        PORTAL_STATE_DIR.mkdir(parents=True, exist_ok=True)
+        PORTAL_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        return True
+    except OSError:
+        return False
 
 
 def _safe_token(token: str) -> str:
@@ -53,7 +66,8 @@ def _state_path(token: str) -> Path | None:
     safe = _safe_token(token)
     if not safe:
         return None
-    _ensure_dirs()
+    if not _ensure_dirs():
+        return None
     return PORTAL_STATE_DIR / f"{safe}.json"
 
 
@@ -71,33 +85,36 @@ def sanitize_upload_filename(filename: str) -> tuple[str, str]:
 
 
 def save_portal_state(token: str, candidate: dict[str, Any]) -> None:
-    path = _state_path(token)
-    if path is None:
+    try:
+        path = _state_path(token)
+        if path is None:
+            return
+        docs_json = candidate.get("documents_json") if isinstance(candidate.get("documents_json"), dict) else {}
+        record = {
+            "id": str(candidate.get("id") or ""),
+            "full_name": str(candidate.get("full_name") or ""),
+            "email": str(candidate.get("email") or ""),
+            "status": str(candidate.get("status") or "processing"),
+            "doc_notes": str(candidate.get("doc_notes") or ""),
+            "sent_doc_name": str(candidate.get("sent_doc_name") or ""),
+            "sent_doc_url": str(candidate.get("sent_doc_url") or ""),
+            "intern_info": str(candidate.get("intern_info") or ""),
+            "added_by": str(candidate.get("added_by") or ""),
+            "documents_json": docs_json,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(record, indent=2), encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
         return
-    docs_json = candidate.get("documents_json") if isinstance(candidate.get("documents_json"), dict) else {}
-    record = {
-        "id": str(candidate.get("id") or ""),
-        "full_name": str(candidate.get("full_name") or ""),
-        "email": str(candidate.get("email") or ""),
-        "status": str(candidate.get("status") or "processing"),
-        "doc_notes": str(candidate.get("doc_notes") or ""),
-        "sent_doc_name": str(candidate.get("sent_doc_name") or ""),
-        "sent_doc_url": str(candidate.get("sent_doc_url") or ""),
-        "intern_info": str(candidate.get("intern_info") or ""),
-        "added_by": str(candidate.get("added_by") or ""),
-        "documents_json": docs_json,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-    }
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(record, indent=2), encoding="utf-8")
-    tmp.replace(path)
 
 
 def load_portal_state(token: str) -> dict[str, Any] | None:
-    path = _state_path(token)
-    if path is None or not path.exists():
-        return None
     try:
+        path = _state_path(token)
+        if path is None or not path.exists():
+            return None
         data = json.loads(path.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else None
     except (OSError, ValueError):
