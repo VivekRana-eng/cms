@@ -1,0 +1,464 @@
+[
+  {
+    "id": "13251358-ebf6-5e55-874b-3284a76175ca",
+    "full_name": "Thejus Rajeev",
+    "email": "thejusrajeev72@gmail.com",
+    "status": "active",
+    "activated_at": "2026-10-24",
+    "created_at": "2026-10-24T09:00:00+00:00",
+    "intern_info": "Phone: +91 9495516338\nGender: Male\nDOB: 10/25/2005\nCity: Pathanamthitta\nState: Kerala\nDistrict: Pathanamthitta\nPIN: 689548\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-10-24\nCollege: MES College Erumely\nCourse: Bachelor's Degree (Computer Science) - 2026\nSkills: AWS, IAM, API Gateway, Lambda, DynamoDB, Step Functions, SES, SNS, S3, CloudFront, Cognito, Linux, CLI, Python, Java\nEmergency Contact: Sidharth Rajeev (Sibling) - 9074125623\nAddress: Karakkattu House Pullad P.O Pathanamthitta, 689548\nCertifications: AWS Technical Essentials, Migrating Workloads to AWS (Technical), Fundamentals of Analytics on AWS (Parts 1 & 2), Data Scientist Learning Plan (Partner)",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "d940777f-f8d3-530a-9a29-53d392e04061",
+    "full_name": "Sekaruma",
+    "email": "sekaruma754@gmail.com",
+    "status": "active",
+    "activated_at": "2026-12-04",
+    "created_at": "2026-12-04T09:00:00+00:00",
+    "intern_info": "Phone: +916383901241\nGender: Male\nDOB: 2/19/2000\nCity: Theni\nState: Tamil Nadu\nDistrict: Theni\nPIN: 625516\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil\nJoining Date: 2026-12-04\nCollege: Theni kammavar college of engineering\nCourse: BE ECE (Electronic and communication) - 2021\nSkills: Server monitor and troubleshooting, dns server maintenance\nEmergency Contact: Mahadeer Hussain (Guardian) - 09159796389\nAddress: 10/6 jawaharlal street, gks ladies hostel new Perungalathur",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "34d38dff-7d5f-5510-b6eb-04503fef5625",
+    "full_name": "Pranjal Dange",
+    "email": "dangepranjal21@gmail.com",
+    "status": "active",
+    "activated_at": "2026-12-29",
+    "created_at": "2026-12-29T09:00:00+00:00",
+    "intern_info": "Phone: +91 7028221339\nGender: Female\nDOB: 5/31/1999\nCity: Shirdi\nState: Maharashtra\nDistrict: Ahilyanagar\nPIN: 423107\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-12-29\nCollege: Savitribai Phule Pune University\nCourse: B.E (Computer Engineering) (Computer) - 2020\nSkills: Java, AWS, SQL\nEmergency Contact: Vedant kamble (Friend) - +91 99303 49704\nAddress: Sanskar Bungalow Bawake Vasti Sakuri\nCertifications: JLPT N5",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "3c0aafff-1db0-5be6-8565-a21c73cad86b",
+    "full_name": "Nikhil Kumar",
+    "email": "nikhilk.1333@gmail.com",
+    "status": "active",
+    "activated_at": "2026-09-17",
+    "created_at": "2026-09-17T09:00:00+00:00",
+    "intern_info": "Phone: +916377048973\nGender: Male\nDOB: 8/19/1999\nCity: Gurugram\nState: Haryana\nDistrict: Badshahpur\nPIN: 122101\nDepartment: Cloud / Engineering\nCategory: Employee\nRole: Web Developer Intern\nManager: Arunima Dahal\nJoining Date: 2026-09-17\nCollege: GD Goenka University\nCourse: Masters (MCA) - 2024\nSkills: AWS, K8s, Docker, Github Actions, HTML, CSS, JS, Jenkins, Wordpress\nEmergency Contact: Satender Kumar (Father) - 9871884118\nAddress: Sector 69, Gurugram",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "be2c9c8e-5995-5f03-854c-d3be9e7573dc",
+    "full_name": "Manas Pal",
+    "email": "manaspal626@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-20",
+    "created_at": "2026-11-20T09:00:00+00:00",
+    "intern_info": "Phone: +918435640079\nGender: Male\nDOB: 6/25/2004\nCity: Sagar\nState: Madhya Pradesh\nDistrict: Sagar\nPIN: 470004\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-11-20\nCollege: Madhav Institute of Technology & Science\nCourse: B. Tech. (Computer Science & Engineering) - 2027\nSkills: Web Development, AWS, C++, SQL\nEmergency Contact: Manju Pal (Mother) - +916264473792\nAddress: Sagar Estate Colony, Makronia Buzurg, Sagar (M.P.)",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "e54b93fd-49ec-5fcd-88c0-155f4445a64e",
+    "full_name": "Dhivyashree S",
+    "email": "dhivyashree719@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-20",
+    "created_at": "2026-11-20T09:00:00+00:00",
+    "intern_info": "Phone: 9043466125\nGender: Female\nDOB: 6/5/2004\nCity: Coimbatore\nState: Tamil Nadu\nDistrict: Coimbatore\nPIN: 641653\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil\nJoining Date: 2026-11-20\nCollege: Dr.SNS Rajalakshmi college of arts and science\nCourse: BSc (Information technology) - 2025\nSkills: AWS, linux, cloud services\nEmergency Contact: Vinoth Vishwanathan (Cousin) - 7397328656\nAddress: 28/2 avinashi main road, Nagammapudhur, Annur\nCertifications: AWS cloud practitioner badge",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "8ec292b3-884c-5de1-879c-2475687a9020",
+    "full_name": "Sabarisha Balasubramaniyam",
+    "email": "sabarisha1818@gmail.com",
+    "status": "active",
+    "activated_at": "2026-10-23",
+    "created_at": "2026-10-23T09:00:00+00:00",
+    "intern_info": "Phone: 6380386315\nGender: Female\nDOB: 9/18/2000\nCity: Coimbatore\nState: Tamil Nadu\nDistrict: Coimbatore\nPIN: 641109\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: Intern\nManager: Nikhil\nJoining Date: 2026-10-23\nCollege: Bharathiar university\nCourse: MBA (Banking and finance) - 2023\nSkills: AWS Cloud, AWS DevOps, EC2, S3, IAM, VPC, CloudWatch, Linux, Git, CI/CD, Jenkins, Docker, Kubernetes, Python\nEmergency Contact: Sneha (Sister) - 7825989143\nAddress: 39 west Ratha street Thondamuthur coimbatore - 641109\nCertifications: Aws devops, data analytics",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "c3d33e85-fdeb-5bc1-be94-50d81d742815",
+    "full_name": "Anam Desai",
+    "email": "anamdesai27@gmail.com",
+    "status": "active",
+    "activated_at": "2026-10-06",
+    "created_at": "2026-10-06T09:00:00+00:00",
+    "intern_info": "Phone: +91 7028997960\nGender: Female\nDOB: 9/27/2003\nCity: Pune\nState: Maharashtra\nDistrict: Pune\nPIN: 411060\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-10-06\nCollege: Mumbai University\nCourse: Masters (IT) - 2026\nSkills: AWS\nEmergency Contact: None (None) - None\nAddress: Pune",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "cf7d8b80-27be-50b9-9be4-8138065f4b26",
+    "full_name": "Omkar Vijay Ghadge",
+    "email": "omkarghadge5555@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-06",
+    "created_at": "2026-11-06T09:00:00+00:00",
+    "intern_info": "Phone: 9324296964\nGender: Male\nDOB: 5/11/2003\nCity: Navi Mumbai\nState: Maharashtra\nDistrict: Thane\nPIN: 400709\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Intern\nManager: Nikhil Kumar\nJoining Date: 2026-11-06\nCollege: Pillai college of engineering\nCourse: Under graduate (Certified cloud computing professional with AI) - 2027\nSkills: Cloud computing\nEmergency Contact: Mom (Mom) - 9372361092\nAddress: Ss 3 room no 766 sector 17 Koparkhairane navi mumbai\nCertifications: CCNA, certificate cloud computing professional with ai",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "6587435e-995c-5ac0-a725-cf851131cb7e",
+    "full_name": "KARIKALAN K",
+    "email": "karikalan4020@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-06",
+    "created_at": "2026-11-06T09:00:00+00:00",
+    "intern_info": "Phone: +91 9342359579\nGender: Male\nDOB: 8/30/2005\nCity: Cuddalore\nState: Tamil Nadu\nDistrict: Cuddalore\nPIN: 607205\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Intern\nManager: Nikhil Kumar\nJoining Date: 2026-11-06\nCollege: PANIMALAR ENGINEERING COLLEGE\nCourse: Btech (Information technology) - 2027\nSkills: Aws\nEmergency Contact: Karunakaran S (Father) - 9442007203\nAddress: Pillayar Kovil Street, Thirasu Palayam, Thattampalayam post, Panruti TK",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "df9229e3-8cdc-5ac4-b648-3a30615ab66d",
+    "full_name": "Bonthala Himabindu",
+    "email": "himabindubonthala20@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-07",
+    "created_at": "2026-11-07T09:00:00+00:00",
+    "intern_info": "Phone: +91 8688557738\nGender: Female\nDOB: 6/8/2002\nCity: Hyderabad\nState: Telangana\nDistrict: Nizamabad\nPIN: 503185\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-11-07\nCollege: GITAM Deemed to be University\nCourse: M.sc Data Science (Data Science) - 2027\nSkills: Python, C, Java, EDA, SQL, MySQL, Tableau, Excel, ML, DL, NLP\nEmergency Contact: Sukoori Sumana Suchitra Vani (Mother) - 9949577608\nAddress: 1-140, Bypass Achanpally, Bodhan, Nizamabad\nCertifications: 2-Day Virtual Live Website Development Program",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "ac7a2e20-7bd8-583a-8b3e-475772a6b9bf",
+    "full_name": "Bansil Pareshbhai Akabari",
+    "email": "bansiakbari90@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-20",
+    "created_at": "2026-11-20T09:00:00+00:00",
+    "intern_info": "Phone: +918200301381\nGender: Male\nDOB: 9/22/2005\nCity: Surat\nState: Gujarat\nDistrict: Surat\nPIN: 394101\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-11-20\nCollege: Veer narmad south gujarat university\nCourse: Bachelor's (BCA) - 2026\nSkills: Cloud & DevOps\nEmergency Contact: Pareshbhai (Father) - 7359824927\nAddress: 202, Princess House, Mota varachha, Surat, Gujarat",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "7eac1c1d-5738-504f-816f-ebab1fa4c76c",
+    "full_name": "Arunima Dahal",
+    "email": "dahalarunima95@gmail.com",
+    "status": "active",
+    "activated_at": "2026-09-07",
+    "created_at": "2026-09-07T09:00:00+00:00",
+    "intern_info": "Phone: +91 93948 93329\nGender: Female\nDOB: 10/27/1995\nCity: Biswanath Chariali\nState: Assam\nDistrict: Biswanath\nPIN: 784167\nDepartment: People & Culture / HR\nCategory: Employee\nRole: HR Specialist\nManager: Kartik Kharbanda\nJoining Date: 2026-09-07\nCollege: Savitribai Phule Pune University\nCourse: M.A (Economics) - 2019\nSkills: Onboarding, Offboarding, Recruitment\nEmergency Contact: Roma Dahal (Mother) - 8471802144\nAddress: Kuhiarbari, Biswanath, Assam",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "26b8ba48-2680-5105-807c-c70170933e7c",
+    "full_name": "Manikya Sumana Sri",
+    "email": "manikyasumanasri@gmail.com",
+    "status": "active",
+    "activated_at": "2026-10-05",
+    "created_at": "2026-10-05T09:00:00+00:00",
+    "intern_info": "Phone: 8143988832\nGender: Female\nDOB: 4/1/2003\nCity: Hyderabad\nState: Telangana\nDistrict: Medak\nPIN: 502302\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil\nJoining Date: 2026-10-05\nCollege: Sridevi women's engineering college\nCourse: B. Tech (IT) - 2025\nSkills: AI, Aws Cloud\nEmergency Contact: Manikya Srinivas (Father) - 9989176487\nAddress: Hyderabad, District:Medak",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "7259f718-25d7-5a09-8a95-c23fbd2f3d06",
+    "full_name": "Arshdeep Singh",
+    "email": "singharshh351@gmail.com",
+    "status": "active",
+    "activated_at": "2026-07-06",
+    "created_at": "2026-07-06T09:00:00+00:00",
+    "intern_info": "Phone: +91 8837659895\nGender: Male\nDOB: 1/14/2005\nCity: Lalru Mandi\nState: Punjab\nDistrict: Mohali\nPIN: 140501\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: Web Developer Intern\nManager: Amanpreet\nJoining Date: 2026-07-06\nCollege: CGC landran\nCourse: B.Tech Final Year (CSE) - 2027\nSkills: Development\nEmergency Contact: Arun (Friend) - 8837659895\nAddress: New colony Lalru mandi",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "5551ff10-67d8-585b-8eae-d2481fc5c1b8",
+    "full_name": "Ade Shiva Sai",
+    "email": "shivasaiade@gmail.com",
+    "status": "active",
+    "activated_at": "2027-01-01",
+    "created_at": "2027-01-01T09:00:00+00:00",
+    "intern_info": "Phone: +91 7981633187\nGender: Male\nDOB: 11/5/2006\nCity: Rebbena\nState: Telangana\nDistrict: Komarambheem Asifabad\nPIN: 504292\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Not assigned\nJoining Date: 2027-01-01\nCollege: CMR Technical Campus, Hyderabad\nCourse: BTech (CSE) - 2027\nSkills: Aws cloud and Devops Tools\nEmergency Contact: Ade Saikumar (Brother) - 8464086246\nAddress: 1-272 Hanuman nagar, Nambala, Rebbena, Komuram bheem Asifabad 504292",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "0a38685c-e446-55d8-b23b-2f7d3946105a",
+    "full_name": "Nirai Anbu Porchezhian",
+    "email": "niraianbu@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-20",
+    "created_at": "2026-11-20T09:00:00+00:00",
+    "intern_info": "Phone: +91 9655042712\nGender: Male\nDOB: 5/6/2004\nCity: Vellore\nState: Tamil Nadu\nDistrict: Vellore\nPIN: 632001\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil\nJoining Date: 2026-11-20\nCollege: VIT vellore\nCourse: BTech Computer Science and Engineering (Computer science and engineering) - 2025\nSkills: EC2, S3, EBS, EFS, VPC, IAM, ELB, Auto Scaling, CloudWatch, Lambda, RDS, DynamoDB, CloudFormation, Linux, Python, Git\nEmergency Contact: Vijayalakshmi (Mother) - +91 9597411797\nAddress: 24 Thiruvalluvar street, sainathapuram, vellore district-632001, Tamil Nadu\nCertifications: Python (Guvi), AI for Cybersecurity (Smart Internz), AI Tools Workshop (Be10x)",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "b3e29fc3-eed3-5875-9483-397d2c2317d3",
+    "full_name": "Rohin H",
+    "email": "rohinh30@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-18",
+    "created_at": "2026-11-18T09:00:00+00:00",
+    "intern_info": "Phone: +91 8921597130\nGender: Male\nDOB: 1/1/2005\nCity: Papanamcode\nState: Kerala\nDistrict: Trivandrum\nPIN: 695019\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Mr. Nikhil Kumar\nJoining Date: 2026-11-18\nCollege: Bharathiar University\nCourse: Bachelor's Degree (Digital and Cyber Forensic Science) - 2026\nSkills: Cloud, AWS, IAM, Security Groups, Wazuh, Wireshark, Nmap, Cloud Security\nEmergency Contact: Celin (Mother) - 854714005\nAddress: Nallukettu TC 49855, Kerala, Trivandrum, India",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "d7ede975-77c5-5e7c-955d-894f75a9c3f7",
+    "full_name": "Ruchitha Rashmika",
+    "email": "ruchitharashmika@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-11",
+    "created_at": "2026-11-11T09:00:00+00:00",
+    "intern_info": "Phone: +91 8296150989\nGender: Female\nDOB: 1/3/2005\nCity: Bangalore\nState: Karnataka\nDistrict: Bangalore\nPIN: 560099\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-11-11\nCollege: REVA University\nCourse: Msc (Bioinformatics) - 2027\nSkills: DevOps, Full stack\nEmergency Contact: Naveen (Brother) - 8884128818\nAddress: Muthanallur, Anekal taluk, Bangalore- 560099",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "2b41dd29-c66d-573a-afc3-0bd5da4d14a2",
+    "full_name": "Vivek Rana",
+    "email": "vivekranaoiu@gmail.com",
+    "status": "active",
+    "activated_at": "2026-07-06",
+    "created_at": "2026-07-06T09:00:00+00:00",
+    "intern_info": "Phone: +91 78075 66190\nGender: Male\nDOB: 11/7/2005\nCity: Una\nState: Himachal Pradesh\nDistrict: Una\nPIN: 174319\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: Web Developer Intern\nManager: Amanpreet\nJoining Date: 2026-07-06\nCollege: CGC landran\nCourse: B-Tech Final Year (CSE) - 2027\nSkills: Development\nEmergency Contact: Arsh (Friend) - 8837659895\nAddress: New colony lalru mandi, Mohali, Punjab",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "e8c756b1-ba0f-5b8a-90ce-2b64b8cd40cb",
+    "full_name": "Aaditya Ravindra Ghumare",
+    "email": "gauravghumare135@gmail.com",
+    "status": "active",
+    "activated_at": "2026-12-23",
+    "created_at": "2026-12-23T09:00:00+00:00",
+    "intern_info": "Phone: +918208003998\nGender: Male\nDOB: 10/4/2006\nCity: Pune\nState: Maharashtra\nDistrict: Haveli\nPIN: 411044\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-12-23\nCollege: Pratibha Jr. College\nCourse: 12th passed (HSC science (Plain IT)) - 2028\nSkills: Python, Docker, Aws, linux, networking\nEmergency Contact: Mrunmayi Sadhale (Sister) - +918208470084\nAddress: Sch no 3, House no 53, sec no 21 yamunanagar nigdi pune\nCertifications: LinkedIn learning, AWS Cloud Practitioner, Udemy",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "69aa1ab1-ca94-5b12-8fdf-ec7f42db348d",
+    "full_name": "Anish Venkatesh Shetty",
+    "email": "anishshetty7112@gmail.com",
+    "status": "active",
+    "activated_at": "2026-12-04",
+    "created_at": "2026-12-04T09:00:00+00:00",
+    "intern_info": "Phone: +917204967112\nGender: Male\nDOB: 2/24/2005\nCity: Karkala\nState: Karnataka\nDistrict: Udupi\nPIN: 576117\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-12-04\nCollege: KLE Technological University Hubballi\nCourse: B E (Computer science) - 2027\nSkills: Openstack, Kubernetes, nodejs, full stack\nEmergency Contact: Amitha Shetty (Mother) - 9880391353\nAddress: Durga Nivasa Near Pilchandistana Kukundoor post and Village Karkala Udupi District -576117",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "7d3b5229-87b9-5179-bab1-651790ef42d9",
+    "full_name": "Kartik Krishna Basutkar",
+    "email": "kartik.basutkar01@gmail.com",
+    "status": "active",
+    "activated_at": "2026-10-06",
+    "created_at": "2026-10-06T09:00:00+00:00",
+    "intern_info": "Phone: +918928809558\nGender: Male\nDOB: 6/17/2006\nCity: Navi Mumbai\nState: Maharashtra\nDistrict: Thane\nPIN: 400703\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-10-06\nCollege: University Of Mumbai\nCourse: Bachelors in Computer Science (Computer Science) - 2026\nSkills: AWS, Cloud Computing, Serverless, Python, Linux, IaC, React, TypeScript, FastAPI, Firebase, Git, GIS\nEmergency Contact: Kirti (Sister) - 8928809558\nAddress: JN-1, Nakshatra Society, Sector 9, Vashi, Navi Mumbai, 400703\nCertifications: AWS Technical Professional, AWS Cloud Economics, AI Foundational, Agentic AI, Generative AI, Data Science",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "9ee753dd-292d-56db-b25b-1a6a37446888",
+    "full_name": "Bhavana N B",
+    "email": "bhavananb2003@gmail.com",
+    "status": "active",
+    "activated_at": "2027-01-01",
+    "created_at": "2027-01-01T09:00:00+00:00",
+    "intern_info": "Phone: +91- 9353231290\nGender: Female\nDOB: 3/24/2003\nCity: Tarikere\nState: Karnataka\nDistrict: Chikkamagaluru\nPIN: 577228\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Not assigned\nJoining Date: 2027-01-01\nCollege: M S Ramaiah university of applied science\nCourse: B.Tech (Information science) - 2025\nSkills: Aws, Linux, git, GitHub, Jenkins, docker, kubernetes, ansible, terraform, Prometheus, Grafana\nEmergency Contact: Basavarajappa N M (Father) - +91 8495-967679\nAddress: Neralakere, Tarikere, chikkamagaluru, Karnataka - 577228",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "56421e8a-398f-56e7-8859-f3207434f7c4",
+    "full_name": "Shreyas Nitin Giramkar",
+    "email": "shreyasgiramkar911@gmail.com",
+    "status": "active",
+    "activated_at": "2026-12-18",
+    "created_at": "2026-12-18T09:00:00+00:00",
+    "intern_info": "Phone: +91 9112004731\nGender: Male\nDOB: 11/9/2004\nCity: Pune\nState: Maharashtra\nDistrict: Pune\nPIN: 411033\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-12-18\nCollege: Pune University\nCourse: Under Graduate (Computer Engineering) - 2027\nSkills: DSA, Java, Full Stack, AWS, SQL\nEmergency Contact: Nitin Giramkar (Father) - +91 9503007919\nAddress: SG Student Hostel Tathawade, Pune",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "d9f72b80-b69d-5a61-aaf1-9196e48f2045",
+    "full_name": "Saiteja Kondameedi",
+    "email": "saitejakondameedi1@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-20",
+    "created_at": "2026-11-20T09:00:00+00:00",
+    "intern_info": "Phone: 7013006017\nGender: Male\nDOB: 3/19/2002\nCity: Hyderabad\nState: Telangana\nDistrict: Hyderabad\nPIN: 500002\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil\nJoining Date: 2026-11-20\nCollege: TKR college of engineering and technology\nCourse: B.Tech (ECE) - 2025\nSkills: AWS & AZURE clouds, docker, terraform, kubernetes, grafana\nEmergency Contact: Saidulu (Father) - 9010542736\nAddress: Hyderabad\nCertifications: Multi Cloud DevsecOps",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "e68f50cb-49ea-5535-8110-313d6de45f42",
+    "full_name": "Vaishnavi Patel",
+    "email": "patelvaishnavi85@gmail.com",
+    "status": "active",
+    "activated_at": "2026-12-18",
+    "created_at": "2026-12-18T09:00:00+00:00",
+    "intern_info": "Phone: 916232993678\nGender: Female\nDOB: 4/3/2003\nCity: Jabalpur\nState: Madhya Pradesh\nDistrict: Jabalpur\nPIN: 482002\nDepartment: People & Culture / HR\nCategory: Intern\nRole: Human Resource Associate\nManager: Arunima Dahal\nJoining Date: 2026-12-18\nCollege: Shriram Group of Institutions\nCourse: MBA (HR & IT) - 2027\nSkills: Recruitment\nEmergency Contact: Mrs. Shashi Patel (Mother) - 9179793678\nAddress: H.n. 1322, Yadav Colony, Jabalpur\nCertifications: Certificate ID: 254RdR0723",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "cda71587-0079-5fe4-aa73-b83f54214795",
+    "full_name": "Thanujaa Tsk",
+    "email": "tskthanujaa@gmail.com",
+    "status": "active",
+    "activated_at": "2027-11-06",
+    "created_at": "2027-11-06T09:00:00+00:00",
+    "intern_info": "Phone: 7358387561\nGender: Female\nDOB: 2/7/2007\nCity: Chennai\nState: Tamil Nadu\nDistrict: Medavakkam\nPIN: 600100\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil\nJoining Date: 2027-11-06\nCollege: Vit chennai\nCourse: B.Tech (Computer Science and Engineering) - 2028\nSkills: AWS Cloud Fundamentals, Python, SQL, Java, Terraform, Cloud Security, DBMS, Generative AI\nEmergency Contact: Priya (Mother) - 7305595763\nAddress: Ramya flats, iswarya Garden extension, chennai\nCertifications: AWS Certified Cloud Practitioner (CLF-C02), PCEP-30-02 Python, Generative AI, HackerRank SQL",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "f313e947-1307-52ac-a21d-f03577e306f5",
+    "full_name": "Nimmy K Sunny",
+    "email": "nimmyksunny1997@gmail.com",
+    "status": "active",
+    "activated_at": "2026-11-06",
+    "created_at": "2026-11-06T09:00:00+00:00",
+    "intern_info": "Phone: +91-9074071184\nGender: Female\nDOB: 11/13/1997\nCity: Adoor\nState: Kerala\nDistrict: Kollam\nPIN: 691553\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Intern\nManager: Nikhil Kumar\nJoining Date: 2026-11-06\nCollege: APJ abdul kalam technological University\nCourse: BTech (CSE) - 2020\nSkills: Networking\nEmergency Contact: Neethu (Sister) - 9947913979\nAddress: Padippura vilayil veed adoor kerala",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "83d99a0a-ef65-5667-8151-a884b4a104a7",
+    "full_name": "Gautham Karchella",
+    "email": "karchellagautham2005@gmail.com",
+    "status": "active",
+    "activated_at": "2026-12-04",
+    "created_at": "2026-12-04T09:00:00+00:00",
+    "intern_info": "Phone: +91 6309264842\nGender: Male\nDOB: 1/13/2005\nCity: Visakhapatnam\nState: Andhra Pradesh\nDistrict: Visakhapatnam\nPIN: 531163\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil Kumar\nJoining Date: 2026-12-04\nCollege: VIT Chennai\nCourse: Bachelor's Degree (Pursuing) (B.Tech - CSE) - 2028\nSkills: AWS, EC2, S3, IAM, VPC, Lambda, API Gateway, DynamoDB, CloudWatch, Python, Linux, Git, Docker\nEmergency Contact: Karchella Venkat Rao (Father) - 8888899141\nAddress: Flat no 206 Block B Jaganath Sky garden Paradesipalem Visakhapatnam\nCertifications: AWS Certified Cloud Practitioner",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "bb154e8f-b48b-5da2-a1d2-c547c9886333",
+    "full_name": "Het Harshadbhai Limbachiya",
+    "email": "hetlimbachiya0810@gmail.com",
+    "status": "active",
+    "activated_at": "2027-01-01",
+    "created_at": "2027-01-01T09:00:00+00:00",
+    "intern_info": "Phone: +91 7043404009\nGender: Male\nDOB: 10/8/2004\nCity: Ahmedabad\nState: Gujarat\nDistrict: Ahmedabad\nPIN: 382424\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Not assigned\nJoining Date: 2027-01-01\nCollege: Adani university\nCourse: B.Tech (Information and communication technology) - 2026\nSkills: Python, Machine Learning, Deep Learning, SQL, OOP, Data Analytics\nEmergency Contact: Neela Limbachiya (Mother) - 9714727001\nAddress: B-703 Dwarkesh hights, sanidhya floora ni opposite, t.p 44 road, Chandkheda",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "50a53604-a101-5b76-8c6d-098ddde4cac1",
+    "full_name": "Hamad Mohammed Saleem",
+    "email": "hamadmsaleem.in@gmail.com",
+    "status": "active",
+    "activated_at": "2026-10-16",
+    "created_at": "2026-10-16T09:00:00+00:00",
+    "intern_info": "Phone: +91 7994025664\nGender: Male\nDOB: 3/20/2005\nCity: Panniyankara\nState: Kerala\nDistrict: Kozhikode\nPIN: 673003\nDepartment: Cloud / Engineering\nCategory: Intern\nRole: AWS Cloud Intern\nManager: Nikhil\nJoining Date: 2026-10-16\nCollege: MES COLLEGE OF ENGINEERING, KUTTIPURAM\nCourse: Higher secondary (BTECH CSE) - 2027\nSkills: AWS, EC2, PYTHON\nEmergency Contact: Dhana (Sister) - 6282588612\nAddress: Panniyankara, Kozhikode, Kerala, India\nCertifications: AWS Cloud Technical Essentials - Amazon Web Services",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  },
+  {
+    "id": "77ed2d20-4216-59c0-a76e-38c968ba0558",
+    "full_name": "Aastha Singh",
+    "email": "singhaastha306@gmail.com",
+    "status": "active",
+    "activated_at": "2026-12-16",
+    "created_at": "2026-12-16T09:00:00+00:00",
+    "intern_info": "Phone: 8252425440\nGender: Female\nDOB: 2/21/2005\nCity: Gurgaon\nState: Haryana\nDistrict: Gurgaon\nPIN: 122017\nDepartment: People & Culture / HR\nCategory: Intern\nRole: Human Resource Associate\nManager: Arunima Dahal\nJoining Date: 2026-12-16\nCollege: Institute of innovation in technology and management\nCourse: Graduation (BBA) - 2027\nSkills: Communication, Persuasion, Lead management, Relationship building\nEmergency Contact: Chanda Singh (Mother) - 8210507369\nAddress: 457, Block C1, Palam Vihar, Gurgaon",
+    "documents_json": {
+      "items": {},
+      "signatures": {},
+      "uploaded_docs": []
+    }
+  }
+]

@@ -81,9 +81,9 @@
  {% set active_list = employees | selectattr('lifecycle_status', 'equalto', 'Onboarded') | list %}
  {% set offboarded_list = employees | selectattr('lifecycle_status', 'equalto', 'Offboarded') | list %}
  {% set employee_groups = [
-   ('In Onboarding', 'pending', 'Employees currently completing their onboarding.', 'No employees currently in onboarding.', onboarding_list),
    ('Active Employees (Onboarded)', '', 'Verified and active team members.', 'No active onboarded employees found.', active_list),
-   ('Offboarded Employees', 'exit', 'Former employees whose offboarding is complete.', 'No offboarded employees found.', offboarded_list)
+   ('Offboarded Employees', 'exit', 'Former employees whose offboarding is complete.', 'No offboarded employees found.', offboarded_list),
+   ('In Onboarding', 'pending', 'Employees currently completing their onboarding.', 'No employees currently in onboarding.', onboarding_list)
  ] %}
  {% for group_title, group_badge, group_sub, group_empty, group_list in employee_groups %}
  <section class="directory-card directory-group-card">
@@ -98,7 +98,7 @@
   <div class="directory-table-wrap"><table class="directory-table"><thead><tr><th>Employee</th><th>Department</th><th>Designation</th><th>Location</th><th>Status</th></tr></thead><tbody>
   {% for employee in group_list %}
   <tr class="employee-row" data-employee-row="{{ employee.id }}" data-offboarding-id="{{ employee.offboarding_id }}" aria-expanded="false">
-   <td><span class="expand-mark" aria-hidden="true">+</span><span class="directory-person" style="display:inline-flex;vertical-align:middle">{% if employee.profile_photo_url %}<img class="directory-avatar" src="{{ employee.profile_photo_url|e }}" alt="{{ employee.employee_name|e }}">{% else %}<span class="directory-avatar">{{ (employee.employee_name or 'E')[:1]|upper }}</span>{% endif %}<span><strong>{{ employee.employee_name }}</strong><br><small>{{ employee.employee_email }}</small></span></span></td>
+   <td><span class="directory-person" style="display:inline-flex;vertical-align:middle">{% if employee.profile_photo_url %}<img class="directory-avatar" src="{{ employee.profile_photo_url|e }}" alt="{{ employee.employee_name|e }}">{% else %}<span class="directory-avatar">{{ (employee.employee_name or 'E')[:1]|upper }}</span>{% endif %}<span><strong>{{ employee.employee_name }}</strong><br><small>{{ employee.employee_email }}</small></span></span></td>
    <td>{{ employee.department or '—' }}</td><td>{{ employee.job_title or '—' }}</td><td>{{ employee.city or '—' }}{% if employee.state %}, {{ employee.state }}{% endif %}</td><td><span class="directory-status {{ 'exit' if employee.lifecycle_status == 'Offboarded' else 'pending' if employee.lifecycle_status == 'In onboarding' else '' }}">{{ employee.lifecycle_status }}</span></td>
   </tr>
   <tr class="employee-detail-row" id="details-{{ employee.id }}" hidden><td colspan="5"><div class="employee-detail">
@@ -124,6 +124,14 @@
   </div></td></tr>
   {% else %}<tr><td colspan="5" class="directory-empty">{{ group_empty }}</td></tr>{% endfor %}
   </tbody></table></div>
+  <div class="group-pagination" style="display:none;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-muted);flex-wrap:wrap;">
+   <span class="group-page-info">Showing 1–10</span>
+   <div style="display:flex;align-items:center;gap:8px;">
+    <button type="button" class="btn btn-secondary btn-sm group-prev-btn">Previous</button>
+    <span class="group-page-num" style="font-weight:600;color:var(--text-primary);">Page 1</span>
+    <button type="button" class="btn btn-secondary btn-sm group-next-btn">Next</button>
+   </div>
+  </div>
  </section>
  {% endfor %}
 
@@ -247,25 +255,68 @@ document.querySelectorAll('[data-employee-row]').forEach(row=>row.addEventListen
  toggle?.addEventListener('click',()=>{const open=!panel.classList.contains('open');panel.classList.toggle('open',open);toggle.setAttribute('aria-expanded',String(open));if(open){setTimeout(()=>{initMap();if(map)map.invalidateSize();},80);}});
 })();
 (()=>{
+  const PAGE_SIZE=10;
   const input=document.getElementById('directoryLiveSearch');
   const cards=Array.from(document.querySelectorAll('.directory-group-card'));
+
+  function renderCardPage(card, page){
+    const q=(input?.value||'').trim().toLowerCase();
+    const allRows=Array.from(card.querySelectorAll('tr.employee-row'));
+    const matched=allRows.filter(row=>!q||row.textContent.toLowerCase().includes(q));
+    const total=matched.length;
+    const totalPages=Math.max(1, Math.ceil(total/PAGE_SIZE));
+    const safePage=Math.min(Math.max(1, page||1), totalPages);
+    card.dataset.page=String(safePage);
+
+    const start=(safePage-1)*PAGE_SIZE;
+    const end=start+PAGE_SIZE;
+    const visibleSet=new Set(matched.slice(start, end));
+
+    allRows.forEach(row=>{
+      const show=visibleSet.has(row);
+      row.style.display=show?'':'none';
+      if(!show){
+        const id=row.getAttribute('data-employee-row');
+        const detail=document.getElementById('details-'+id);
+        if(detail)detail.hidden=true;
+      }
+    });
+
+    const shownEl=card.querySelector('.group-shown-count');
+    if(shownEl){
+      shownEl.textContent=total>PAGE_SIZE?(Math.min(end,total)+' of '+total+' shown'):(total+' shown');
+    }
+    const pager=card.querySelector('.group-pagination');
+    if(pager){
+      if(total>PAGE_SIZE){
+        pager.style.display='flex';
+        const info=pager.querySelector('.group-page-info');
+        const num=pager.querySelector('.group-page-num');
+        const prev=pager.querySelector('.group-prev-btn');
+        const next=pager.querySelector('.group-next-btn');
+        if(info)info.textContent='Showing '+(start+1)+'–'+Math.min(end,total)+' of '+total;
+        if(num)num.textContent='Page '+safePage+' of '+totalPages;
+        if(prev)prev.disabled=safePage<=1;
+        if(next)next.disabled=safePage>=totalPages;
+      }else{
+        pager.style.display='none';
+      }
+    }
+  }
+
+  cards.forEach(card=>{
+    renderCardPage(card, 1);
+    card.querySelector('.group-prev-btn')?.addEventListener('click',()=>{
+      renderCardPage(card, Number(card.dataset.page||1)-1);
+    });
+    card.querySelector('.group-next-btn')?.addEventListener('click',()=>{
+      renderCardPage(card, Number(card.dataset.page||1)+1);
+    });
+  });
+
   if(input&&cards.length){
     input.addEventListener('input',()=>{
-      const q=(input.value||'').trim().toLowerCase();
-      cards.forEach(card=>{
-        let visible=0;
-        const rows=card.querySelectorAll('tr.employee-row');
-        rows.forEach(row=>{
-          const id=row.getAttribute('data-employee-row');
-          const detail=document.getElementById('details-'+id);
-          const match=!q||row.textContent.toLowerCase().includes(q);
-          row.style.display=match?'':'none';
-          if(!match&&detail)detail.hidden=true;
-          if(match)visible++;
-        });
-        const shownEl=card.querySelector('.group-shown-count');
-        if(shownEl)shownEl.textContent=visible+' shown';
-      });
+      cards.forEach(card=>renderCardPage(card, 1));
     });
   }
   setInterval(()=>{

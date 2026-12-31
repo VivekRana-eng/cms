@@ -2209,6 +2209,50 @@ def _parse_intern_info_fields(info_text: str) -> dict[str, str]:
     return parsed
 
 
+_DEMO_NAMES = {"ramu", "vss", "abc", "raju", "modi", "arsh"}
+
+
+def _is_demo_candidate(row: dict[str, Any]) -> bool:
+    cid = str(row.get("id") or "").strip().lower()
+    name = str(row.get("full_name") or "").strip().lower()
+    email = str(row.get("email") or "").strip().lower()
+    if cid.startswith("demo-") or email.endswith("@example.com") or name in _DEMO_NAMES:
+        return True
+    return False
+
+
+def _load_company_roster() -> list[dict[str, Any]]:
+    roster_path = BASE_DIR / "onboarding_documents" / "company_roster.json"
+    if not roster_path.exists():
+        return []
+    try:
+        data = json.loads(roster_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _merge_company_candidates(db_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    merged: dict[str, dict[str, Any]] = {}
+    for item in _load_company_roster():
+        em = str(item.get("email") or "").strip().lower()
+        if em:
+            merged[em] = dict(item)
+    for row in db_rows:
+        if _is_demo_candidate(row):
+            continue
+        em = str(row.get("email") or "").strip().lower()
+        if em and em in merged:
+            row_status = str(row.get("status") or "").strip().lower()
+            if row_status in {"active", "offboarded"} and str(row.get("intern_info") or "").strip():
+                merged[em] = row
+        elif em:
+            merged[em] = row
+        else:
+            merged[str(row.get("id") or len(merged))] = row
+    return list(merged.values())
+
+
 @app.get("/team-staff", response_class=HTMLResponse)
 async def employee_directory_page(request: Request) -> Response:
     session, repo, refreshed = _resolve_auth(request)
@@ -2223,9 +2267,10 @@ async def employee_directory_page(request: Request) -> Response:
 
     q = str(request.query_params.get("q", "")).strip()[:160]
     try:
-        candidates = repo.list_onboarding_candidates()
+        db_candidates = repo.list_onboarding_candidates()
     except CMSDatabaseError:
-        candidates = []
+        db_candidates = []
+    candidates = _merge_company_candidates(db_candidates)
 
     off_by_email: dict[str, dict[str, Any]] = {}
     try:
@@ -2774,37 +2819,10 @@ def onboarding_page(request: Request) -> Response:
     except Exception:
         pass
     active_candidates = [
-        c for c in candidates
+        c for c in _merge_company_candidates(candidates)
         if (c.get("status") or "") == "active" and str(c.get("id") or "") not in offboarded_candidate_ids
     ]
-    active_interns_demo = not active_candidates and not offboarded_candidate_ids
-    if active_interns_demo:
-        active_candidates = [
-            {
-                "id": "demo-asha-mehta",
-                "full_name": "Asha Mehta",
-                "email": "asha.mehta@example.com",
-                "status": "active",
-                "activated_at": "2026-12-02",
-                "intern_info": "Phone: +91 90000 00001\nIntern Type: Paid\nRole / Team: Product Design Intern · UX Team\nMentor / Manager: Riya Sharma\nJoining Date: 2026-12-02",
-            },
-            {
-                "id": "demo-rohan-kapoor",
-                "full_name": "Rohan Kapoor",
-                "email": "rohan.kapoor@example.com",
-                "status": "active",
-                "activated_at": "2026-12-09",
-                "intern_info": "Phone: +91 90000 00002\nIntern Type: Unpaid\nRole / Team: Software Engineering Intern · Platform Team\nMentor / Manager: Arjun Nair\nJoining Date: 2026-12-09",
-            },
-            {
-                "id": "demo-sana-khan",
-                "full_name": "Sana Khan",
-                "email": "sana.khan@example.com",
-                "status": "active",
-                "activated_at": "2026-12-16",
-                "intern_info": "Phone: +91 90000 00003\nIntern Type: Paid\nRole / Team: People Operations Intern · HR Team\nMentor / Manager: Neha Verma\nJoining Date: 2026-12-16",
-            },
-        ]
+    active_interns_demo = False
 
     raw_compose = (request.query_params.get("compose_url") or "").strip()
     pending_compose_url = raw_compose if raw_compose.startswith("https://mail.google.com/") else ""
@@ -3993,7 +4011,7 @@ def offboarding_page(request: Request, q: str = "", status: str = "", view: str 
     requests: list[dict[str, Any]] = []
     error: str | None = None
     try:
-        candidates = [row for row in repo.list_onboarding_candidates() if row.get("status") == "active"]
+        candidates = [row for row in _merge_company_candidates(repo.list_onboarding_candidates()) if row.get("status") == "active"]
         requests = repo.list_offboarding_requests()
     except (CMSValidationError, CMSDatabaseError, CMSSchemaUpgradeNeeded) as exc:
         error = str(exc)
@@ -5513,13 +5531,14 @@ async def create_user_submit(
         email_norm = (email or "").strip().lower()
         allowed_members: dict[str, str] = {}
         try:
-            for cand in repo.list_onboarding_candidates():
-                if (cand.get("status") or "").strip().lower() == "active":
-                    em = (cand.get("email") or "").strip().lower()
-                    if em:
-                        allowed_members[em] = (cand.get("full_name") or "").strip()
+            db_cands = repo.list_onboarding_candidates()
         except CMSDatabaseError:
-            pass
+            db_cands = []
+        for cand in _merge_company_candidates(db_cands):
+            if (cand.get("status") or "").strip().lower() == "active":
+                em = (cand.get("email") or "").strip().lower()
+                if em:
+                    allowed_members[em] = (cand.get("full_name") or "").strip()
         try:
             for u in repo.list_users():
                 em = (u.get("email") or "").strip().lower()
