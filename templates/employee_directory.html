@@ -10,8 +10,17 @@
 .directory-counters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .directory-counter,.directory-card{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:13px}
 .directory-counter{padding:17px}.directory-counter span{display:block;color:var(--text-muted,#64748b);font-size:12px}.directory-counter strong{display:block;font-size:27px;margin-top:7px}
-.directory-card{overflow:hidden}.directory-card-head{padding:16px 19px;border-bottom:1px solid var(--border,#e2e8f0);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.directory-card-head h2{font-size:16px;margin:0}.directory-table-wrap{overflow:auto}.directory-table{width:100%;border-collapse:collapse;min-width:740px}
+.directory-card{overflow:hidden}.directory-group-card{overflow:visible}.directory-group-card .directory-card-head{border-radius:13px 13px 0 0}.directory-card-head{padding:16px 19px;border-bottom:1px solid var(--border,#e2e8f0);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.directory-card-head h2{font-size:16px;margin:0}.group-controls{display:flex;align-items:center;gap:8px;position:relative;margin-left:auto}.group-search-box{display:flex;align-items:center;gap:6px}.group-search-input{width:0;opacity:0;padding:0;border:0;height:38px;border-radius:10px;background:#fff;font-size:13px;color:inherit;outline:none;pointer-events:none;transition:width .18s ease,opacity .15s ease,padding .18s ease}.group-search-box.open .group-search-input{width:230px;opacity:1;padding:0 12px;border:1px solid var(--border-strong,#c8d6d9);pointer-events:auto}.group-search-box.open .group-search-input:focus{border-color:#408d93;box-shadow:0 0 0 3px rgba(64,141,147,.16)}
+.group-icon-btn{position:relative;display:inline-grid;place-items:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--border-strong,#c8d6d9);background:#fff;color:#475569;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}.group-icon-btn:hover,.group-icon-btn.active{background:#f0f8f7;border-color:#408d93;color:#2c7378}.group-icon-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.group-filter-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#408d93;color:#fff;font-size:10px;font-weight:700;display:inline-grid;place-items:center;line-height:1;box-shadow:0 1px 3px rgba(15,23,42,.2)}
+.group-filter-badge[hidden]{display:none}
+.group-filter-wrap{position:relative}.group-filter-popover{display:none;position:absolute;right:0;top:calc(100% + 10px);z-index:40;width:min(780px,92vw);background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px;box-shadow:0 18px 40px rgba(15,23,42,.15);padding:16px}.group-filter-popover.open{display:block}
+.filter-popover-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.filter-popover-head strong{font-size:14px;color:var(--text,#17212b)}.filter-popover-head small{font-size:12px;color:var(--text-muted,#64748b)}
+.filter-columns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.filter-col{min-width:0;border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:12px;background:#f8fafc;display:flex;flex-direction:column;gap:8px}.filter-col-title{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#475569;margin:0;padding-bottom:8px;border-bottom:1px solid var(--border,#e2e8f0)}.filter-col-count{font-size:10.5px;font-weight:700;color:#2c7378;background:#e4f3f2;padding:1px 6px;border-radius:999px}.filter-col-count[hidden]{display:none}
+.filter-col-list{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow-y:auto;padding-right:4px;scrollbar-width:thin}.filter-option{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;line-height:1.35;color:var(--text,#17212b);cursor:pointer;padding:5px 6px;border-radius:7px;transition:background .12s ease}.filter-option:hover{background:#e9f4f4}.filter-option input{accent-color:#408d93;cursor:pointer;flex:0 0 auto;margin-top:2px;width:14px;height:14px}.filter-option span{white-space:normal;word-break:break-word}.filter-col-empty{font-size:12px;color:var(--text-muted,#64748b);padding:4px 0}
+.filter-popover-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border,#e2e8f0);font-size:12px;color:var(--text-muted,#64748b)}.filter-close-btn{background:#408d93;border-color:#408d93;color:#fff}
+@media(max-width:820px){.filter-columns{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:500px){.filter-columns{grid-template-columns:1fr}.group-search-box.open .group-search-input{width:155px}}.directory-table-wrap{overflow:auto}.directory-table{width:100%;border-collapse:collapse;min-width:740px}
 .directory-table th,.directory-table td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--border,#e2e8f0)}
 .directory-table th{font-size:11px;text-transform:uppercase;color:var(--text-muted,#64748b);background:var(--surface-muted,#f8fafc)}
 .directory-person,.state-employee{display:flex;align-items:center;gap:10px}.directory-avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;background:#e2e8f0;display:grid;place-items:center;flex:0 0 auto;color:#334155;font-weight:700}
@@ -53,7 +62,6 @@
 </style>
 <div class="directory-wrap">
  <div class="directory-head" style="align-items:center;"><div><h1 class="directory-title">Employee Directory</h1><p class="directory-muted">Search and manage employee records across their employment lifecycle.</p></div><div style="display:flex;align-items:center;gap:10px;"><span class="live-pill" title="Auto-refreshes every 30s"><span class="live-dot"></span>Live Directory</span><button type="button" class="btn btn-secondary" onclick="window.location.reload()">Refresh</button></div></div>
- <form class="directory-search" method="get" action="/team-staff"><input id="directoryLiveSearch" class="input" name="q" value="{{ search_term }}" placeholder="Search name, email, employee ID, department or designation..."><button class="btn btn-primary" type="submit">Search</button>{% if search_term %}<a class="btn btn-secondary" href="/team-staff">Clear</a>{% endif %}</form>
  <div class="directory-counters directory-counters-premium">
   <div class="directory-counter counter-active"><div class="counter-heading"><span class="counter-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><div><b>Onboarded</b><small>Active employees</small></div></div><div class="counter-number-line"><strong>{{ onboarded_count }}</strong><span class="counter-pill">● Active</span></div><div class="counter-meter"><i style="width:{{ (onboarded_count / all_employee_count * 100) if all_employee_count else 0 }}%"></i></div><div class="counter-foot"><span>Share of all records</span><b>{{ ((onboarded_count / all_employee_count * 100)|round|int) if all_employee_count else 0 }}%</b></div></div>
   <div class="directory-counter counter-exit"><div class="counter-heading"><span class="counter-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M12 3h6a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-6"/></svg></span><div><b>Offboarded</b><small>Former employees</small></div></div><div class="counter-number-line"><strong>{{ offboarded_count }}</strong><span class="counter-pill">● Offboarded</span></div><div class="counter-meter"><i style="width:{{ (offboarded_count / all_employee_count * 100) if all_employee_count else 0 }}%"></i></div><div class="counter-foot"><span>Share of all records</span><b>{{ ((offboarded_count / all_employee_count * 100)|round|int) if all_employee_count else 0 }}%</b></div></div>
@@ -93,11 +101,43 @@
     <span class="directory-status {{ group_badge }}">{{ group_list|length }}</span>
     <small class="directory-muted">{{ group_sub }}</small>
    </div>
-   <span class="directory-muted group-shown-count">{{ group_list|length }} shown</span>
+   <div class="group-controls">
+    <div class="group-search-box {{ 'open' if search_term else '' }}">
+     <input type="search" class="group-search-input" value="{{ search_term }}" placeholder="Search name, email, ID..." aria-label="Search {{ group_title }}">
+     <button type="button" class="group-icon-btn group-search-toggle {{ 'active' if search_term else '' }}" title="Search" aria-label="Search {{ group_title }}" aria-expanded="{{ 'true' if search_term else 'false' }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+     </button>
+    </div>
+    <div class="group-filter-wrap">
+     <button type="button" class="group-icon-btn group-filter-toggle" title="Filter" aria-label="Filter {{ group_title }}" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+      <span class="group-filter-badge" hidden>0</span>
+     </button>
+     <div class="group-filter-popover" role="region" aria-label="Filter {{ group_title }}">
+      <div class="filter-popover-head">
+       <strong>Filter Employees</strong>
+       <small>Multi-select options in each column</small>
+      </div>
+      <div class="filter-columns">
+       <div class="filter-col"><h4 class="filter-col-title"><span>Department</span><span class="filter-col-count" data-col-count="department" hidden>0</span></h4><div class="filter-col-list" data-filter-col="department"></div></div>
+       <div class="filter-col"><h4 class="filter-col-title"><span>Designation</span><span class="filter-col-count" data-col-count="role" hidden>0</span></h4><div class="filter-col-list" data-filter-col="role"></div></div>
+       <div class="filter-col"><h4 class="filter-col-title"><span>Location</span><span class="filter-col-count" data-col-count="location" hidden>0</span></h4><div class="filter-col-list" data-filter-col="location"></div></div>
+       <div class="filter-col"><h4 class="filter-col-title"><span>Joining Year</span><span class="filter-col-count" data-col-count="year" hidden>0</span></h4><div class="filter-col-list" data-filter-col="year"></div></div>
+      </div>
+      <div class="filter-popover-foot">
+       <span class="filter-selected-summary">No filters selected</span>
+       <div style="display:flex;gap:8px;">
+        <button type="button" class="btn btn-secondary btn-sm filter-clear-btn">Clear all</button>
+        <button type="button" class="btn btn-primary btn-sm filter-close-btn">Done</button>
+       </div>
+      </div>
+     </div>
+    </div>
+   </div>
   </div>
   <div class="directory-table-wrap"><table class="directory-table"><thead><tr><th>Employee</th><th>Department</th><th>Designation</th><th>Location</th><th>Status</th></tr></thead><tbody>
   {% for employee in group_list %}
-  <tr class="employee-row" data-employee-row="{{ employee.id }}" data-offboarding-id="{{ employee.offboarding_id }}" aria-expanded="false">
+  <tr class="employee-row" data-employee-row="{{ employee.id }}" data-offboarding-id="{{ employee.offboarding_id }}" data-department="{{ (employee.department or '')|trim|e }}" data-role="{{ (employee.job_title or '')|trim|e }}" data-location="{{ (employee.state or '')|trim|e }}" data-year="{{ (employee.start_date[:4] if employee.start_date and employee.start_date[:4].isdigit() else '')|e }}" data-search="{{ (employee.employee_name ~ ' ' ~ employee.employee_email ~ ' ' ~ employee.id ~ ' ' ~ employee.department ~ ' ' ~ employee.job_title ~ ' ' ~ employee.city ~ ' ' ~ employee.state ~ ' ' ~ employee.phone ~ ' ' ~ employee.lifecycle_status)|lower|e }}" aria-expanded="false">
    <td><span class="directory-person" style="display:inline-flex;vertical-align:middle">{% if employee.profile_photo_url %}<img class="directory-avatar" src="{{ employee.profile_photo_url|e }}" alt="{{ employee.employee_name|e }}">{% else %}<span class="directory-avatar">{{ (employee.employee_name or 'E')[:1]|upper }}</span>{% endif %}<span><strong>{{ employee.employee_name }}</strong><br><small>{{ employee.employee_email }}</small></span></span></td>
    <td>{{ employee.department or '—' }}</td><td>{{ employee.job_title or '—' }}</td><td>{{ employee.city or '—' }}{% if employee.state %}, {{ employee.state }}{% endif %}</td><td><span class="directory-status {{ 'exit' if employee.lifecycle_status == 'Offboarded' else 'pending' if employee.lifecycle_status == 'In onboarding' else '' }}">{{ employee.lifecycle_status }}</span></td>
   </tr>
@@ -254,15 +294,90 @@ document.querySelectorAll('[data-employee-row]').forEach(row=>row.addEventListen
  }
  toggle?.addEventListener('click',()=>{const open=!panel.classList.contains('open');panel.classList.toggle('open',open);toggle.setAttribute('aria-expanded',String(open));if(open){setTimeout(()=>{initMap();if(map)map.invalidateSize();},80);}});
 })();
-(()=>{
+</script>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
   const PAGE_SIZE=10;
-  const input=document.getElementById('directoryLiveSearch');
   const cards=Array.from(document.querySelectorAll('.directory-group-card'));
 
+  function populateFilterColumn(container, values, descSort){
+    if(!container)return;
+    const unique=Array.from(new Set(values.map(v=>v.trim()).filter(Boolean)));
+    unique.sort((a,b)=>descSort?b.localeCompare(a):a.localeCompare(b));
+    container.innerHTML='';
+    if(!unique.length){
+      const empty=document.createElement('span');
+      empty.className='filter-col-empty';
+      empty.textContent='No options';
+      container.appendChild(empty);
+      return;
+    }
+    unique.forEach(val=>{
+      const label=document.createElement('label');
+      label.className='filter-option';
+      const cb=document.createElement('input');
+      cb.type='checkbox';
+      cb.value=val.toLowerCase();
+      const text=document.createElement('span');
+      text.textContent=val;
+      text.title=val;
+      label.append(cb,text);
+      container.appendChild(label);
+    });
+  }
+
+  function getSelectedSet(card, colName){
+    const boxes=card.querySelectorAll('.filter-col-list[data-filter-col="'+colName+'"] input[type="checkbox"]:checked');
+    return new Set(Array.from(boxes).map(b=>b.value));
+  }
+
+  function updateFilterUI(card){
+    const checkedCount=card.querySelectorAll('.group-filter-popover input[type="checkbox"]:checked').length;
+    const badge=card.querySelector('.group-filter-badge');
+    const toggle=card.querySelector('.group-filter-toggle');
+    const summary=card.querySelector('.filter-selected-summary');
+    if(badge){
+      badge.textContent=String(checkedCount);
+      badge.hidden=checkedCount===0;
+    }
+    if(toggle){
+      toggle.classList.toggle('active', checkedCount>0 || card.querySelector('.group-filter-popover')?.classList.contains('open'));
+    }
+    if(summary){
+      summary.textContent=checkedCount?`${checkedCount} filter${checkedCount===1?'':'s'} selected`:'No filters selected';
+    }
+    ['department','role','location','year'].forEach(col=>{
+      const cnt=card.querySelectorAll('.filter-col-list[data-filter-col="'+col+'"] input[type="checkbox"]:checked').length;
+      const pill=card.querySelector('[data-col-count="'+col+'"]');
+      if(pill){
+        pill.textContent=String(cnt);
+        pill.hidden=cnt===0;
+      }
+    });
+  }
+
   function renderCardPage(card, page){
+    const input=card.querySelector('.group-search-input');
     const q=(input?.value||'').trim().toLowerCase();
+    const selDept=getSelectedSet(card,'department');
+    const selRole=getSelectedSet(card,'role');
+    const selLoc=getSelectedSet(card,'location');
+    const selYear=getSelectedSet(card,'year');
+
     const allRows=Array.from(card.querySelectorAll('tr.employee-row'));
-    const matched=allRows.filter(row=>!q||row.textContent.toLowerCase().includes(q));
+    const matched=allRows.filter(row=>{
+      const hay=(row.getAttribute('data-search')||row.textContent||'').toLowerCase();
+      const rowDept=(row.getAttribute('data-department')||'').toLowerCase();
+      const rowRole=(row.getAttribute('data-role')||'').toLowerCase();
+      const rowLoc=(row.getAttribute('data-location')||'').toLowerCase();
+      const rowYear=(row.getAttribute('data-year')||'').toLowerCase();
+      if(q&&!hay.includes(q))return false;
+      if(selDept.size&&!selDept.has(rowDept))return false;
+      if(selRole.size&&!selRole.has(rowRole))return false;
+      if(selLoc.size&&!selLoc.has(rowLoc))return false;
+      if(selYear.size&&!selYear.has(rowYear))return false;
+      return true;
+    });
     const total=matched.length;
     const totalPages=Math.max(1, Math.ceil(total/PAGE_SIZE));
     const safePage=Math.min(Math.max(1, page||1), totalPages);
@@ -282,10 +397,22 @@ document.querySelectorAll('[data-employee-row]').forEach(row=>row.addEventListen
       }
     });
 
-    const shownEl=card.querySelector('.group-shown-count');
-    if(shownEl){
-      shownEl.textContent=total>PAGE_SIZE?(Math.min(end,total)+' of '+total+' shown'):(total+' shown');
+    const tbody=card.querySelector('tbody');
+    if(tbody){
+      let emptyRow=tbody.querySelector('tr.group-filter-empty');
+      if(allRows.length>0&&total===0){
+        if(!emptyRow){
+          emptyRow=document.createElement('tr');
+          emptyRow.className='group-filter-empty';
+          emptyRow.innerHTML='<td colspan="5" class="directory-empty">No matching employees found.</td>';
+          tbody.appendChild(emptyRow);
+        }
+        emptyRow.style.display='';
+      }else if(emptyRow){
+        emptyRow.style.display='none';
+      }
     }
+
     const pager=card.querySelector('.group-pagination');
     if(pager){
       if(total>PAGE_SIZE){
@@ -302,31 +429,98 @@ document.querySelectorAll('[data-employee-row]').forEach(row=>row.addEventListen
         pager.style.display='none';
       }
     }
+    updateFilterUI(card);
   }
 
   cards.forEach(card=>{
+    const allRows=Array.from(card.querySelectorAll('tr.employee-row'));
+    populateFilterColumn(card.querySelector('.filter-col-list[data-filter-col="department"]'), allRows.map(r=>r.getAttribute('data-department')||''), false);
+    populateFilterColumn(card.querySelector('.filter-col-list[data-filter-col="role"]'), allRows.map(r=>r.getAttribute('data-role')||''), false);
+    populateFilterColumn(card.querySelector('.filter-col-list[data-filter-col="location"]'), allRows.map(r=>r.getAttribute('data-location')||''), false);
+    populateFilterColumn(card.querySelector('.filter-col-list[data-filter-col="year"]'), allRows.map(r=>r.getAttribute('data-year')||''), true);
+
     renderCardPage(card, 1);
+
+    const searchBox=card.querySelector('.group-search-box');
+    const searchToggle=card.querySelector('.group-search-toggle');
+    const searchInput=card.querySelector('.group-search-input');
+    searchToggle?.addEventListener('click',()=>{
+      const isOpen=searchBox?.classList.contains('open');
+      if(isOpen&&!(searchInput?.value||'').trim()){
+        searchBox.classList.remove('open');
+        searchToggle.classList.remove('active');
+        searchToggle.setAttribute('aria-expanded','false');
+      }else{
+        searchBox?.classList.add('open');
+        searchToggle.classList.add('active');
+        searchToggle.setAttribute('aria-expanded','true');
+        searchInput?.focus();
+      }
+    });
+
+    const filterWrap=card.querySelector('.group-filter-wrap');
+    const filterToggle=card.querySelector('.group-filter-toggle');
+    const filterPopover=card.querySelector('.group-filter-popover');
+    filterToggle?.addEventListener('click',(ev)=>{
+      ev.stopPropagation();
+      const willOpen=!filterPopover?.classList.contains('open');
+      document.querySelectorAll('.group-filter-popover.open').forEach(p=>{
+        if(p!==filterPopover){
+          p.classList.remove('open');
+          p.closest('.group-filter-wrap')?.querySelector('.group-filter-toggle')?.setAttribute('aria-expanded','false');
+        }
+      });
+      filterPopover?.classList.toggle('open', willOpen);
+      filterToggle.setAttribute('aria-expanded', String(willOpen));
+      updateFilterUI(card);
+    });
+    filterPopover?.addEventListener('click',(ev)=>ev.stopPropagation());
+    filterPopover?.addEventListener('change',()=>renderCardPage(card, 1));
+    card.querySelector('.filter-clear-btn')?.addEventListener('click',()=>{
+      filterPopover?.querySelectorAll('input[type="checkbox"]').forEach(cb=>{cb.checked=false;});
+      renderCardPage(card, 1);
+    });
+    card.querySelector('.filter-close-btn')?.addEventListener('click',()=>{
+      filterPopover?.classList.remove('open');
+      filterToggle?.setAttribute('aria-expanded','false');
+      updateFilterUI(card);
+    });
+
     card.querySelector('.group-prev-btn')?.addEventListener('click',()=>{
       renderCardPage(card, Number(card.dataset.page||1)-1);
     });
     card.querySelector('.group-next-btn')?.addEventListener('click',()=>{
       renderCardPage(card, Number(card.dataset.page||1)+1);
     });
+    searchInput?.addEventListener('input',()=>{
+      renderCardPage(card, 1);
+    });
   });
 
-  if(input&&cards.length){
-    input.addEventListener('input',()=>{
-      cards.forEach(card=>renderCardPage(card, 1));
+  document.addEventListener('click',()=>{
+    document.querySelectorAll('.group-filter-popover.open').forEach(p=>{
+      p.classList.remove('open');
+      const wrap=p.closest('.group-filter-wrap');
+      wrap?.querySelector('.group-filter-toggle')?.setAttribute('aria-expanded','false');
+      const card=p.closest('.directory-group-card');
+      if(card)updateFilterUI(card);
     });
-  }
+  });
+
   setInterval(()=>{
     if(document.hidden)return;
     const modalOpen=document.getElementById('employee-detail-modal')?.classList.contains('open');
-    const isTyping=document.activeElement===input&&(input?.value||'').trim().length>0;
-    if(!modalOpen&&!isTyping&&!panel?.classList.contains('open')){
+    const statsOpen=document.getElementById('employeeStatsPanel')?.classList.contains('open');
+    const isFiltering=cards.some(card=>{
+      const q=(card.querySelector('.group-search-input')?.value||'').trim().length>0;
+      const checked=card.querySelectorAll('.group-filter-popover input[type="checkbox"]:checked').length>0;
+      const openPop=card.querySelector('.group-filter-popover')?.classList.contains('open');
+      return q||checked||openPop;
+    });
+    if(!modalOpen&&!isFiltering&&!statsOpen){
       window.location.reload();
     }
   },30000);
-})();
+});
 </script>
 {% endblock %}

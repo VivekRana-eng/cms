@@ -2234,22 +2234,23 @@ def _load_company_roster() -> list[dict[str, Any]]:
 
 def _merge_company_candidates(db_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     merged: dict[str, dict[str, Any]] = {}
+    roster_emails: set[str] = set()
     for item in _load_company_roster():
         em = str(item.get("email") or "").strip().lower()
         if em:
-            merged[em] = dict(item)
-    for row in db_rows:
+            merged[f"roster:{em}"] = dict(item)
+            roster_emails.add(em)
+    for idx, row in enumerate(db_rows):
         if _is_demo_candidate(row):
             continue
         em = str(row.get("email") or "").strip().lower()
-        if em and em in merged:
-            row_status = str(row.get("status") or "").strip().lower()
-            if row_status in {"active", "offboarded"} and str(row.get("intern_info") or "").strip():
-                merged[em] = row
-        elif em:
-            merged[em] = row
+        row_status = str(row.get("status") or "").strip().lower()
+        if em and em in roster_emails and row_status in {"active", "offboarded"} and str(row.get("intern_info") or "").strip():
+            merged[f"roster:{em}"] = row
+            roster_emails.discard(em)
         else:
-            merged[str(row.get("id") or len(merged))] = row
+            row_key = str(row.get("id") or f"row-{idx}")
+            merged[f"db:{row_key}"] = row
     return list(merged.values())
 
 
@@ -5132,6 +5133,12 @@ def verify_certificate_download(certificate_id: str) -> Response:
         if str(info.get("reference_id") or "").strip().upper() == target:
             tok = str(item.get("portal_token") or "")
             pdf_bytes = load_offboarding_certificate_pdf(tok) if tok else None
+            if not pdf_bytes or b"ReportLab" in pdf_bytes:
+                regenerated = build_completion_certificate(info)
+                if regenerated:
+                    pdf_bytes = regenerated
+                    if tok:
+                        save_offboarding_certificate_pdf(tok, pdf_bytes)
             if pdf_bytes:
                 ref = str(info.get("reference_id") or target)
                 return Response(
@@ -5164,12 +5171,17 @@ async def offboarding_send_portal_certificate(request: Request, request_id: str)
         return _redirect_with_flash(f"/offboarding/{request_id}", "Generate the certificate first.", "error", session=session, refreshed=refreshed)
 
     token = str(portal_state["portal_token"])
+    cert_info = portal_state.get("certificate_info") or {}
     pdf_bytes = load_offboarding_certificate_pdf(token)
+    if (not pdf_bytes or b"ReportLab" in pdf_bytes) and cert_info:
+        regenerated = build_completion_certificate(cert_info)
+        if regenerated:
+            pdf_bytes = regenerated
+            save_offboarding_certificate_pdf(token, pdf_bytes)
     if not pdf_bytes:
         return _redirect_with_flash(f"/offboarding/{request_id}", "Certificate PDF not found. Generate it first.", "error", session=session, refreshed=refreshed)
 
     snap = (record or {}).get("intern_snapshot") or {}
-    cert_info = portal_state.get("certificate_info") or {}
     to_email = str(portal_state.get("email") or snap.get("email") or "").strip()
     intern_name = str(cert_info.get("intern_name") or portal_state.get("full_name") or snap.get("full_name") or "Intern").strip()
     role_name = str(cert_info.get("position") or snap.get("position") or "Intern").strip()

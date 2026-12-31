@@ -210,6 +210,14 @@ def _render_html_to_pdf_edge(html_content: str) -> bytes | None:
     if not browser:
         return None
     try:
+        pdf_css = (
+            "<style>@page{size:A4 landscape;margin:0;}"
+            "html,body{width:297mm;height:210mm;margin:0!important;padding:0!important;"
+            "background:#fff!important;min-width:0!important;display:block!important;overflow:hidden!important;}"
+            ".certificate{box-shadow:none!important;}</style></head>"
+        )
+        if "</head>" in html_content:
+            html_content = html_content.replace("</head>", pdf_css, 1)
         with tempfile.TemporaryDirectory(prefix="f13_cert_") as tmp_dir:
             tmp_path = Path(tmp_dir)
             html_file = tmp_path / "certificate.html"
@@ -233,6 +241,19 @@ def _render_html_to_pdf_edge(html_content: str) -> bytes | None:
     except Exception:
         return None
     return None
+
+
+def _wrap_png_as_pdf(png_bytes: bytes, data: dict[str, Any]) -> bytes:
+    """Wrap a rendered certificate PNG into a single-page A4 landscape PDF."""
+    width, height = landscape(A4)
+    buffer = BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(width, height), pageCompression=1)
+    pdf.setTitle(f"Internship Completion Certificate - {_clean(data.get('intern_name'))}")
+    pdf.setAuthor("F13 Technologies")
+    pdf.setSubject(f"Certificate {_clean(data.get('reference_id'))}")
+    pdf.drawImage(ImageReader(BytesIO(png_bytes)), 0, 0, width=width, height=height, preserveAspectRatio=True, anchor="c")
+    pdf.save()
+    return buffer.getvalue()
 
 
 def render_certificate_preview_png(data: dict[str, Any]) -> bytes | None:
@@ -280,6 +301,9 @@ def build_completion_certificate(data: dict[str, Any]) -> bytes:
         edge_pdf = _render_html_to_pdf_edge(html_content)
         if edge_pdf:
             return edge_pdf
+        preview_png = render_certificate_preview_png(data)
+        if preview_png:
+            return _wrap_png_as_pdf(preview_png, data)
     return _build_completion_certificate_reportlab(data)
 
 
