@@ -429,7 +429,7 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
     with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@f13cms.dev"), fake_repo, False)):
         r_hr_users = client.get("/users")
         assert r_hr_users.status_code == 200
-        assert "Onboarding" in r_hr_users.text
+        assert "Onboard" in r_hr_users.text
         r_onboard = client.get("/onboarding")
         assert r_onboard.status_code == 200
         assert "New Onboarding Kit" in r_onboard.text

@@ -128,10 +128,12 @@ textarea {
 }
 
 .brand-logo-img {
-    height: 30px;
+    height: 36px;
     width: auto;
+    max-width: none;
     display: block;
     object-fit: contain;
+    flex-shrink: 0;
 }
 
 .brand-mark {
@@ -153,10 +155,10 @@ textarea {
 }
 
 .brand-name {
-    font-size: 15px;
+    font-size: 20px;
     font-weight: 700;
     color: #fff;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
 }
 
 .brand-sub {
@@ -2097,6 +2099,102 @@ textarea {
     font-size: 16px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
     transition: transform 0.15s ease, background 0.15s ease;
+}
+
+/* ============================================================================
+   Dark Mode Theme ([data-theme="dark"])
+   ============================================================================ */
+[data-theme="dark"] {
+    --bg-app: #091519;
+    --bg-surface: #0f242b;
+    --bg-subtle: #16313a;
+    --surface: #0f242b;
+    --surface-muted: #16313a;
+    --border: #1e3f4a;
+    --border-strong: #2b5461;
+    --text-primary: #e6f0f2;
+    --text-secondary: #b0c7ce;
+    --text-muted: #84a2ac;
+    --text: #e6f0f2;
+    --primary: #4ca3aa;
+    --primary-hover: #5cb6bd;
+    --primary-soft: rgba(76, 163, 170, 0.16);
+    --primary-ring: rgba(76, 163, 170, 0.28);
+}
+
+[data-theme="dark"] body,
+[data-theme="dark"] .app-shell,
+[data-theme="dark"] .main-area {
+    background: var(--bg-app);
+    color: var(--text-primary);
+}
+
+[data-theme="dark"] .topbar,
+[data-theme="dark"] .card,
+[data-theme="dark"] .modal,
+[data-theme="dark"] .directory-counter,
+[data-theme="dark"] .directory-card,
+[data-theme="dark"] .analytics-card,
+[data-theme="dark"] .offboarding-timeline {
+    background: var(--bg-surface);
+    border-color: var(--border);
+    color: var(--text-primary);
+}
+
+[data-theme="dark"] .data-table th,
+[data-theme="dark"] .directory-table th {
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    border-color: var(--border);
+}
+
+[data-theme="dark"] .data-table td,
+[data-theme="dark"] .directory-table td {
+    border-color: var(--border);
+}
+
+[data-theme="dark"] .employee-row:hover,
+[data-theme="dark"] .data-table tbody tr:hover {
+    background: rgba(76, 163, 170, 0.08);
+}
+
+[data-theme="dark"] .input,
+[data-theme="dark"] .select,
+[data-theme="dark"] .textarea,
+[data-theme="dark"] .directory-search input {
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+
+[data-theme="dark"] .btn-secondary {
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+
+[data-theme="dark"] .btn-secondary:hover {
+    background: #1d3f4a;
+}
+
+[data-theme="dark"] .counter-number-line strong {
+    color: var(--text-primary);
+}
+
+[data-theme="dark"] .employee-detail-row td {
+    background: var(--bg-app);
+}
+
+[data-theme="dark"] .employee-detail,
+[data-theme="dark"] .state-results {
+    background: var(--bg-surface);
+    border-color: var(--border);
+}
+
+[data-theme="dark"] .live-pill {
+    background: rgba(76, 163, 170, 0.16);
+    border-color: var(--border-strong);
+    color: #7cd0d6;
 }
 
 .video-facade:hover .video-facade-play {

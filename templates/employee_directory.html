@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+.directory-wrap{display:grid;gap:18px}.directory-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.directory-title{font-size:28px;font-weight:750;margin:0}.directory-muted{color:var(--text-muted,#64748b);margin:5px 0 0}
+.directory-search{display:flex;gap:12px;width:100%;max-width:none}.directory-search input{flex:1;min-width:0;min-height:48px;border-radius:12px;padding:0 16px;border:1px solid var(--border-strong,#c8d6d9);background:#fff;font-size:14px;outline:none;transition:border-color .15s ease,box-shadow .15s ease}.directory-search input:focus{border-color:#408d93;box-shadow:0 0 0 3px rgba(64,141,147,.18)}.directory-search .btn-primary{min-width:132px;background:#408d93;border-color:#408d93;border-radius:12px;font-weight:700}
+.live-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:#e8f4f5;color:#317277;border:1px solid #b8dce0;font-size:12px;font-weight:600}
+.live-dot{width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.22);animation:pulseLive 2s infinite}
+@keyframes pulseLive{0%,100%{opacity:1}50%{opacity:.45}}
+.directory-counters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.directory-counter,.directory-card{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:13px}
+.directory-counter{padding:17px}.directory-counter span{display:block;color:var(--text-muted,#64748b);font-size:12px}.directory-counter strong{display:block;font-size:27px;margin-top:7px}
+.directory-card{overflow:hidden}.directory-card-head{padding:16px 19px;border-bottom:1px solid var(--border,#e2e8f0);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.directory-card-head h2{font-size:16px;margin:0}.directory-table-wrap{overflow:auto}.directory-table{width:100%;border-collapse:collapse;min-width:740px}
+.directory-table th,.directory-table td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--border,#e2e8f0)}
+.directory-table th{font-size:11px;text-transform:uppercase;color:var(--text-muted,#64748b);background:var(--surface-muted,#f8fafc)}
+.directory-person,.state-employee{display:flex;align-items:center;gap:10px}.directory-avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;background:#e2e8f0;display:grid;place-items:center;flex:0 0 auto;color:#334155;font-weight:700}
+.directory-status{display:inline-flex;padding:4px 9px;border-radius:99px;font-size:11px;font-weight:700;background:#dcfce7;color:#166534}.directory-status.exit{background:#f1f5f9;color:#475569}.directory-status.pending{background:#fef3c7;color:#92400e}
+.stats-panel{display:none;padding:18px}.stats-panel.open{display:block}.stats-layout{display:grid;grid-template-columns:1.1fr .9fr;gap:18px}
+.india-state-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.india-state{border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:9px 7px;background:var(--surface-muted,#f8fafc);text-align:left;cursor:pointer;color:inherit}
+.india-state:hover,.india-state.selected{border-color:#2563eb;background:#eff6ff}.india-state b{display:block;font-size:12px}.india-state span{font-size:11px;color:var(--text-muted,#64748b)}
+.state-results{border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:13px;min-height:180px}.state-employee{padding:9px 0;border-bottom:1px solid var(--border,#e2e8f0)}.state-employee:last-child{border:0}
+.directory-empty{padding:26px;text-align:center;color:var(--text-muted,#64748b)}
+.analytics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;padding:18px}.analytics-card{border:1px solid var(--border,#e2e8f0);border-radius:15px;padding:20px 18px 16px;min-width:0;display:flex;flex-direction:column;min-height:390px;background:var(--surface,#fff)}.analytics-card h3{font-size:17px;font-weight:700;margin:0 0 5px}.analytics-subtitle{font-size:12px;color:var(--text-muted,#64748b);margin:0 0 14px}.chart-wrap{height:235px;position:relative;flex:1;min-height:220px}.chart-note{font-size:12px;color:var(--text-muted,#64748b);margin:12px 0 0;padding-top:10px;border-top:1px solid var(--border,#e2e8f0)}.gender-empty{height:235px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--text-muted,#64748b);gap:8px}.gender-empty svg{width:145px;height:145px}.gender-empty strong{font-size:17px;color:var(--text,#17212b)}.gender-empty span{font-size:13px}.employee-row{cursor:pointer}.employee-row:hover{background:#f8fafc}.employee-row td:first-child{position:relative}.expand-mark{display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid var(--border,#cbd5e1);border-radius:6px;margin-right:8px;font-size:13px}.employee-detail-row td{background:#fbfdff;padding:0 16px 16px}.employee-detail{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;border:1px solid var(--border,#e2e8f0);border-radius:10px}.detail-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.detail-item small{display:block;color:var(--text-muted,#64748b);font-size:11px}.detail-item strong{font-size:13px}.flow-track{display:flex;gap:5px;align-items:center;margin:12px 0}.flow-step{flex:1;text-align:center;font-size:11px;color:var(--text-muted,#64748b)}.flow-step:before{content:'';display:block;height:6px;border-radius:9px;background:#e2e8f0;margin-bottom:6px}.flow-step.done:before{background:#16a34a}.task-list{display:grid;gap:7px;margin-top:10px}.task-line{display:flex;gap:8px;align-items:flex-start;font-size:12px}.task-line input{margin-top:3px}.offboard-form{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:14px;padding-top:12px;border-top:1px solid var(--border,#e2e8f0)}.offboard-form label{font-size:11px;color:var(--text-muted,#64748b);display:grid;gap:4px}.offboard-form input{padding:7px;border:1px solid var(--border,#cbd5e1);border-radius:7px}.offboard-status{font-size:12px;color:var(--text-muted,#64748b);margin-top:10px}
+@media(max-width:1000px){.analytics-grid{grid-template-columns:1fr}.employee-detail{grid-template-columns:1fr}}
+@media(max-width:800px){.stats-layout{grid-template-columns:1fr}.directory-counters{grid-template-columns:1fr}.india-state-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@import url('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');
+#indiaEmployeeMap{height:520px;width:100%;border-radius:12px;border:1px solid var(--border,#e2e8f0);background:#f8fafc}
+.leaflet-tooltip.state-label{font-weight:700;border:0;box-shadow:0 1px 5px #0002;border-radius:6px}
+.map-legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--text-muted,#64748b);margin:10px 0}
+.map-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:middle}
+
+.directory-counters-premium{gap:16px}.directory-counter{padding:20px 22px;min-height:190px;box-shadow:0 2px 8px rgba(15,23,42,.035)}
+.counter-heading{display:flex;align-items:center;gap:12px}.counter-heading b{display:block;font-size:16px}.counter-heading small{display:block;color:var(--text-muted,#64748b);font-size:12px}
+.counter-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:12px;background:#e9f6f3;color:#398e83}.counter-icon svg{width:25px;height:25px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.counter-number-line{display:flex;align-items:center;justify-content:space-between;margin:12px 0 10px}.counter-number-line strong{font-size:42px;line-height:1;color:#17212b}
+.counter-pill{border-radius:30px;background:#e8f6f2;color:#398e83;padding:8px 13px;font-size:12px;font-weight:700}
+.counter-exit .counter-icon{background:#fbf4e8;color:#b18b4c}.counter-exit .counter-pill{background:#fbf4e8;color:#9a7944}
+.counter-total .counter-icon{background:#edf3f8;color:#64869e}
+.counter-meter{height:6px;background:#edf1f1;border-radius:10px;overflow:hidden}.counter-meter i{display:block;height:100%;border-radius:10px;background:#4f9b98}.counter-exit .counter-meter i{background:#dfb96d}.counter-total .counter-meter i{background:repeating-linear-gradient(90deg,#7f9db3 0 18%,#fff 18% 19%)}
+.counter-foot{display:flex;justify-content:space-between;gap:10px;margin-top:10px;color:var(--text-muted,#64748b);font-size:12px}.counter-foot b{color:#438e86}
+.state-employee-link{cursor:pointer;border-radius:8px;padding:10px}.state-employee-link:hover,.state-employee-link:focus{background:#f0f8f7;outline:2px solid #8bc6bd;outline-offset:-2px}
+.employee-row-highlight{background:#eaf7f4!important;transition:background .25s}
+.offboarding-timeline{margin-top:14px;padding:14px;border:1px solid var(--border,#e2e8f0);border-radius:10px;background:#fff}
+.offboarding-timeline h4{font-size:13px;margin:0 0 13px}.offboarding-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.offboarding-step{display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px;color:#94a3b8;font-size:11px;position:relative}
+.offboarding-step:before{content:'';position:absolute;top:12px;left:-50%;width:100%;height:2px;background:#e2e8f0;z-index:0}.offboarding-step:first-child:before{display:none}
+.offboarding-step .step-dot{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:#edf1f5;color:#64748b;font-weight:700;z-index:1}
+.offboarding-step.done{color:#287d70}.offboarding-step.done:before{background:#62aa9d}.offboarding-step.done .step-dot{background:#dff3ed;color:#287d70}
+.offboarding-step.current{color:#a87929;font-weight:700}.offboarding-step.current .step-dot{background:#fff0cf;color:#a87929;border:1px solid #e8c77f}
+@media(max-width:650px){.offboarding-steps{grid-template-columns:1fr;gap:10px}.offboarding-step{flex-direction:row;text-align:left}.offboarding-step:before{display:none}}
+
+</style>
+<div class="directory-wrap">
+ <div class="directory-head" style="align-items:center;"><div><h1 class="directory-title">Employee Directory</h1><p class="directory-muted">Search and manage employee records across their employment lifecycle.</p></div><div style="display:flex;align-items:center;gap:10px;"><span class="live-pill" title="Auto-refreshes every 30s"><span class="live-dot"></span>Live Directory</span><button type="button" class="btn btn-secondary" onclick="window.location.reload()">Refresh</button></div></div>
+ <form class="directory-search" method="get" action="/team-staff"><input id="directoryLiveSearch" class="input" name="q" value="{{ search_term }}" placeholder="Search name, email, employee ID, department or designation..."><button class="btn btn-primary" type="submit">Search</button>{% if search_term %}<a class="btn btn-secondary" href="/team-staff">Clear</a>{% endif %}</form>
+ <div class="directory-counters directory-counters-premium">
+  <div class="directory-counter counter-active"><div class="counter-heading"><span class="counter-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><div><b>Onboarded</b><small>Active employees</small></div></div><div class="counter-number-line"><strong>{{ onboarded_count }}</strong><span class="counter-pill">● Active</span></div><div class="counter-meter"><i style="width:{{ (onboarded_count / all_employee_count * 100) if all_employee_count else 0 }}%"></i></div><div class="counter-foot"><span>Share of all records</span><b>{{ ((onboarded_count / all_employee_count * 100)|round|int) if all_employee_count else 0 }}%</b></div></div>
+  <div class="directory-counter counter-exit"><div class="counter-heading"><span class="counter-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M12 3h6a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-6"/></svg></span><div><b>Offboarded</b><small>Former employees</small></div></div><div class="counter-number-line"><strong>{{ offboarded_count }}</strong><span class="counter-pill">● Offboarded</span></div><div class="counter-meter"><i style="width:{{ (offboarded_count / all_employee_count * 100) if all_employee_count else 0 }}%"></i></div><div class="counter-foot"><span>Share of all records</span><b>{{ ((offboarded_count / all_employee_count * 100)|round|int) if all_employee_count else 0 }}%</b></div></div>
+  <div class="directory-counter counter-total"><div class="counter-heading"><span class="counter-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div><b>Total Employees</b><small>All employee records</small></div></div><div class="counter-number-line"><strong>{{ all_employee_count }}</strong></div><div class="counter-meter segmented"><i style="width:100%"></i></div><div class="counter-foot"><span>Total records in directory</span><b>{{ all_employee_count }} records</b></div></div>
+ </div>
+ <section class="directory-card">
+  <div class="directory-card-head"><div><h2>Employee Statistics — India</h2><small class="directory-muted">Active employees only; offboarded employees excluded.</small></div><button class="btn btn-secondary" type="button" id="toggleEmployeeStats" aria-expanded="false" style="background:#e9f6f3;color:#328f89;border-color:#d7eeea;border-radius:12px;padding:12px 18px;font-weight:700">View statistics&nbsp; →</button></div>
+  <div class="stats-panel" id="employeeStatsPanel">
+   <p class="directory-muted">Interactive India state map. Counts and employee results include active employees only.</p>
+   <div class="map-legend"><span><i style="background:#e0f2fe"></i> No employees</span><span><i style="background:#7dd3fc"></i> 1–5</span><span><i style="background:#0284c7"></i> 6–20</span><span><i style="background:#075985"></i> 21+</span></div>
+   <div class="stats-layout"><div><div id="indiaEmployeeMap" role="application" aria-label="Interactive map of India by active employee count"></div><small class="directory-muted">Map boundaries: Survey of India state and Union Territory boundary dataset, distributed by the National Water Data Portal.</small></div>
+    <div class="state-results" id="stateEmployeeResults"><strong>Select a state on the map</strong><p class="directory-muted">The active employees for that state will appear here.</p></div>
+   </div>
+  </div>
+ </section>
+ <section class="directory-card">
+  <div class="directory-card-head"><div><h2>Employee Analytics</h2><small class="directory-muted">Live summaries from employee records.</small></div></div>
+  <div class="analytics-grid">
+   <div class="analytics-card"><h3>Gender distribution</h3><p class="analytics-subtitle">Recorded employee information</p><div class="chart-wrap" id="genderChartWrap"><canvas id="genderChart" aria-label="Employee gender distribution"></canvas></div><p class="chart-note" id="genderChartNote">Only recorded employee data is displayed.</p></div>
+   <div class="analytics-card"><h3>Employee role distribution</h3><p class="analytics-subtitle">Share by designation</p><div class="chart-wrap"><canvas id="roleChart" aria-label="Employee role distribution"></canvas></div><p class="chart-note">Active employees grouped by designation.</p></div>
+   <div class="analytics-card"><h3>Quarterly employee additions</h3><p class="analytics-subtitle">New records by start date</p><div class="chart-wrap"><canvas id="quarterChart" aria-label="Employees added by quarter"></canvas></div><p class="chart-note">Quarterly additions based on employee start dates.</p></div>
+  </div>
+ </section>
+ {% set onboarding_list = employees | selectattr('lifecycle_status', 'equalto', 'In onboarding') | list %}
+ {% set active_list = employees | selectattr('lifecycle_status', 'equalto', 'Onboarded') | list %}
+ {% set offboarded_list = employees | selectattr('lifecycle_status', 'equalto', 'Offboarded') | list %}
+ {% set employee_groups = [
+   ('In Onboarding', 'pending', 'Employees currently completing their onboarding.', 'No employees currently in onboarding.', onboarding_list),
+   ('Active Employees (Onboarded)', '', 'Verified and active team members.', 'No active onboarded employees found.', active_list),
+   ('Offboarded Employees', 'exit', 'Former employees whose offboarding is complete.', 'No offboarded employees found.', offboarded_list)
+ ] %}
+ {% for group_title, group_badge, group_sub, group_empty, group_list in employee_groups %}
+ <section class="directory-card directory-group-card">
+  <div class="directory-card-head">
+   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+    <h2>{{ group_title }}</h2>
+    <span class="directory-status {{ group_badge }}">{{ group_list|length }}</span>
+    <small class="directory-muted">{{ group_sub }}</small>
+   </div>
+   <span class="directory-muted group-shown-count">{{ group_list|length }} shown</span>
+  </div>
+  <div class="directory-table-wrap"><table class="directory-table"><thead><tr><th>Employee</th><th>Department</th><th>Designation</th><th>Location</th><th>Status</th></tr></thead><tbody>
+  {% for employee in group_list %}
+  <tr class="employee-row" data-employee-row="{{ employee.id }}" data-offboarding-id="{{ employee.offboarding_id }}" aria-expanded="false">
+   <td><span class="expand-mark" aria-hidden="true">+</span><span class="directory-person" style="display:inline-flex;vertical-align:middle">{% if employee.profile_photo_url %}<img class="directory-avatar" src="{{ employee.profile_photo_url|e }}" alt="{{ employee.employee_name|e }}">{% else %}<span class="directory-avatar">{{ (employee.employee_name or 'E')[:1]|upper }}</span>{% endif %}<span><strong>{{ employee.employee_name }}</strong><br><small>{{ employee.employee_email }}</small></span></span></td>
+   <td>{{ employee.department or '—' }}</td><td>{{ employee.job_title or '—' }}</td><td>{{ employee.city or '—' }}{% if employee.state %}, {{ employee.state }}{% endif %}</td><td><span class="directory-status {{ 'exit' if employee.lifecycle_status == 'Offboarded' else 'pending' if employee.lifecycle_status == 'In onboarding' else '' }}">{{ employee.lifecycle_status }}</span></td>
+  </tr>
+  <tr class="employee-detail-row" id="details-{{ employee.id }}" hidden><td colspan="5"><div class="employee-detail">
+   <div><h3 style="margin:0 0 10px;font-size:15px">Employee Details</h3><div class="detail-list">
+    <div class="detail-item"><small>Employee</small><strong>{{ employee.employee_name }}</strong></div><div class="detail-item"><small>Email</small><strong>{{ employee.employee_email }}</strong></div>
+    <div class="detail-item"><small>Employee ID</small><strong>{{ employee.id }}</strong></div><div class="detail-item"><small>Designation</small><strong>{{ employee.job_title or '—' }}</strong></div>
+    <div class="detail-item"><small>Department</small><strong>{{ employee.department or '—' }}</strong></div><div class="detail-item"><small>Location</small><strong>{{ employee.city or '—' }}{% if employee.state %}, {{ employee.state }}{% endif %}</strong></div>
+    <div class="detail-item"><small>Manager</small><strong>{{ employee.manager or '—' }}</strong></div><div class="detail-item"><small>Start date</small><strong>{{ employee.start_date or '—' }}</strong></div>
+   </div></div>
+   <div><h3 style="margin:0 0 5px;font-size:15px">Onboarding Flow</h3><p class="directory-muted">{{ employee.task_done }} of {{ employee.task_total }} tasks completed · {{ employee.progress }}%</p>
+    <div class="flow-track"><div class="flow-step {{ 'done' if employee.task_done >= 1 else '' }}">Initiated</div><div class="flow-step {{ 'done' if employee.progress >= 50 else '' }}">Documents</div><div class="flow-step {{ 'done' if employee.progress == 100 else '' }}">Access & setup</div><div class="flow-step {{ 'done' if employee.onboarding_status == 'Complete' else '' }}">Complete</div></div>
+    <div class="task-list">{% for task in employee.tasks %}<div class="task-line"><span>{{ '✓' if task.is_done else '○' }}</span><span>{{ task.task_name }}</span></div>{% else %}<span class="directory-muted">No onboarding checklist tasks found.</span>{% endfor %}</div>
+    {% if employee.is_offboarded %}
+      <div class="offboard-status"><strong>Offboarded</strong>{% if employee.offboarding_record %} · Last day: {{ employee.offboarding_record.last_day or '—' }}<br>Offboarding checklist: {{ employee.offboarding_record.tasks|selectattr('is_done')|list|length }} / {{ employee.offboarding_record.tasks|length }} completed{% endif %}</div>
+      {% if employee.offboarding_record %}<div class="offboarding-timeline"><h4>Offboarding timeline</h4><div class="offboarding-steps">{% for stage in ['Initiated','Documents Submitted','Handover Given','Verified','Certificate Issued'] %}<div class="offboarding-step done"><span class="step-dot">✓</span><span>{{ stage }}</span></div>{% endfor %}</div></div>{% endif %}
+    {% elif employee.offboarding_record %}
+      <div class="offboard-status"><strong>Offboarding in progress</strong> · Last day: {{ employee.offboarding_record.last_day or '—' }}<br>Checklist: {{ employee.offboarding_record.tasks|selectattr('is_done')|list|length }} / {{ employee.offboarding_record.tasks|length }} completed</div>
+      <div class="offboarding-timeline"><h4>Offboarding timeline</h4>{% set off_progress = employee.offboarding_record.stage_done or 1 %}<div class="offboarding-steps">{% for stage in ['Initiated','Documents Submitted','Handover Given','Verified','Certificate Issued'] %}<div class="offboarding-step {{ 'done' if loop.index <= off_progress else 'current' if loop.index == off_progress + 1 else '' }}"><span class="step-dot">{{ '✓' if loop.index <= off_progress else loop.index }}</span><span>{{ stage }}</span></div>{% endfor %}</div><small class="directory-muted">Live progress synced from offboarding portal &amp; HR verification.</small></div>
+    {% elif employee.onboarding_status == 'Complete' %}
+      <a class="btn btn-secondary" href="/offboarding">Start Offboard</a>
+    {% else %}<p class="offboard-status">Offboarding becomes available after onboarding is complete.</p>{% endif %}
+   </div>
+  </div></td></tr>
+  {% else %}<tr><td colspan="5" class="directory-empty">{{ group_empty }}</td></tr>{% endfor %}
+  </tbody></table></div>
+ </section>
+ {% endfor %}
+
+ <!-- Employee Details Popup Card Modal -->
+ <div class="modal-overlay" id="employee-detail-modal" role="dialog" aria-modal="true" aria-labelledby="emp-modal-name">
+  <div class="modal" style="max-width:860px;width:95%;">
+   <div class="modal-header">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+     <div>
+      <h3 id="emp-modal-name" style="margin:0;">Employee Details</h3>
+      <p id="emp-modal-sub" class="text-muted" style="font-size:12px;margin:2px 0 0;"></p>
+     </div>
+     <span id="emp-modal-status" class="directory-status"></span>
+    </div>
+    <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+   </div>
+   <div class="modal-body" id="employee-detail-modal-body" style="max-height:76vh;overflow-y:auto;"></div>
+   <div class="modal-footer" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
+    <a id="emp-modal-edit" href="/onboarding" class="btn btn-secondary" style="justify-content:center;">
+     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+     Edit
+    </a>
+    <a id="emp-modal-docs" href="/onboarding" class="btn btn-secondary" style="justify-content:center;">
+     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+     Documents
+    </a>
+    <a id="emp-modal-offboard" href="/offboarding" class="btn btn-danger-soft" style="justify-content:center;">
+     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+     Offboard
+    </a>
+   </div>
+  </div>
+ </div>
+</div>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(()=>{if(!window.Chart)return;const gender={{ gender_counts|tojson }},roles={{ role_counts|tojson }},quarter={{ quarterly_counts|tojson }};
+ const palette=['#4f9b98','#796bb0','#7898b6','#e0b15e','#d98ab5','#6b9fb5','#d47b63','#8492a6'];
+ const genderTotal=Object.values(gender).reduce((a,b)=>a+Number(b||0),0);const genderCanvas=document.getElementById('genderChart');
+ if(genderTotal){new Chart(genderCanvas,{type:'pie',data:{labels:Object.keys(gender).filter(k=>gender[k]>0),datasets:[{data:Object.keys(gender).filter(k=>gender[k]>0).map(k=>gender[k]),backgroundColor:palette,borderWidth:2,borderColor:'#fff'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8,padding:12}}}}})}else{document.getElementById('genderChartWrap').innerHTML='<div class="gender-empty"><svg viewBox="0 0 160 160" fill="none" aria-hidden="true"><circle cx="80" cy="80" r="70" stroke="#dce9e7" stroke-width="7" stroke-dasharray="5 7"/><circle cx="68" cy="62" r="15" stroke="#7fa6a1" stroke-width="2.5"/><path d="M35 116V106C35 88 49 76 68 76C87 76 101 88 101 106V116" stroke="#7fa6a1" stroke-width="2.5" stroke-linecap="round"/><circle cx="108" cy="70" r="11" stroke="#7fa6a1" stroke-width="2.5"/><path d="M108 86C123 86 133 96 133 110V116" stroke="#7fa6a1" stroke-width="2.5" stroke-linecap="round"/></svg><strong>Not recorded yet</strong><span>Gender information is not available.</span></div>';}
+ const roleLabels=Object.keys(roles),roleValues=Object.values(roles).map(Number),roleTotal=roleValues.reduce((a,b)=>a+b,0);
+ const centerText={id:'roleCenterText',afterDraw(chart){if(chart.config.type!=='doughnut')return;const {ctx,chartArea}=chart;if(!chartArea)return;const x=(chartArea.left+chartArea.right)/2,y=(chartArea.top+chartArea.bottom)/2;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#17212b';ctx.font='700 25px system-ui';ctx.fillText(String(roleTotal),x,y-8);ctx.fillStyle='#718096';ctx.font='12px system-ui';ctx.fillText('employees',x,y+15);ctx.restore();}};
+ new Chart(document.getElementById('roleChart'),{type:'doughnut',data:{labels:roleLabels,datasets:[{data:roleValues,backgroundColor:palette,borderWidth:2,borderColor:'#fff',cutout:'68%'}]},plugins:[centerText],options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8,padding:10}}}}});
+ new Chart(document.getElementById('quarterChart'),{type:'bar',data:{labels:quarter.labels,datasets:[{label:'Employees added',data:quarter.values,backgroundColor:'#4f9b98',borderRadius:7,borderSkipped:false,maxBarThickness:48}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{grid:{display:false},ticks:{color:'#53616b'}},y:{beginAtZero:true,ticks:{precision:0,color:'#7b8790'},grid:{color:'#edf1f1'}}},plugins:{legend:{display:false},tooltip:{callbacks:{label:context=>`${context.parsed.y} additions`}}}}});
+})();
+</script>
+
+<script>
+function openEmployeeModalById(id){
+  const row=document.querySelector('[data-employee-row="'+CSS.escape(String(id))+'"]');
+  const details=document.getElementById('details-'+id);
+  const modal=document.getElementById('employee-detail-modal');
+  const body=document.getElementById('employee-detail-modal-body');
+  const titleEl=document.getElementById('emp-modal-name');
+  const subEl=document.getElementById('emp-modal-sub');
+  const statusEl=document.getElementById('emp-modal-status');
+  if(!row||!details||!modal||!body)return;
+  const content=details.querySelector('.employee-detail');
+  body.innerHTML=content?content.outerHTML:details.innerHTML;
+  const nameEl=row.querySelector('strong');
+  const emailEl=row.querySelector('small');
+  const badgeEl=row.querySelector('.directory-status');
+  if(titleEl)titleEl.textContent=nameEl?nameEl.textContent:'Employee Details';
+  if(subEl)subEl.textContent=emailEl?emailEl.textContent:'';
+  if(statusEl&&badgeEl){
+    statusEl.textContent=badgeEl.textContent;
+    statusEl.className=badgeEl.className;
+  }
+  const editBtn=document.getElementById('emp-modal-edit');
+  const docsBtn=document.getElementById('emp-modal-docs');
+  const offBtn=document.getElementById('emp-modal-offboard');
+  const offId=row.getAttribute('data-offboarding-id')||'';
+  if(editBtn)editBtn.href='/onboarding';
+  if(docsBtn)docsBtn.href='/onboarding/'+encodeURIComponent(String(id))+'/doc/offer_letter';
+  if(offBtn)offBtn.href=offId?('/offboarding/'+encodeURIComponent(offId)):'/offboarding';
+  modal.classList.add('open');
+}
+document.querySelectorAll('[data-employee-row]').forEach(row=>row.addEventListener('click',()=>{
+  openEmployeeModalById(row.dataset.employeeRow);
+}));
+</script>
+<script>
+(()=>{
+ const toggle=document.getElementById('toggleEmployeeStats'),panel=document.getElementById('employeeStatsPanel');
+ const employees={{ all_employee_rows|tojson }}, counts={{ state_counts|tojson }};
+ let map=null, geoLayer=null, selectedLayer=null;
+ const norm=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]/g,'');
+ const aliases={ 'jammuandkashmir':'jammuandkashmir','jammuandkashmirunionterritory':'jammuandkashmir','utofjammuandkashmir':'jammuandkashmir','ladakhunionterritory':'ladakh','utofladakh':'ladakh','orissa':'odisha','nctofdelhi':'delhi','nationalcapitalterritoryofdelhi':'delhi','dadraandnagarhaveli':'dadranagarhavelianddamananddiu','damananddiu':'dadranagarhavelianddamananddiu','andamanandnicobarislands':'andamanandnicobar' };
+ const key=value=>aliases[norm(value)]||norm(value);
+ const countFor=name=>{const wanted=key(name);for(const [state,count] of Object.entries(counts)){if(key(state)===wanted)return Number(count)||0;}return 0;};
+ const featureName=f=>{const p=f.properties||{};const candidates=['state_name','STATE_NAME','st_name','ST_NAME','state','State','STATE','name_1','NAME_1','NAME_UT','name','NAME','st_nm','ST_NM','shapeName','admin1Name','ADM1_EN','NAME_0'];for(const k of candidates){if(p[k]&&String(p[k]).trim())return String(p[k]).trim();}for(const [k,v] of Object.entries(p)){if(typeof v==='string'&&/(jammu|kashmir|ladakh|state|union territory)/i.test(v))return v;}return 'Unknown state';};
+ const color=count=>count===0?'#e0f2fe':count<=5?'#7dd3fc':count<=20?'#0284c7':'#075985';
+ const result=document.getElementById('stateEmployeeResults');
+ function openEmployeeRecord(id){
+   openEmployeeModalById(id);
+ }
+ function showEmployees(state){
+   if(selectedLayer && geoLayer) geoLayer.resetStyle(selectedLayer);
+   const matching=employees.filter(e=>!e.is_offboarded && key(e.state)===key(state));
+   result.replaceChildren(); const title=document.createElement('strong');title.textContent=state;result.append(title);
+   const summary=document.createElement('p');summary.className='directory-muted';summary.textContent=matching.length+' active employee'+(matching.length===1?'':'s');result.append(summary);
+   if(!matching.length){const empty=document.createElement('p');empty.className='directory-muted';empty.textContent='No active employees are recorded in this state.';result.append(empty);}
+   matching.forEach(e=>{const row=document.createElement('div');row.className='state-employee state-employee-link';row.tabIndex=0;row.role='button';row.setAttribute('aria-label','Open employee record for '+(e.employee_name||'Employee'));row.addEventListener('click',()=>openEmployeeRecord(e.id));row.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openEmployeeRecord(e.id);}});if(e.profile_photo_url){const img=document.createElement('img');img.className='directory-avatar';img.src=e.profile_photo_url;img.alt=e.employee_name||'Employee';row.append(img);}else{const avatar=document.createElement('div');avatar.className='directory-avatar';avatar.textContent=(e.employee_name||'E').slice(0,1).toUpperCase();row.append(avatar);}const details=document.createElement('div');const name=document.createElement('strong');name.textContent=e.employee_name||'Employee';const meta=document.createElement('div');meta.textContent=[e.job_title,e.department].filter(Boolean).join(' · ')||'—';const location=document.createElement('small');location.textContent=[e.city,e.state].filter(Boolean).join(', ');details.append(name,meta,location);row.append(details);result.append(row);});
+ }
+ function initMap(){
+   if(map||!window.L)return; const el=document.getElementById('indiaEmployeeMap');if(!el)return;
+   map=L.map(el,{scrollWheelZoom:false,zoomControl:true,preferCanvas:true}).setView([22.8,79.0],4);
+   // Boundary data is bundled locally; no external GeoJSON/ZIP request is needed.
+   fetch('/static/data/india_states.geojson').then(r=>{if(!r.ok)throw new Error('Bundled India boundary file could not be loaded');return r.json();}).then(data=>{
+     const features=data.type==='FeatureCollection'?data.features:(data.type==='Feature'? [data]:[]);
+     if(!features.length)throw new Error('The bundled boundary file contains no map features');
+     geoLayer=L.geoJSON({type:'FeatureCollection',features},{style:f=>({color:'#ffffff',weight:1.2,fillColor:color(countFor(featureName(f))),fillOpacity:.88}),onEachFeature:(feature,layer)=>{
+       const name=featureName(feature),count=countFor(name);
+       layer.bindTooltip(name+': '+count+' active',{sticky:true,className:'state-label'});
+       layer.on({mouseover:e=>e.target.setStyle({weight:2.5,color:'#0f172a',fillOpacity:1}),mouseout:e=>geoLayer.resetStyle(e.target),click:e=>{selectedLayer=e.target;e.target.setStyle({weight:3,color:'#0f172a',fillOpacity:1});showEmployees(name);}});
+     }}).addTo(map);map.fitBounds(geoLayer.getBounds(),{padding:[12,12]});
+   }).catch(err=>{el.innerHTML='<div style="padding:18px;color:#b91c1c">Could not load the bundled India state boundaries. '+String(err.message||'')+'</div>';});
+ }
+ toggle?.addEventListener('click',()=>{const open=!panel.classList.contains('open');panel.classList.toggle('open',open);toggle.setAttribute('aria-expanded',String(open));if(open){setTimeout(()=>{initMap();if(map)map.invalidateSize();},80);}});
+})();
+(()=>{
+  const input=document.getElementById('directoryLiveSearch');
+  const cards=Array.from(document.querySelectorAll('.directory-group-card'));
+  if(input&&cards.length){
+    input.addEventListener('input',()=>{
+      const q=(input.value||'').trim().toLowerCase();
+      cards.forEach(card=>{
+        let visible=0;
+        const rows=card.querySelectorAll('tr.employee-row');
+        rows.forEach(row=>{
+          const id=row.getAttribute('data-employee-row');
+          const detail=document.getElementById('details-'+id);
+          const match=!q||row.textContent.toLowerCase().includes(q);
+          row.style.display=match?'':'none';
+          if(!match&&detail)detail.hidden=true;
+          if(match)visible++;
+        });
+        const shownEl=card.querySelector('.group-shown-count');
+        if(shownEl)shownEl.textContent=visible+' shown';
+      });
+    });
+  }
+  setInterval(()=>{
+    if(document.hidden)return;
+    const modalOpen=document.getElementById('employee-detail-modal')?.classList.contains('open');
+    const isTyping=document.activeElement===input&&(input?.value||'').trim().length>0;
+    if(!modalOpen&&!isTyping&&!panel?.classList.contains('open')){
+      window.location.reload();
+    }
+  },30000);
+})();
+</script>
+{% endblock %}

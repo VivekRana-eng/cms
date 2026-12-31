@@ -2099,6 +2099,281 @@ async def users_page(request: Request) -> Response:
     )
 
 
+@app.get("/users/new", response_class=HTMLResponse)
+async def user_add_page(request: Request) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only Admin or HR can add and manage staff.", "error", session=session, refreshed=refreshed
+        )
+
+    categories = _load_sidebar_categories(repo)
+    members_by_email: dict[str, dict[str, str]] = {}
+    try:
+        for cand in repo.list_onboarding_candidates():
+            if (cand.get("status") or "").strip().lower() == "active":
+                em = (cand.get("email") or "").strip().lower()
+                if em:
+                    members_by_email[em] = {
+                        "email": em,
+                        "full_name": (cand.get("full_name") or em.split("@")[0]).strip(),
+                        "source": "Active Intern / Staff",
+                    }
+    except CMSDatabaseError:
+        pass
+    try:
+        for u in repo.list_users():
+            em = (u.get("email") or "").strip().lower()
+            if em and em not in members_by_email:
+                members_by_email[em] = {
+                    "email": em,
+                    "full_name": (u.get("full_name") or em.split("@")[0]).strip(),
+                    "source": "Existing Team Account",
+                }
+    except (CMSDatabaseError, CMSSchemaUpgradeNeeded):
+        pass
+
+    company_members = sorted(members_by_email.values(), key=lambda m: m["full_name"].lower())
+    return _render(
+        request,
+        "user_add.html",
+        {
+            "page_title": "Add Member",
+            "active_nav": "add_member",
+            "sidebar_categories": categories,
+            "company_members": company_members,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+def _employee_role_counts(employees: list[dict[str, Any]]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for employee in employees:
+        role = str(employee.get("job_title") or employee.get("role") or "Unspecified").strip() or "Unspecified"
+        counts[role] = counts.get(role, 0) + 1
+    return dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
+
+
+def _employee_gender_counts(employees: list[dict[str, Any]]) -> dict[str, int]:
+    counts = {"Male": 0, "Female": 0, "Other / undisclosed": 0}
+    for employee in employees:
+        value = str(employee.get("gender") or "").strip().casefold()
+        if value in {"male", "m"}:
+            counts["Male"] += 1
+        elif value in {"female", "f"}:
+            counts["Female"] += 1
+        elif value:
+            counts["Other / undisclosed"] += 1
+    return counts
+
+
+def _employee_quarterly_counts(employees: list[dict[str, Any]]) -> dict[str, Any]:
+    today = datetime.now(timezone.utc).date()
+    current_q = (today.month - 1) // 3
+    labels: list[str] = []
+    values: list[int] = []
+    for offset in range(3, -1, -1):
+        absolute = today.year * 4 + current_q - offset
+        year, quarter_index = divmod(absolute, 4)
+        month = quarter_index * 3 + 1
+        start = datetime(year, month, 1).date()
+        end_year, end_month = (year + 1, 1) if quarter_index == 3 else (year, month + 3)
+        end = datetime(end_year, end_month, 1).date()
+        count = 0
+        for employee in employees:
+            raw = employee.get("start_date") or employee.get("created_at")
+            try:
+                day = datetime.fromisoformat(str(raw).replace("Z", "+00:00")).date()
+                if start <= day < end:
+                    count += 1
+            except Exception:
+                pass
+        labels.append(f"Q{quarter_index + 1} {year}")
+        values.append(count)
+    return {"labels": labels, "values": values}
+
+
+def _parse_intern_info_fields(info_text: str) -> dict[str, str]:
+    parsed: dict[str, str] = {}
+    for line in (info_text or "").splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            parsed[k.strip().lower()] = v.strip()
+    return parsed
+
+
+@app.get("/team-staff", response_class=HTMLResponse)
+async def employee_directory_page(request: Request) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only HR or Admin can access Employee Directory.", "error", session=session, refreshed=refreshed
+        )
+
+    q = str(request.query_params.get("q", "")).strip()[:160]
+    try:
+        candidates = repo.list_onboarding_candidates()
+    except CMSDatabaseError:
+        candidates = []
+
+    off_by_email: dict[str, dict[str, Any]] = {}
+    try:
+        for req in repo.list_offboarding_requests():
+            snap = req.get("intern_snapshot") if isinstance(req.get("intern_snapshot"), dict) else {}
+            em = str(snap.get("email") or req.get("email") or "").strip().lower()
+            if em:
+                off_by_email[em] = req
+    except CMSDatabaseError:
+        pass
+
+    employees: list[dict[str, Any]] = []
+    for c in candidates:
+        em = str(c.get("email") or "").strip().lower()
+        info = _parse_intern_info_fields(str(c.get("intern_info") or ""))
+        st = str(c.get("status") or "").strip().lower()
+        off_rec = off_by_email.get(em)
+        is_offboarded = st == "offboarded" or bool(off_rec and str(off_rec.get("status") or "").lower() == "completed")
+        onb_status = "Complete" if st in {"active", "offboarded"} else "In progress"
+        lifecycle = "Offboarded" if is_offboarded else ("Onboarded" if onb_status == "Complete" else "In onboarding")
+
+        dj = c.get("documents_json") if isinstance(c.get("documents_json"), dict) else {}
+        prog = get_portal_progress(dj or None)
+        task_total = int(prog.get("total_docs") or 0) + int(prog.get("total_uploads") or 0)
+        task_done = int(prog.get("signed_count") or 0) + int(prog.get("uploaded_count") or 0)
+        pct = 100 if onb_status == "Complete" else (int(round(task_done * 100 / task_total)) if task_total else 0)
+
+        live_tasks: list[dict[str, Any]] = []
+        items_dict = dj.get("items") if isinstance(dj.get("items"), dict) else {}
+        sigs_dict = dj.get("signatures") if isinstance(dj.get("signatures"), dict) else {}
+        for dk, dv in items_dict.items():
+            title = str((dv or {}).get("title") or dk) if isinstance(dv, dict) else str(dk)
+            live_tasks.append({"task_name": f"Sign {title}", "is_done": dk in sigs_dict or onb_status == "Complete"})
+        uploaded_list = dj.get("uploaded_docs") if isinstance(dj.get("uploaded_docs"), list) else []
+        if prog.get("total_uploads"):
+            live_tasks.append({
+                "task_name": f"Upload Required Documents ({prog.get('uploaded_count', 0)}/{prog.get('total_uploads', 0)})",
+                "is_done": int(prog.get("uploaded_count") or 0) >= int(prog.get("total_uploads") or 0) or onb_status == "Complete",
+            })
+        elif uploaded_list:
+            live_tasks.append({"task_name": f"Uploaded {len(uploaded_list)} document(s)", "is_done": True})
+
+        off_tasks_live: list[dict[str, Any]] = []
+        off_stage_done = 0
+        if off_rec:
+            off_state = find_offboarding_portal(
+                request_id=str(off_rec.get("id") or ""),
+                candidate_id=str(c.get("id") or ""),
+            )
+            off_prog = get_offboarding_portal_progress(off_state)
+            off_dj = (
+                (off_state or {}).get("documents_json")
+                if isinstance((off_state or {}).get("documents_json"), dict)
+                else (off_rec.get("documents_json") if isinstance(off_rec.get("documents_json"), dict) else {})
+            )
+            off_items = off_dj.get("items") if isinstance(off_dj.get("items"), dict) else {}
+            off_sigs = off_dj.get("signatures") if isinstance(off_dj.get("signatures"), dict) else {}
+            for ok, ov in off_items.items():
+                otitle = str((ov or {}).get("title") or ok) if isinstance(ov, dict) else str(ok)
+                off_tasks_live.append({"task_name": otitle, "is_done": ok in off_sigs or is_offboarded})
+
+            off_stage_done = 1
+            if off_prog.get("submitted") or off_prog.get("all_signed"):
+                off_stage_done = 2
+            if off_prog.get("handover_confirmed"):
+                off_stage_done = 3
+            if off_prog.get("hr_verified"):
+                off_stage_done = 4
+            if off_prog.get("certificate_generated") or off_prog.get("certificate_sent") or is_offboarded:
+                off_stage_done = 5
+
+        raw_start = str(c.get("created_at") or "")
+        pretty_start = raw_start[:10] if len(raw_start) >= 10 else raw_start
+
+        emp_row: dict[str, Any] = {
+            "id": str(c.get("id") or ""),
+            "employee_name": str(c.get("full_name") or em or "Intern"),
+            "employee_email": em,
+            "department": info.get("department") or "Cloud / Engineering",
+            "job_title": info.get("role") or info.get("job title") or "AWS Cloud Intern",
+            "manager": info.get("manager") or "",
+            "profile_photo_url": "",
+            "city": info.get("city") or "",
+            "state": info.get("state") or "",
+            "gender": info.get("gender") or "",
+            "phone": info.get("phone") or "",
+            "start_date": pretty_start,
+            "created_at": raw_start,
+            "onboarding_status": onb_status,
+            "is_offboarded": is_offboarded,
+            "lifecycle_status": lifecycle,
+            "task_done": task_done,
+            "task_total": task_total,
+            "tasks": live_tasks,
+            "progress": pct,
+            "offboarding_id": str((off_rec or {}).get("id") or ""),
+            "offboarding_record": {
+                "last_day": (off_rec or {}).get("last_working_day") or "",
+                "tasks": off_tasks_live,
+                "stage_done": off_stage_done,
+            } if off_rec else None,
+        }
+        employees.append(emp_row)
+
+    all_employee_rows = [dict(row) for row in employees]
+    active = [e for e in employees if not e["is_offboarded"]]
+    state_counts: dict[str, int] = {}
+    for e in active:
+        state = (e.get("state") or "").strip()
+        if state:
+            state_counts[state] = state_counts.get(state, 0) + 1
+
+    if q:
+        needle = q.casefold()
+        employees = [
+            e for e in employees
+            if any(
+                needle in str(e.get(k) or "").casefold()
+                for k in ("employee_name", "employee_email", "department", "job_title", "id", "city", "state")
+            )
+        ]
+
+    return _render(
+        request,
+        "employee_directory.html",
+        {
+            "page_title": "Employee Directory",
+            "active_nav": "team_staff",
+            "sidebar_categories": _load_sidebar_categories(repo),
+            "employees": employees,
+            "all_employee_rows": all_employee_rows,
+            "all_employee_count": len(all_employee_rows),
+            "onboarded_count": sum(1 for e in active if e.get("onboarding_status") == "Complete"),
+            "offboarded_count": sum(1 for e in all_employee_rows if e["is_offboarded"]),
+            "active_employee_count": len(active),
+            "search_term": q,
+            "state_counts": state_counts,
+            "role_counts": _employee_role_counts(active),
+            "gender_counts": _employee_gender_counts(active),
+            "quarterly_counts": _employee_quarterly_counts(all_employee_rows),
+            "error": None,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
 def _send_onboarding_email(
     *,
     to_email: str,
@@ -2539,7 +2814,7 @@ def onboarding_page(request: Request) -> Response:
         request,
         "onboarding.html",
         {
-            "page_title": "Onboarding",
+            "page_title": "Onboard",
             "active_nav": "onboarding",
             "sidebar_categories": categories,
             "rejected_candidates": rejected_candidates,
@@ -3809,7 +4084,7 @@ def offboarding_page(request: Request, q: str = "", status: str = "", view: str 
         "completed": sum(_is_offboarded(item) for item in requests),
     }
     return _render(request, "offboarding.html", {
-        "page_title": "Offboarding",
+        "page_title": "Offboard",
         "active_nav": "offboarding",
         "sidebar_categories": _load_sidebar_categories(repo),
         "active_candidates": candidates,
@@ -3993,7 +4268,7 @@ def offboarding_detail_page(request: Request, request_id: str) -> Response:
     pending_compose_to = (request.query_params.get("compose_to") or "").strip()
 
     return _render(request, "offboarding_detail.html", {
-        "page_title": f"Offboarding · {snap.get('full_name', 'Intern')}",
+        "page_title": f"Offboard · {snap.get('full_name', 'Intern')}",
         "active_nav": "offboarding",
         "record": record,
         "portal_state": portal_state,
@@ -5212,6 +5487,7 @@ async def create_user_submit(
     role: str = Form("editor"),
     password: str = Form(""),
     redirect_to: str = Form("/users"),
+    company_only: str = Form(""),
 ) -> RedirectResponse:
     _require_same_origin(request)
     session, repo, refreshed = _resolve_auth(request)
@@ -5232,6 +5508,35 @@ async def create_user_submit(
         return _redirect_with_flash(
             safe_redirect, "Only an Admin can assign the Admin role.", "error", session=session, refreshed=refreshed
         )
+
+    if company_only == "1":
+        email_norm = (email or "").strip().lower()
+        allowed_members: dict[str, str] = {}
+        try:
+            for cand in repo.list_onboarding_candidates():
+                if (cand.get("status") or "").strip().lower() == "active":
+                    em = (cand.get("email") or "").strip().lower()
+                    if em:
+                        allowed_members[em] = (cand.get("full_name") or "").strip()
+        except CMSDatabaseError:
+            pass
+        try:
+            for u in repo.list_users():
+                em = (u.get("email") or "").strip().lower()
+                if em and em not in allowed_members:
+                    allowed_members[em] = (u.get("full_name") or "").strip()
+        except (CMSDatabaseError, CMSSchemaUpgradeNeeded):
+            pass
+        if not email_norm or email_norm not in allowed_members:
+            return _redirect_with_flash(
+                safe_redirect,
+                f'Verification failed: "{email}" is not an active company member.',
+                "error",
+                session=session,
+                refreshed=refreshed,
+            )
+        if not (full_name or "").strip():
+            full_name = allowed_members[email_norm]
 
     submitted_perms = await _parse_form_permissions(request)
 

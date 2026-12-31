@@ -800,3 +800,37 @@
         });
     }
 })();
+
+// ============================================================================
+// Dark / Light Theme Toggle
+// ============================================================================
+(() => {
+    try {
+        if (localStorage.getItem("f13_theme") === "dark") {
+            document.documentElement.setAttribute("data-theme", "dark");
+        }
+    } catch (e) {}
+
+    const btn = document.getElementById("theme-toggle-btn");
+    const moon = document.getElementById("theme-icon-moon");
+    const sun = document.getElementById("theme-icon-sun");
+    function syncIcons() {
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        if (moon) moon.style.display = isDark ? "none" : "block";
+        if (sun) sun.style.display = isDark ? "block" : "none";
+    }
+    syncIcons();
+    if (btn) {
+        btn.addEventListener("click", () => {
+            const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+            if (isDark) {
+                document.documentElement.removeAttribute("data-theme");
+                try { localStorage.setItem("f13_theme", "light"); } catch (e) {}
+            } else {
+                document.documentElement.setAttribute("data-theme", "dark");
+                try { localStorage.setItem("f13_theme", "dark"); } catch (e) {}
+            }
+            syncIcons();
+        });
+    }
+})();

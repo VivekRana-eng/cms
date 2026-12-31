@@ -4,6 +4,7 @@
 {% if can_publish %}
 <a href="/approvals" class="btn btn-secondary">Pending Approvals</a>
 {% endif %}
+<button type="button" class="btn btn-primary" data-open-add-member>+ Add Member</button>
 {% endblock %}
 
 {% block content %}
@@ -136,4 +137,88 @@
         </form>
     </div>
 </div>
+
+<!-- Add Member Popup Modal -->
+<div class="modal-overlay" id="add-user-modal" role="dialog" aria-modal="true" aria-labelledby="add-user-title">
+    <div class="modal" style="max-width:680px;width:95%;">
+        <div class="modal-header">
+            <div>
+                <h3 id="add-user-title" style="margin:0;">Grant Member Access</h3>
+                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">Enter an existing company member&rsquo;s email address to verify them and set their permissions.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <form id="add-user-form" method="post" action="/users" autocomplete="off">
+            <input type="hidden" name="redirect_to" value="/users">
+            <input type="hidden" name="company_only" value="1">
+            <div class="modal-body">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:14px;">
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="label" for="modal-add-email">Member Email Address</label>
+                        <input
+                            id="modal-add-email"
+                            name="email"
+                            type="email"
+                            class="input"
+                            placeholder="member@f13.tech"
+                            required
+                        >
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="label" for="modal-add-role">Role</label>
+                        <select id="modal-add-role" name="role" class="select" data-role-preset="#modal-add-perms">
+                            <option value="editor" selected>Staff / Editor</option>
+                            <option value="hr">HR Manager</option>
+                            {% if is_admin %}
+                            <option value="admin">Admin</option>
+                            {% endif %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="label" style="margin-bottom:8px;">
+                        Member Permissions
+                        <span class="text-muted" style="font-weight:400;margin-left:4px;">(select what this member can do)</span>
+                    </label>
+                    <div id="modal-add-perms" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;max-height:300px;overflow-y:auto;">
+                        {% for key, label, desc in permission_labels %}
+                        <label style="display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);cursor:pointer;">
+                            <input type="checkbox" name="{{ key }}" value="1" data-perm-key="{{ key }}" style="margin-top:3px;flex-shrink:0;">
+                            <span>
+                                <strong style="display:block;font-size:12.5px;">{{ label }}</strong>
+                                <span class="text-muted" style="font-size:11.5px;line-height:1.35;display:block;margin-top:2px;">{{ desc }}</span>
+                            </span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Verify &amp; Save Permissions</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var modal = document.getElementById("add-user-modal");
+    var roleSel = document.getElementById("modal-add-role");
+    var emailInput = document.getElementById("modal-add-email");
+    document.addEventListener("click", function (event) {
+        var btn = event.target.closest("[data-open-add-member]");
+        if (!btn || !modal) return;
+        if (roleSel) {
+            roleSel.value = "editor";
+            roleSel.dispatchEvent(new Event("change"));
+        }
+        modal.classList.add("open");
+        if (emailInput) {
+            setTimeout(function () { emailInput.focus(); }, 50);
+        }
+    });
+});
+</script>
 {% endblock %}

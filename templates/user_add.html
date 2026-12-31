@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/users" class="btn btn-secondary">Back to Team &amp; Staff</a>
+{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 880px; margin: 0 auto;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Grant Member Access</h2>
+            <p class="card-subtitle">Enter an existing company member&rsquo;s email address to verify them and set their permissions.</p>
+        </div>
+    </div>
+
+    <div class="card-body">
+        <form action="/users" method="post" autocomplete="off" id="add-member-form">
+            <input type="hidden" name="redirect_to" value="/users">
+            <input type="hidden" name="company_only" value="1">
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-bottom:18px;">
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="label" for="add-user-email">Member Email Address</label>
+                    <input
+                        id="add-user-email"
+                        name="email"
+                        type="email"
+                        class="input"
+                        placeholder="member@f13.tech"
+                        required
+                        autofocus
+                    >
+                </div>
+
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="label" for="add-user-role">Role</label>
+                    <select id="add-user-role" name="role" class="select" data-role-preset="#add-user-perms">
+                        <option value="editor" selected>Staff / Editor</option>
+                        <option value="hr">HR Manager</option>
+                        {% if is_admin %}
+                        <option value="admin">Admin</option>
+                        {% endif %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" style="margin-bottom:10px;">
+                    Member Permissions
+                    <span class="text-muted" style="font-weight:400;margin-left:6px;">(select what this member can do)</span>
+                </label>
+                <div id="add-user-perms" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;">
+                    {% for key, label, desc in permission_labels %}
+                    <label style="display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);cursor:pointer;">
+                        <input type="checkbox" name="{{ key }}" value="1" data-perm-key="{{ key }}" style="margin-top:3px;flex-shrink:0;">
+                        <span>
+                            <strong style="display:block;font-size:13px;color:var(--text-primary);">{{ label }}</strong>
+                            <span class="text-muted" style="font-size:12px;line-height:1.4;display:block;margin-top:2px;">{{ desc }}</span>
+                        </span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:22px;padding-top:16px;border-top:1px solid var(--border);">
+                <a href="/users" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Verify &amp; Save Permissions</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var roleSel = document.getElementById("add-user-role");
+    if (roleSel) {
+        roleSel.dispatchEvent(new Event("change"));
+    }
+});
+</script>
+{% endblock %}
