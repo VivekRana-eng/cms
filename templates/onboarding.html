@@ -637,7 +637,7 @@
                     <div class="ai-menu" id="ai-menu" hidden>
                         <button type="button" data-ai-menu-action="edit">Edit intern</button>
                         <button type="button" data-ai-menu-action="documents">View documents</button>
-                        <button type="button" class="ai-menu-offboarding" data-ai-menu-action="offboarding">Offboarding</button>
+                        <button type="button" class="ai-menu-offboarding" disabled aria-disabled="true">Offboarding</button>
                     </div>
                 </div>
                 <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
@@ -1626,12 +1626,6 @@
             } else if (menuAction.getAttribute("data-ai-menu-action") === "onboarding") {
                 if (activeModal) activeModal.classList.remove("open");
                 openInternProgress(activeProfileId);
-            } else if (menuAction.getAttribute("data-ai-menu-action") === "offboarding") {
-                if (activeProfileId && activeProfileId.indexOf("demo-") === 0) {
-                    window.location.href = "/offboarding";
-                } else {
-                    window.location.href = "/offboarding?intern=" + encodeURIComponent(activeProfileId || "");
-                }
             }
             return;
         }

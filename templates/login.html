@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/style.css?v=4">
+    <link rel="stylesheet" href="/static/css/style.css?v=3">
 </head>
 <body class="auth-page">
     <div class="auth-card">
@@ -85,7 +85,7 @@
                 </div>
             </div>
 
-            <button type="submit" id="login-submit-btn" class="btn btn-primary w-full mt-4" style="padding:10px 16px;">
+            <button type="submit" class="btn btn-primary w-full mt-4" style="padding:10px 16px;">
                 Sign In to Dashboard
             </button>
         </form>
@@ -96,32 +96,17 @@
             var input = document.getElementById("password");
             var eye = document.getElementById("eye-icon");
             var eyeOff = document.getElementById("eye-off-icon");
-            var form = document.querySelector("form[action='/login']");
-            var submitBtn = document.getElementById("login-submit-btn");
-            if (toggle && input) {
-                toggle.addEventListener("click", function () {
-                    var show = input.type === "password";
-                    input.type = show ? "text" : "password";
-                    toggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
-                    toggle.setAttribute("aria-pressed", show ? "true" : "false");
-                    if (eye && eyeOff) {
-                        eye.style.display = show ? "none" : "block";
-                        eyeOff.style.display = show ? "block" : "none";
-                    }
-                });
-            }
-            if (form && submitBtn) {
-                var defaultLabel = submitBtn.textContent;
-                form.addEventListener("submit", function () {
-                    if (!form.checkValidity()) return;
-                    submitBtn.disabled = true;
-                    submitBtn.textContent = "Signing in...";
-                });
-                window.addEventListener("pageshow", function () {
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = defaultLabel;
-                });
-            }
+            if (!toggle || !input) return;
+            toggle.addEventListener("click", function () {
+                var show = input.type === "password";
+                input.type = show ? "text" : "password";
+                toggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+                toggle.setAttribute("aria-pressed", show ? "true" : "false");
+                if (eye && eyeOff) {
+                    eye.style.display = show ? "none" : "block";
+                    eyeOff.style.display = show ? "block" : "none";
+                }
+            });
         })();
     </script>
 </body>

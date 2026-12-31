@@ -72,12 +72,6 @@ body {
     color: var(--text-primary);
     background: var(--bg-app);
     -webkit-font-smoothing: antialiased;
-    overflow-x: clip;
-}
-
-body.modal-open,
-body.drawer-open {
-    overflow: hidden;
 }
 
 a {
@@ -164,8 +158,6 @@ textarea {
     gap: 4px;
     overflow-y: auto;
     overflow-x: hidden;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
     scrollbar-color: rgba(129, 140, 248, 0.62) #0d1117 !important;
 }
@@ -723,8 +715,6 @@ textarea {
 .table-wrap {
     width: 100%;
     overflow-x: auto;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -1432,8 +1422,6 @@ textarea {
     padding: 20px 22px;
     max-height: 68vh;
     overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
 }
 
 .modal-footer {
@@ -2089,16 +2077,4 @@ textarea {
 .video-facade:hover .video-facade-play {
     transform: translate(-50%, -50%) scale(1.08);
     background: #dc2626;
-}
-
-/* Accessibility: respect reduced-motion OS setting */
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-        scroll-behavior: auto !important;
-    }
 }
