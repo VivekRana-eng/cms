@@ -2350,3 +2350,402 @@ class CMSRepository:
             self.client.table("onboarding_candidates").delete().eq("id", candidate_id).execute()
         except Exception as exc:
             raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def sync_onboarding_portal_state(
+        self,
+        candidate_id: str,
+        *,
+        documents_json: dict[str, Any],
+        full_name: str | None = None,
+        email: str | None = None,
+        intern_info: str | None = None,
+        status: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist self-service intern portal updates (signatures, uploads, submission) to Supabase."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        payload: dict[str, Any] = {
+            "documents_json": documents_json,
+            "updated_at": now_iso,
+        }
+        if full_name and full_name.strip():
+            payload["full_name"] = full_name.strip()[:120]
+        if email and "@" in email:
+            payload["email"] = email.strip().lower()[:180]
+        if intern_info is not None:
+            payload["intern_info"] = intern_info.strip()[:4000]
+        if status in {"processing", "active"}:
+            payload["status"] = status
+            if status == "active":
+                payload["activated_at"] = now_iso
+        try:
+            res = (
+                self.client.table("onboarding_candidates")
+                .update(payload)
+                .eq("id", candidate_id)
+                .execute()
+            )
+            return (res.data or [payload])[0]
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def get_onboarding_portal_by_token(self, token: str) -> dict[str, Any] | None:
+        """Lookup onboarding candidate by portal_token via SECURITY DEFINER RPC (anon-safe)."""
+        try:
+            res = self.client.rpc("get_onboarding_portal", {"p_token": token}).execute()
+            rows = res.data or []
+            return rows[0] if rows else None
+        except Exception:
+            return None
+
+    def update_onboarding_portal_by_token(
+        self,
+        token: str,
+        *,
+        documents_json: dict[str, Any],
+        full_name: str | None = None,
+        email: str | None = None,
+        intern_info: str | None = None,
+        status: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Update onboarding candidate by portal_token via SECURITY DEFINER RPC (anon-safe)."""
+        try:
+            res = self.client.rpc(
+                "update_onboarding_portal_data",
+                {
+                    "p_token": token,
+                    "p_documents_json": documents_json,
+                    "p_full_name": full_name,
+                    "p_email": email,
+                    "p_intern_info": intern_info,
+                    "p_status": status,
+                },
+            ).execute()
+            rows = res.data or []
+            return rows[0] if rows else None
+        except Exception:
+            return None
+
+    # ------------------------------------------------------------------
+    # Employee / Intern Offboarding
+    # ------------------------------------------------------------------
+    def list_offboarding_requests(self) -> list[dict[str, Any]]:
+        try:
+            rows = (
+                self.client.table("offboarding_requests")
+                .select("*")
+                .order("updated_at", desc=True)
+                .execute()
+            ).data or []
+            if rows:
+                request_ids = [row["id"] for row in rows]
+                certificates = (
+                    self.client.table("generated_certificates")
+                    .select("request_id,reference_id,status,delivery_status,current_version")
+                    .in_("request_id", request_ids)
+                    .execute()
+                ).data or []
+                by_request = {row["request_id"]: row for row in certificates}
+                clearances = (
+                    self.client.table("offboarding_clearances")
+                    .select("request_id,department,status")
+                    .in_("request_id", request_ids)
+                    .execute()
+                ).data or []
+                clearances_by_request: dict[str, list[dict[str, Any]]] = {}
+                for clearance in clearances:
+                    clearances_by_request.setdefault(clearance["request_id"], []).append(clearance)
+                for row in rows:
+                    row["certificate"] = by_request.get(row["id"])
+                    row["clearances"] = clearances_by_request.get(row["id"], [])
+            return rows
+        except Exception as exc:
+            msg = _extract_error_message(exc)
+            if "offboarding_requests" in msg.lower() and ("does not exist" in msg.lower() or "schema cache" in msg.lower() or "pgrst205" in msg.lower()):
+                raise CMSValidationError(
+                    "Offboarding tables are not installed yet. Run supabase/migrations/20261231120000_offboarding_portal.sql in Supabase SQL Editor."
+                ) from exc
+            raise CMSDatabaseError(msg) from exc
+
+    def get_offboarding_request(self, request_id: str) -> dict[str, Any] | None:
+        try:
+            rows = (
+                self.client.table("offboarding_requests")
+                .select("*")
+                .eq("id", request_id)
+                .limit(1)
+                .execute()
+            ).data or []
+            return rows[0] if rows else None
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def create_offboarding_request(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            rows = self.client.table("offboarding_requests").insert(payload).execute().data or []
+            if not rows:
+                raise CMSDatabaseError("Could not create the offboarding request.")
+            return rows[0]
+        except CMSDatabaseError:
+            raise
+        except Exception as exc:
+            msg = _extract_error_message(exc)
+            if "duplicate key" in msg.lower() or "unique constraint" in msg.lower():
+                raise CMSValidationError("An offboarding request already exists for this intern.") from exc
+            raise CMSDatabaseError(msg) from exc
+
+    def update_offboarding_request(self, request_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        allowed = {
+            "intern_snapshot", "last_working_day", "reason", "exit_remarks",
+            "additional_comments", "handover_info", "status", "submitted_at",
+            "admin_feedback", "approved_by", "approved_at", "final_verified_by",
+            "final_verified_at", "updated_at",
+        }
+        clean = {key: value for key, value in payload.items() if key in allowed}
+        clean["updated_at"] = datetime.now(timezone.utc).isoformat()
+        try:
+            rows = self.client.table("offboarding_requests").update(clean).eq("id", request_id).execute().data or []
+            if not rows:
+                raise CMSValidationError("Offboarding request was not found.")
+            return rows[0]
+        except CMSValidationError:
+            raise
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def add_offboarding_approval(self, request_id: str, action: str, actor_email: str, comments: str = "") -> dict[str, Any]:
+        payload = {"request_id": request_id, "action": action, "actor_email": actor_email, "comments": comments}
+        try:
+            return (self.client.table("offboarding_approvals").insert(payload).execute().data or [payload])[0]
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def add_offboarding_audit(self, request_id: str, actor_email: str, action: str, details: dict[str, Any] | None = None) -> None:
+        payload = {"request_id": request_id, "actor_email": actor_email, "action": action, "details": details or {}}
+        try:
+            self.client.table("offboarding_audit_logs").insert(payload).execute()
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def start_offboarding_clearance(self, request_id: str, tasks: list[dict[str, Any]]) -> None:
+        try:
+            self.client.table("offboarding_checklists").upsert(
+                [{"request_id": request_id, **task} for task in tasks],
+                on_conflict="request_id,task_key", ignore_duplicates=True,
+            ).execute()
+            departments = sorted({task["department"] for task in tasks})
+            self.client.table("offboarding_clearances").upsert(
+                [{"request_id": request_id, "department": department} for department in departments],
+                on_conflict="request_id,department", ignore_duplicates=True,
+            ).execute()
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def list_offboarding_checklists(self, request_id: str) -> list[dict[str, Any]]:
+        try:
+            return (
+                self.client.table("offboarding_checklists")
+                .select("*")
+                .eq("request_id", request_id)
+                .order("created_at")
+                .execute()
+            ).data or []
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def update_offboarding_checklist(self, item_id: str, *, status: str, assigned_to: str, comments: str, completed_by: str) -> dict[str, Any]:
+        payload = {
+            "status": status,
+            "assigned_to": (assigned_to or "").strip()[:180],
+            "comments": (comments or "").strip()[:4000],
+            "completed_by": completed_by if status == "complete" else "",
+            "completed_at": datetime.now(timezone.utc).isoformat() if status == "complete" else None,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            rows = self.client.table("offboarding_checklists").update(payload).eq("id", item_id).execute().data or []
+            if not rows:
+                raise CMSValidationError("Clearance checklist item was not found.")
+            item = rows[0]
+            tasks = self.list_offboarding_checklists(item["request_id"])
+            department_tasks = [task for task in tasks if task.get("department") == item.get("department")]
+            department_complete = bool(department_tasks) and all(task.get("status") == "complete" for task in department_tasks)
+            department_started = any(task.get("status") in {"complete", "in_progress"} for task in department_tasks)
+            clearance_status = "complete" if department_complete else "in_progress" if department_started else "pending"
+            self.client.table("offboarding_clearances").update({
+                "status": clearance_status,
+                "cleared_by": completed_by if department_complete else "",
+                "completed_at": datetime.now(timezone.utc).isoformat() if department_complete else None,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }).eq("request_id", item["request_id"]).eq("department", item["department"]).execute()
+            if tasks and all(task.get("status") == "complete" for task in tasks):
+                self.client.table("offboarding_requests").update({
+                    "status": "final_verification",
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }).eq("id", item["request_id"]).eq("status", "clearance_in_progress").execute()
+            elif any(task.get("status") != "complete" for task in tasks):
+                self.client.table("offboarding_requests").update({
+                    "status": "clearance_in_progress",
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }).eq("id", item["request_id"]).eq("status", "final_verification").execute()
+            return item
+        except CMSValidationError:
+            raise
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def get_offboarding_bundle(self, request_id: str) -> dict[str, Any] | None:
+        request = self.get_offboarding_request(request_id)
+        if not request:
+            return None
+        try:
+            request["checklists"] = self.list_offboarding_checklists(request_id)
+            request["clearances"] = (self.client.table("offboarding_clearances").select("*").eq("request_id", request_id).order("department").execute()).data or []
+            request["approvals"] = (self.client.table("offboarding_approvals").select("*").eq("request_id", request_id).order("created_at", desc=True).execute()).data or []
+            request["audit_logs"] = (self.client.table("offboarding_audit_logs").select("*").eq("request_id", request_id).order("created_at", desc=True).execute()).data or []
+            exit_rows = (self.client.table("exit_interviews").select("*").eq("request_id", request_id).limit(1).execute()).data or []
+            request["exit_interview"] = exit_rows[0] if exit_rows else None
+            cert_rows = (self.client.table("generated_certificates").select("*").eq("request_id", request_id).limit(1).execute()).data or []
+            request["certificate"] = cert_rows[0] if cert_rows else None
+            if request["certificate"]:
+                cert = request["certificate"]
+                request["certificate_versions"] = (self.client.table("certificate_versions").select("*").eq("certificate_id", cert["id"]).order("version_number", desc=True).execute()).data or []
+                request["email_logs"] = (self.client.table("offboarding_email_logs").select("*").eq("certificate_id", cert["id"]).order("attempted_at", desc=True).execute()).data or []
+            else:
+                request["certificate_versions"] = []
+                request["email_logs"] = []
+            return request
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def create_offboarding_certificate(self, request_id: str, reference_id: str, storage_path: str, data_snapshot: dict[str, Any], actor_email: str) -> dict[str, Any]:
+        try:
+            cert = (self.client.table("generated_certificates").insert({
+                "request_id": request_id,
+                "reference_id": reference_id,
+                "current_version": 1,
+                "status": "awaiting_hr_review",
+            }).execute().data or [])[0]
+            version = (self.client.table("certificate_versions").insert({
+                "certificate_id": cert["id"], "version_number": 1,
+                "storage_path": storage_path, "data_snapshot": data_snapshot,
+                "generated_by": actor_email,
+            }).execute().data or [])[0]
+            self.update_offboarding_request(request_id, {"status": "certificate_awaiting_review"})
+            return {"certificate": cert, "version": version}
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def add_certificate_version(self, certificate_id: str, version_number: int, storage_path: str, data_snapshot: dict[str, Any], actor_email: str, correction_note: str) -> dict[str, Any]:
+        try:
+            version = (self.client.table("certificate_versions").insert({
+                "certificate_id": certificate_id, "version_number": version_number,
+                "storage_path": storage_path, "data_snapshot": data_snapshot,
+                "generated_by": actor_email, "correction_note": correction_note,
+            }).execute().data or [])[0]
+            self.client.table("generated_certificates").update({
+                "current_version": version_number, "status": "awaiting_hr_review",
+                "reviewed_by": "", "reviewed_at": None, "review_comments": "",
+                "delivery_status": "not_sent", "last_email_error": "",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }).eq("id", certificate_id).execute()
+            return version
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def update_offboarding_certificate(self, certificate_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        clean = dict(payload)
+        clean["updated_at"] = datetime.now(timezone.utc).isoformat()
+        try:
+            rows = self.client.table("generated_certificates").update(clean).eq("id", certificate_id).execute().data or []
+            if not rows:
+                raise CMSValidationError("Certificate record was not found.")
+            return rows[0]
+        except CMSValidationError:
+            raise
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def claim_certificate_email_send(self, certificate_id: str) -> bool:
+        try:
+            rows = self.client.table("generated_certificates").select("status,delivery_status,updated_at").eq("id", certificate_id).limit(1).execute().data or []
+            if not rows or rows[0].get("status") != "approved":
+                return False
+            current_state = rows[0].get("delivery_status")
+            if current_state == "sending":
+                try:
+                    updated = datetime.fromisoformat(str(rows[0].get("updated_at", "")).replace("Z", "+00:00"))
+                except ValueError:
+                    return False
+                if updated.tzinfo is None:
+                    updated = updated.replace(tzinfo=timezone.utc)
+                if (datetime.now(timezone.utc) - updated).total_seconds() < 600:
+                    return False
+            if current_state not in {"not_sent", "failed", "sending"}:
+                return False
+            rows = self.client.table("generated_certificates").update({
+                "delivery_status": "sending", "last_email_error": "",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }).eq("id", certificate_id).eq("status", "approved").eq("delivery_status", current_state).execute().data or []
+            return bool(rows)
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def mark_offboarding_certificate_sent(self, request_id: str, certificate_id: str, sent_at: str) -> None:
+        try:
+            self.client.rpc("record_offboarding_certificate_sent", {
+                "p_request_id": request_id,
+                "p_certificate_id": certificate_id,
+                "p_sent_at": sent_at,
+            }).execute()
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def add_offboarding_email_log(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return (self.client.table("offboarding_email_logs").insert(payload).execute().data or [payload])[0]
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def update_offboarding_email_log(self, log_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            rows = self.client.table("offboarding_email_logs").update(payload).eq("id", log_id).execute().data or []
+            if not rows:
+                raise CMSValidationError("Offboarding email log was not found.")
+            return rows[0]
+        except CMSValidationError:
+            raise
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def save_offboarding_exit_interview(self, request_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        row = {"request_id": request_id, **payload, "updated_at": datetime.now(timezone.utc).isoformat()}
+        try:
+            return (self.client.table("exit_interviews").upsert(row, on_conflict="request_id").execute().data or [row])[0]
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def upload_offboarding_certificate(self, path: str, content: bytes) -> None:
+        try:
+            self.client.storage.from_("offboarding-certificates").upload(
+                path=path,
+                file=content,
+                file_options={"content-type": "application/pdf", "upsert": "false"},
+            )
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def download_offboarding_certificate(self, path: str) -> bytes:
+        try:
+            result = self.client.storage.from_("offboarding-certificates").download(path)
+            return bytes(result)
+        except Exception as exc:
+            raise CMSDatabaseError(_extract_error_message(exc)) from exc
+
+    def complete_offboarding(self, request_id: str, completed_by: str) -> None:
+        try:
+            self.client.rpc("complete_offboarding_request", {
+                "p_request_id": request_id,
+                "p_completed_by": completed_by,
+            }).execute()
+        except Exception as exc:
+            raise CMSValidationError(_extract_error_message(exc)) from exc

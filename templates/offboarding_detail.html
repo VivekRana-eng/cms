@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/offboarding" class="btn btn-secondary">Back to Offboarding</a>
+{% endblock %}
+
+{% block content %}
+{% if record %}
+{% set intern = record.intern_snapshot or {} %}
+{% set cert = record.certificate or {} %}
+<div class="offdetail-header card">
+    <div class="offdetail-identity"><div class="offdetail-avatar">{{ (intern.get('full_name','I').split() | map('first') | join(''))[:2] | upper }}</div><div><div class="offdetail-title-row"><h2>{{ intern.get('full_name','Intern') }}</h2><span class="badge {% if record.status == 'completed' %}badge-published{% elif record.status in ('needs_hr_revision','certificate_correction_requested') %}badge-draft{% else %}badge-type-button{% endif %}">{{ record.status | replace('_',' ') | title }}</span></div><p class="post-slug">{{ intern.get('email','') }} · {{ intern.get('position','Intern') }}{% if intern.get('department') %} · {{ intern.department }}{% endif %}</p></div></div>
+    <div class="offdetail-id">Request {{ record.id[:8] }}</div>
+</div>
+
+<div class="offdetail-timeline card">
+    {% set stages = [('pending_admin','Submitted to Admin'),('clearance_in_progress','Clearance'),('final_verification','Final verification'),('certificate_awaiting_review','Certificate review'),('certificate_approved','Certificate approved'),('certificate_sent','Certificate sent'),('completed','Completed')] %}
+    {% for stage,label in stages %}<div class="offdetail-stage {% if record.status == stage or (record.status == 'needs_hr_revision' and stage == 'pending_admin') or (record.status == 'certificate_correction_requested' and stage == 'certificate_awaiting_review') %}current{% elif loop.index < 2 and record.status not in ('draft','needs_hr_revision') or (stage == 'clearance_in_progress' and record.status in ('final_verification','certificate_awaiting_review','certificate_correction_requested','certificate_approved','certificate_sent','completed')) or (stage == 'final_verification' and record.status in ('certificate_awaiting_review','certificate_correction_requested','certificate_approved','certificate_sent','completed')) or (stage == 'certificate_awaiting_review' and record.status in ('certificate_approved','certificate_sent','completed')) or (stage == 'certificate_approved' and record.status in ('certificate_sent','completed')) or (stage == 'certificate_sent' and record.status == 'completed') %}done{% endif %}><i></i><span>{{ label }}</span></div>{% endfor %}
+</div>
+
+{% if record.admin_feedback %}<div class="alert alert-warning" role="alert"><strong>Admin feedback:</strong> {{ record.admin_feedback }}</div>{% endif %}
+
+<div class="offdetail-grid">
+    <section class="card offdetail-panel">
+        <div class="card-header"><div><h2 class="card-title">Intern &amp; exit details</h2><p class="card-subtitle">Profile captured from onboarding and HR's exit request.</p></div></div>
+        <div class="offdetail-facts">
+            <div><span>Registered email</span><strong>{{ intern.get('email','—') }}</strong></div><div><span>Intern ID</span><strong>{{ intern.get('employee_id','—') }}</strong></div>
+            {% if intern.get('phone') %}<div><span>Phone</span><strong>{{ intern.phone }}</strong></div>{% endif %}{% if intern.get('internship_type') %}<div><span>Internship type</span><strong>{{ intern.internship_type }}</strong></div>{% endif %}
+            <div><span>Position</span><strong>{{ intern.get('position','—') }}</strong></div><div><span>Department</span><strong>{{ intern.get('department','—') }}</strong></div>
+            <div><span>Reporting manager</span><strong>{{ intern.get('manager','—') }}</strong></div><div><span>Joining date</span><strong>{{ intern.get('joining_date','—') }}</strong></div>
+            <div><span>Internship duration</span><strong>{{ intern.get('duration','—') }}</strong></div><div><span>Last working day</span><strong>{{ record.last_working_day or '—' }}</strong></div>
+            <div class="wide"><span>Reason</span><strong>{{ record.reason or 'Not specified' }}</strong></div>
+            <div class="wide"><span>Exit remarks</span><strong>{{ record.exit_remarks or '—' }}</strong></div>
+            <div class="wide"><span>Handover information</span><strong>{{ record.handover_info or '—' }}</strong></div>
+            {% if record.additional_comments %}<div class="wide"><span>Additional comments</span><strong>{{ record.additional_comments }}</strong></div>{% endif %}
+        </div>
+    </section>
+
+    {% if record.status in ('draft','needs_hr_revision') %}
+    <section class="card offdetail-panel">
+        <div class="card-header"><div><h2 class="card-title">{% if record.status == 'draft' %}Offboarding draft{% else %}Revise request{% endif %}</h2><p class="card-subtitle">Update the request and submit it to Admin when ready.</p></div></div>
+        <form method="post" action="/offboarding/{{ record.id }}/update" class="offdetail-edit-form">
+            <div class="offdetail-facts offdetail-edit-facts">
+                <div><label class="label" for="edit-offboard-position">Position</label><input class="input" id="edit-offboard-position" name="position" value="{{ intern.get('position','') }}" required></div>
+                <div><label class="label" for="edit-offboard-department">Department</label><input class="input" id="edit-offboard-department" name="department" value="{{ intern.get('department','') }}"></div>
+                <div><label class="label" for="edit-offboard-manager">Reporting manager</label><input class="input" id="edit-offboard-manager" name="manager" value="{{ intern.get('manager','') }}"></div>
+                <div><label class="label" for="edit-offboard-start">Joining date</label><input class="input" type="date" id="edit-offboard-start" name="joining_date" value="{{ intern.get('joining_date','')[:10] }}" required></div>
+                <div><label class="label" for="edit-offboard-duration">Internship duration</label><input class="input" id="edit-offboard-duration" name="internship_duration" value="{{ intern.get('duration','') }}"></div>
+                <div><label class="label" for="edit-offboard-last-day">Last working day</label><input class="input" type="date" id="edit-offboard-last-day" name="last_working_day" value="{{ record.last_working_day or '' }}"></div>
+            </div>
+            <div><label class="label" for="edit-offboard-reason">Offboarding reason</label><textarea class="textarea" id="edit-offboard-reason" name="reason" rows="2">{{ record.reason }}</textarea></div>
+            <div class="offdetail-edit-facts"><div><label class="label" for="edit-offboard-exit">Exit remarks</label><textarea class="textarea" id="edit-offboard-exit" name="exit_remarks" rows="3">{{ record.exit_remarks }}</textarea></div><div><label class="label" for="edit-offboard-comments">Additional comments</label><textarea class="textarea" id="edit-offboard-comments" name="additional_comments" rows="3">{{ record.additional_comments }}</textarea></div></div>
+            <div><label class="label" for="edit-offboard-handover">Handover information</label><textarea class="textarea" id="edit-offboard-handover" name="handover_info" rows="3">{{ record.handover_info }}</textarea></div>
+            <div class="offdetail-actions"><button class="btn btn-secondary" name="submit_mode" value="save" type="submit">Save draft</button><button class="btn btn-primary" name="submit_mode" value="submit" type="submit">Submit to Admin</button></div>
+        </form>
+    </section>
+    {% endif %}
+</div>
+
+{% if is_admin_user and record.status == 'pending_admin' %}
+<section class="card offdetail-panel offdetail-section">
+    <div class="card-header"><div><h2 class="card-title">Admin decision</h2><p class="card-subtitle">Approve to open department clearances, or return with required feedback.</p></div></div>
+    <div class="offdetail-actions"><form method="post" action="/offboarding/{{ record.id }}/approve"><label class="label" for="approval-comment">Approval comment <span class="label-hint">Optional</span></label><textarea class="textarea" id="approval-comment" name="comments" rows="2"></textarea><button class="btn btn-primary" style="margin-top:10px;" type="submit">Approve &amp; Start Clearances</button></form><form method="post" action="/offboarding/{{ record.id }}/reject"><label class="label" for="admin-feedback">Feedback required to return to HR</label><textarea class="textarea" id="admin-feedback" name="feedback" rows="2" required></textarea><button class="btn btn-danger-soft" style="margin-top:10px;" type="submit">Return to HR</button></form></div>
+</section>
+{% endif %}
+
+{% if record.status == 'clearance_in_progress' %}
+<section class="card offdetail-panel offdetail-section">
+    <div class="card-header"><div><h2 class="card-title">Exit interview</h2><p class="card-subtitle">Schedule or record the HR exit interview where applicable.</p></div></div>
+    {% set interview = record.exit_interview or {} %}
+    <form method="post" action="/offboarding/{{ record.id }}/exit-interview" class="offdetail-edit-facts">
+        <div><label class="label" for="exit-interview-status">Status</label><select class="input" id="exit-interview-status" name="status"><option value="not_scheduled" {% if interview.get('status','not_scheduled') == 'not_scheduled' %}selected{% endif %}>Not scheduled</option><option value="scheduled" {% if interview.get('status') == 'scheduled' %}selected{% endif %}>Scheduled</option><option value="complete" {% if interview.get('status') == 'complete' %}selected{% endif %}>Complete</option><option value="not_applicable" {% if interview.get('status') == 'not_applicable' %}selected{% endif %}>Not applicable</option></select></div>
+        <div><label class="label" for="exit-interviewer">Interviewer</label><input class="input" id="exit-interviewer" name="interviewer" value="{{ interview.get('interviewer','') }}"></div>
+        <div><label class="label" for="exit-scheduled">Scheduled date and time</label><input class="input" type="datetime-local" id="exit-scheduled" name="scheduled_at" value="{{ (interview.get('scheduled_at','') | replace('Z',''))[:16] }}"></div>
+        <div><label class="label" for="exit-notes">Notes</label><input class="input" id="exit-notes" name="notes" value="{{ interview.get('notes','') }}"></div>
+        <div class="wide"><button class="btn btn-secondary" type="submit">Save exit interview</button></div>
+    </form>
+</section>
+{% endif %}
+
+{% if record.checklists %}
+<section class="card offdetail-panel offdetail-section">
+    <div class="card-header"><div><h2 class="card-title">Clearance checklist</h2><p class="card-subtitle">{{ record.checklists | selectattr('status','equalto','complete') | list | length }} of {{ record.checklists | length }} tasks complete. Every mandatory item must be complete before finalization.</p></div></div>
+    {% for clearance in record.clearances %}{% set tasks = record.checklists | selectattr('department','equalto',clearance.department) | list %}
+    <div class="offdetail-department"><div class="offdetail-dept-head"><h3>{{ clearance.department }}</h3><span class="badge {% if clearance.status == 'complete' %}badge-published{% elif clearance.status == 'in_progress' %}badge-draft{% else %}badge-type-button{% endif %}">{{ clearance.status | replace('_',' ') | title }}</span></div>
+        <div class="offdetail-checks">
+        {% for task in tasks %}<form class="offdetail-check" method="post" action="/offboarding/{{ record.id }}/checklist/{{ task.id }}">
+            <div class="offdetail-task-title"><strong>{{ task.task_label }}</strong>{% if task.completed_at %}<span class="post-slug">Completed {{ task.completed_at | datetime }}</span>{% endif %}</div>
+            <div class="offdetail-task-fields"><input class="input" name="assigned_to" value="{{ task.assigned_to }}" placeholder="Assigned person / department" aria-label="Assigned person"><select class="input" name="status" aria-label="Task status"><option value="pending" {% if task.status == 'pending' %}selected{% endif %}>Pending</option><option value="in_progress" {% if task.status == 'in_progress' %}selected{% endif %}>In progress</option><option value="complete" {% if task.status == 'complete' %}selected{% endif %}>Complete</option></select><input class="input" name="comments" value="{{ task.comments }}" placeholder="Comments" aria-label="Comments"><button class="btn btn-secondary btn-sm" type="submit">Update</button></div>
+        </form>{% endfor %}
+        </div>
+    </div>{% endfor %}
+</section>
+{% endif %}
+
+{% if is_admin_user and record.status == 'final_verification' %}
+<section class="card offdetail-panel offdetail-section offdetail-callout"><h2 class="card-title">Final verification complete</h2><p class="card-subtitle">All clearance tasks are complete. Generate the certificate for HR review.</p><form method="post" action="/offboarding/{{ record.id }}/generate-certificate"><button class="btn btn-primary" type="submit">{% if cert.status == 'correction_requested' %}Generate corrected certificate version{% else %}Verify &amp; Generate Certificate{% endif %}</button></form></section>
+{% endif %}
+
+{% if cert %}
+<section class="card offdetail-panel offdetail-section">
+    <div class="card-header"><div><h2 class="card-title">Completion certificate</h2><p class="card-subtitle">{{ cert.reference_id }} · Version {{ cert.current_version }} · {{ cert.status | replace('_',' ') | title }}</p></div><span class="badge {% if cert.delivery_status == 'sent' %}badge-published{% elif cert.delivery_status == 'failed' %}badge-draft{% else %}badge-category{% endif %}">Email {{ cert.delivery_status | replace('_',' ') | title }}</span></div>
+    {% set current_version = (record.certificate_versions | selectattr('version_number','equalto',cert.current_version | int) | list | first) %}
+    {% if current_version %}<div class="offdetail-actions"><a class="btn btn-secondary" href="/offboarding/{{ record.id }}/certificate/{{ current_version.version_number }}/preview" target="_blank" rel="noopener">Preview PDF</a><a class="btn btn-secondary" href="/offboarding/{{ record.id }}/certificate/{{ current_version.version_number }}/download">Download PDF</a></div>{% endif %}
+    {% if cert.status == 'correction_requested' %}<div class="offboard-feedback"><strong>HR correction request:</strong> {{ cert.review_comments }}</div>{% endif %}
+    {% if cert.status == 'awaiting_hr_review' %}
+    <div class="offdetail-cert-review"><div><h3>Review certificate details</h3><p>Confirm role, department and dates against the original internship record before sending.</p></div><div class="offdetail-cert-actions"><form method="post" action="/offboarding/{{ record.id }}/certificate/correction" class="offdetail-edit-facts"><div><label class="label" for="certificate-position">Position</label><input class="input" id="certificate-position" name="position" value="{{ intern.get('position','') }}" required></div><div><label class="label" for="certificate-department">Department</label><input class="input" id="certificate-department" name="department" value="{{ intern.get('department','') }}"></div><div><label class="label" for="certificate-start">Joining date</label><input class="input" type="date" id="certificate-start" name="joining_date" value="{{ intern.get('joining_date','')[:10] }}" required></div><div><label class="label" for="certificate-end">Completion date</label><input class="input" type="date" id="certificate-end" name="last_working_day" value="{{ record.last_working_day or '' }}" required></div><div class="wide"><label class="label" for="certificate-correction-notes">Correction notes (required)</label><textarea class="textarea" id="certificate-correction-notes" name="comments" rows="2" required></textarea></div><div class="wide"><button class="btn btn-secondary" type="submit">Request corrections</button></div></form><form method="post" action="/offboarding/{{ record.id }}/certificate/approve"><button class="btn btn-primary" type="submit">Approve certificate</button></form></div></div>
+    {% elif cert.status == 'approved' %}
+    <div class="offdetail-actions"><form method="post" action="/offboarding/{{ record.id }}/certificate/send"><button class="btn btn-primary" type="submit">{% if cert.delivery_status == 'failed' %}Retry certificate email{% else %}Send certificate to intern{% endif %}</button></form></div>
+    {% elif cert.status == 'sent' %}
+    <div class="offdetail-callout"><strong>Certificate sent</strong><span>{{ cert.sent_at | datetime }}</span></div>
+    {% if record.status == 'certificate_sent' %}<form method="post" action="/offboarding/{{ record.id }}/complete" style="margin-top:14px;"><button class="btn btn-primary" type="submit">Complete offboarding &amp; move to Former Interns</button></form>{% endif %}
+    {% endif %}
+    {% if cert.last_email_error %}<div class="alert alert-error" style="margin-top:14px;">{{ cert.last_email_error }}</div>{% endif %}
+    {% if record.certificate_versions | length > 1 %}<h3 class="offdetail-subhead">Version history</h3><div class="offdetail-history">{% for version in record.certificate_versions %}<a href="/offboarding/{{ record.id }}/certificate/{{ version.version_number }}/download">Version {{ version.version_number }} · {{ version.created_at | datetime }}</a>{% endfor %}</div>{% endif %}
+    {% if record.email_logs %}<h3 class="offdetail-subhead">Certificate email history</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Attempted</th><th>To</th><th>Status</th><th>Error</th></tr></thead><tbody>{% for log in record.email_logs %}<tr><td>{{ log.attempted_at | datetime }}</td><td>{{ log.to_email }}</td><td>{{ log.status | title }}</td><td>{{ log.error_message or '—' }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+</section>
+{% endif %}
+
+{% if record.approvals %}<section class="card offdetail-panel offdetail-section"><div class="card-header"><h2 class="card-title">Approval history</h2></div><div class="offdetail-history">{% for entry in record.approvals %}<div><strong>{{ entry.action | replace('_',' ') | title }}</strong><span>{{ entry.actor_email }} · {{ entry.created_at | datetime }}</span>{% if entry.comments %}<p>{{ entry.comments }}</p>{% endif %}</div>{% endfor %}</div></section>{% endif %}
+{% if record.audit_logs %}<details class="card offdetail-audit"><summary>Authorized audit history ({{ record.audit_logs | length }})</summary><div class="offdetail-history">{% for entry in record.audit_logs %}<div><strong>{{ entry.action | replace('_',' ') | title }}</strong><span>{{ entry.actor_email }} · {{ entry.created_at | datetime }}</span></div>{% endfor %}</div></details>{% endif %}
+
+<style>
+.offdetail-header { display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:16px;padding:17px 20px; }
+.offdetail-identity { display:flex;align-items:center;gap:12px;min-width:0; }
+.offdetail-avatar { width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:#0f9f6e;color:white;font-weight:750;flex-shrink:0; }
+.offdetail-title-row { display:flex;align-items:center;gap:9px;flex-wrap:wrap; }
+.offdetail-title-row h2 { margin:0;font-size:18px; }
+.offdetail-title-row + .post-slug { margin:3px 0 0; }
+.offdetail-id { font:12px var(--font-mono,monospace);color:#64748b; }
+.offdetail-timeline { display:flex;gap:0;justify-content:space-between;padding:15px 18px;margin-bottom:16px;overflow:auto; }
+.offdetail-stage { display:flex;align-items:center;gap:7px;min-width:max-content;font-size:11px;color:#94a3b8;padding-right:20px; }
+.offdetail-stage i { width:9px;height:9px;border-radius:50%;background:#cbd5e1; }
+.offdetail-stage.done { color:#16835c; }.offdetail-stage.done i { background:#16a34a; }.offdetail-stage.current { color:#1d4ed8;font-weight:700; }.offdetail-stage.current i { background:#2563eb;box-shadow:0 0 0 4px #dbeafe; }
+.offdetail-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px; }
+.offdetail-panel { padding:0 18px 18px; }.offdetail-panel > .card-header { margin:0 -18px 14px;padding:15px 18px; }
+.offdetail-facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 18px; }
+.offdetail-facts > div { min-width:0; }.offdetail-facts .wide { grid-column:1/-1; }
+.offdetail-facts span { display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#94a3b8;margin-bottom:3px; }
+.offdetail-facts strong { display:block;font-size:13px;color:#1e293b;white-space:pre-wrap;word-break:break-word; }
+.offdetail-edit-form { display:grid;gap:13px; }.offdetail-edit-facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
+.offdetail-actions { display:flex;align-items:end;gap:10px;flex-wrap:wrap; }.offdetail-actions > form { flex:1;min-width:210px; }
+.offdetail-section { margin-top:16px; }.offdetail-department { border:1px solid #e2e8f0;border-radius:11px;margin-top:12px;overflow:hidden; }
+.offdetail-dept-head { display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;background:#f8fafc; }.offdetail-dept-head h3 { font-size:14px;margin:0; }
+.offdetail-check { padding:12px 14px;border-top:1px solid #eef2f6; }.offdetail-task-title { display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:12.5px; }.offdetail-task-fields { display:grid;grid-template-columns:1fr 140px 1.2fr auto;gap:8px; }
+.offdetail-callout { padding:18px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;color:#14532d; }.offdetail-callout h2 { margin:0 0 4px; }.offdetail-callout p { margin:0 0 14px;color:#166534; }
+.offdetail-cert-review { margin-top:16px;padding:14px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc; }.offdetail-cert-review h3 { margin:0 0 3px;font-size:14px; }.offdetail-cert-review p { margin:0 0 12px;color:#64748b;font-size:12.5px; }
+.offdetail-cert-actions { display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap; }.offdetail-cert-actions > form:first-child { flex:1;min-width:260px; }
+.offdetail-subhead { margin:18px 0 8px;font-size:13px; }.offdetail-history { display:grid;gap:10px; }.offdetail-history > div,.offdetail-history > a { display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid #f1f5f9;text-decoration:none;font-size:12.5px; }.offdetail-history span { color:#64748b; }.offdetail-history p { flex-basis:100%;margin:0;color:#475569;white-space:pre-wrap; }
+.offdetail-audit { padding:14px 18px;margin-top:16px; }.offdetail-audit summary { cursor:pointer;font-weight:650; }
+@media (max-width:900px) { .offdetail-grid { grid-template-columns:1fr; } }
+@media (max-width:700px) { .offdetail-task-fields { grid-template-columns:1fr 1fr; }.offdetail-task-fields input:nth-of-type(2) { grid-column:1/-1; }.offdetail-header { align-items:flex-start;flex-direction:column; }.offdetail-edit-facts,.offdetail-facts { grid-template-columns:1fr; }.offdetail-facts .wide { grid-column:auto; } }
+</style>
+{% else %}<div class="empty-state"><h2>Offboarding record unavailable</h2></div>{% endif %}
+{% endblock %}

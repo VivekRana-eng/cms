@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Onboarding Portal — {{ candidate.full_name }} | F13 Technologies</title>
+    <style>
+        :root {
+            --bg: #f1f5f9;
+            --surface: #ffffff;
+            --border: #e2e8f0;
+            --text: #0f172a;
+            --muted: #64748b;
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --success: #16a34a;
+            --success-bg: #f0fdf4;
+            --success-border: #bbf7d0;
+            --warning: #b45309;
+            --warning-bg: #fffbeb;
+            --warning-border: #fde68a;
+            --danger: #dc2626;
+            --danger-bg: #fef2f2;
+            --danger-border: #fecaca;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+        }
+        .topbar {
+            background: #ffffff;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+        .topbar-inner {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .brand-mark {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #4f46e5, #6366f1);
+            color: #fff;
+            font-weight: 800;
+            font-size: 14px;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+        }
+        .brand h1 { margin: 0; font-size: 17px; font-weight: 700; color: var(--text); }
+        .brand p { margin: 1px 0 0; font-size: 12.5px; color: var(--muted); }
+        .progress-pill {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .progress-bar-mini {
+            width: 90px;
+            height: 7px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            overflow: hidden;
+        }
+        .progress-bar-mini > span {
+            display: block;
+            height: 100%;
+            background: var(--primary);
+            border-radius: 999px;
+            transition: width .25s ease;
+        }
+        .container {
+            max-width: 1120px;
+            margin: 24px auto 48px;
+            padding: 0 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .banner-success {
+            background: var(--success-bg);
+            border: 1px solid var(--success-border);
+            color: #166534;
+            padding: 16px 20px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .banner-success h2 { margin: 0; font-size: 16px; }
+        .banner-success p { margin: 2px 0 0; font-size: 13px; }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
+        }
+        .card-header {
+            padding: 18px 22px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .step-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border-radius: 999px;
+            background: #eef2ff;
+            color: var(--primary);
+            font-size: 12px;
+            font-weight: 700;
+            margin-right: 8px;
+        }
+        .card-title { margin: 0; font-size: 16px; font-weight: 700; display: flex; align-items: center; }
+        .card-sub { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+        .card-body { padding: 20px 22px; }
+        .doc-list { display: flex; flex-direction: column; }
+        .doc-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 14px 22px;
+            border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+        }
+        .doc-row:last-child { border-bottom: 0; }
+        .doc-row:hover { background: #f8fafc; }
+        .doc-meta { min-width: 220px; flex: 1; }
+        .doc-title { font-size: 14px; font-weight: 600; color: var(--text); }
+        .doc-note { font-size: 12px; color: var(--muted); margin-top: 2px; }
+        .doc-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            border: 1px solid transparent;
+        }
+        .badge-pending { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-border); }
+        .badge-signed { background: var(--success-bg); color: var(--success); border-color: var(--success-border); }
+        .badge-neutral { background: #f1f5f9; color: #334155; border-color: var(--border); }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            border: 1px solid transparent;
+            transition: background .15s ease, border-color .15s ease, opacity .15s ease;
+        }
+        .btn:disabled { opacity: .45; cursor: not-allowed; }
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+        .btn-secondary { background: #fff; color: var(--text); border-color: #cbd5e1; }
+        .btn-secondary:hover:not(:disabled) { background: #f8fafc; }
+        .btn-danger-soft { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); }
+        .btn-danger-soft:hover:not(:disabled) { background: #fee2e2; }
+        .btn-lg { padding: 12px 24px; font-size: 14px; }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+        .col-span-2 { grid-column: span 2; }
+        @media (max-width: 720px) {
+            .grid-2 { grid-template-columns: 1fr; }
+            .col-span-2 { grid-column: span 1; }
+        }
+        .label {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 6px;
+        }
+        .req { color: var(--danger); }
+        .input, .select, .textarea {
+            width: 100%;
+            padding: 9px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 13.5px;
+            color: var(--text);
+            background: #fff;
+            outline: none;
+        }
+        .input:focus, .select:focus, .textarea:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, .12);
+        }
+        .upload-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+        }
+        @media (max-width: 960px) {
+            .upload-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 600px) {
+            .upload-grid { grid-template-columns: 1fr; }
+        }
+        .upload-slot {
+            border: 1.5px dashed #cbd5e1;
+            border-radius: 12px;
+            background: #f8fafc;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 12px;
+            min-height: 112px;
+            transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+        }
+        .upload-slot:hover {
+            border-color: #818cf8;
+            background: #eef2ff55;
+            box-shadow: 0 2px 8px rgba(79, 70, 229, .06);
+        }
+        .upload-slot.is-uploaded {
+            border: 1.5px solid var(--success-border);
+            background: #f0fdf4;
+        }
+        .upload-slot-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .upload-slot-title {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var(--text);
+            line-height: 1.35;
+        }
+        .upload-slot-top .badge {
+            flex-shrink: 0;
+            font-size: 11px;
+            padding: 2px 8px;
+        }
+        .upload-slot-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .upload-slot-actions .btn {
+            width: 100%;
+            justify-content: center;
+            background: #eef2ff;
+            border-color: #c7d2fe;
+            color: #4338ca;
+        }
+        .upload-slot-actions .btn:hover {
+            background: #e0e7ff;
+            border-color: #a5b4fc;
+        }
+        .upload-slot.is-uploaded .upload-slot-actions .btn {
+            background: #dcfce7;
+            border-color: #86efac;
+            color: #166534;
+        }
+        .upload-slot.is-uploaded .upload-slot-actions .btn:hover {
+            background: #bbf7d0;
+            border-color: #4ade80;
+        }
+        .upload-file-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .upload-file-list:empty {
+            display: none;
+        }
+        .upload-file-chip {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 12px;
+        }
+        .upload-file-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 150px;
+            font-weight: 500;
+        }
+        .submit-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            flex-wrap: wrap;
+            padding: 20px 22px;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+        }
+        .checklist {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .alert-msg {
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            margin-top: 10px;
+            display: none;
+        }
+        .alert-msg.error { display: block; background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
+        .alert-msg.success { display: block; background: var(--success-bg); color: #166534; border: 1px solid var(--success-border); }
+
+        /* Sign Modal */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, .52);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            padding: 16px;
+        }
+        .modal-overlay.open { display: flex; }
+        .modal {
+            background: #fff;
+            width: 100%;
+            max-width: 480px;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 24px 50px rgba(15, 23, 42, .25);
+        }
+        .modal-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #f8fafc;
+        }
+        .modal-header h3 { margin: 0; font-size: 16px; }
+        .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+        .modal-footer {
+            padding: 14px 20px;
+            border-top: 1px solid var(--border);
+            background: #f8fafc;
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+        .sig-preview {
+            border: 1px dashed #cbd5e1;
+            border-radius: 10px;
+            padding: 16px;
+            text-align: center;
+            font-family: "Brush Script MT", "Segoe Script", Georgia, serif;
+            font-size: 28px;
+            color: #1e293b;
+            background: #f8fafc;
+            min-height: 68px;
+            display: grid;
+            place-items: center;
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <span class="brand-mark">F13</span>
+                <div>
+                    <h1>Onboarding Portal — {{ candidate.full_name }}</h1>
+                    <p>F13 Technologies (FXIII Enhance Pvt. Ltd.) &middot; {{ candidate.email }}</p>
+                </div>
+            </div>
+            <div class="progress-pill">
+                <span id="header-progress-text">{{ progress.signed_count }}/{{ progress.total_docs }} signed</span>
+                <div class="progress-bar-mini">
+                    <span id="header-progress-bar" style="width: {% if progress.total_docs %}{{ (progress.signed_count / progress.total_docs * 100) | round | int }}{% else %}100{% endif %}%;"></span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        {% if progress.submitted %}
+        <div class="banner-success" role="status">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <div>
+                <h2>Onboarding Submitted to HR!</h2>
+                <p>Thank you, {{ candidate.full_name }}. All your signed documents, uploaded files, and personal details have been received by HR.</p>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if candidate.doc_notes %}
+        <div class="card">
+            <div class="card-body" style="padding:14px 22px;background:#eef2ff;border-color:#c7d2fe;">
+                <strong style="font-size:12.5px;color:#3730a3;display:block;margin-bottom:4px;">Note from HR</strong>
+                <div style="font-size:13.5px;color:#1e293b;white-space:pre-wrap;">{{ candidate.doc_notes }}</div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- STEP 1: DOCUMENTS TO VIEW & SIGN -->
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title"><span class="step-badge">1</span>Review &amp; Sign Onboarding Documents</h2>
+                    <p class="card-sub">View each document and click <strong>Sign</strong> next to every document to confirm acceptance.</p>
+                </div>
+                <span class="badge {% if progress.all_signed %}badge-signed{% else %}badge-pending{% endif %}" id="docs-step-badge">
+                    {% if progress.all_signed %}All Signed{% else %}{{ progress.signed_count }} / {{ progress.total_docs }} Signed{% endif %}
+                </span>
+            </div>
+            <div class="doc-list">
+                {% for dk, doc in docs_items.items() %}
+                {% set sig = signatures.get(dk) if signatures else None %}
+                <div class="doc-row" data-doc-row="{{ dk }}">
+                    <div class="doc-meta">
+                        <div class="doc-title">{{ doc.title or dk }}</div>
+                        <div class="doc-note" data-sig-note="{{ dk }}">
+                            {% if sig and sig.signed_name %}
+                            Signed by <strong>{{ sig.signed_name }}</strong> on {{ sig.signed_at[:10] }}
+                            {% else %}
+                            Please view and digitally sign this document.
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="doc-actions">
+                        <span class="badge {% if sig and sig.signed_name %}badge-signed{% else %}badge-pending{% endif %}" data-sig-badge="{{ dk }}">
+                            {% if sig and sig.signed_name %}Signed{% else %}Pending Sign{% endif %}
+                        </span>
+                        <a class="btn btn-secondary" href="/onboarding/portal/{{ token }}/doc/{{ dk }}" target="_blank" rel="noopener">View</a>
+                        {% if not progress.submitted %}
+                        <button type="button" class="btn {% if sig and sig.signed_name %}btn-secondary{% else %}btn-primary{% endif %}" data-open-sign="{{ dk }}" data-doc-title="{{ doc.title or dk }}">
+                            {% if sig and sig.signed_name %}Re-sign{% else %}Sign{% endif %}
+                        </button>
+                        {% endif %}
+                    </div>
+                </div>
+                {% else %}
+                <div class="card-body"><p class="card-sub" style="margin:0;">No documents attached to this onboarding kit.</p></div>
+                {% endfor %}
+                {% if include_poster %}
+                <div class="doc-row">
+                    <div class="doc-meta">
+                        <div class="doc-title">&ldquo;I am Joining&rdquo; Welcome Poster</div>
+                        <div class="doc-note">Welcome poster from F13 Technologies (view only, no signature required).</div>
+                    </div>
+                    <div class="doc-actions">
+                        <span class="badge badge-neutral">Optional View</span>
+                        <a class="btn btn-secondary" href="{{ joining_poster_url }}" target="_blank" rel="noopener">View Poster</a>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <!-- STEP 2: UPLOAD REQUIRED DOCUMENTS -->
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title"><span class="step-badge">2</span>Upload Required Documents</h2>
+                    <p class="card-sub">Upload copies of your ID proof, resume, photograph, or certificates (PDF, PNG, JPG, WEBP &middot; max 15 MB each).</p>
+                </div>
+                <span class="badge badge-neutral" id="upload-count-badge">{{ uploaded_docs | length }} uploaded</span>
+            </div>
+            <div class="card-body">
+                <div class="upload-grid" id="upload-grid">
+                    {% for ut in upload_types %}
+                    {% set slot_files = [] %}
+                    {% for f in uploaded_docs %}
+                        {% if f.doc_type == ut %}
+                            {% set _ = slot_files.append(f) %}
+                        {% endif %}
+                    {% endfor %}
+                    <div class="upload-slot {% if slot_files %}is-uploaded{% endif %}" data-upload-slot="{{ ut }}">
+                        <div class="upload-slot-top">
+                            <span class="upload-slot-title">{{ ut }}</span>
+                            <span class="badge {% if slot_files %}badge-signed{% else %}badge-pending{% endif %}" data-slot-badge>
+                                {% if slot_files %}Uploaded{% else %}Pending{% endif %}
+                            </span>
+                        </div>
+                        <div class="upload-file-list" data-slot-files>
+                            {% for f in slot_files %}
+                            <div class="upload-file-chip" data-file-id="{{ f.id }}">
+                                <span class="upload-file-name" title="{{ f.name }}">{{ f.name }}</span>
+                                <div style="display:flex;gap:6px;flex-shrink:0;">
+                                    <a class="btn btn-secondary" style="padding:4px 9px;font-size:12px;" href="{{ f.url }}" target="_blank" rel="noopener">View</a>
+                                    {% if not progress.submitted %}
+                                    <button type="button" class="btn btn-danger-soft" style="padding:4px 9px;font-size:12px;" data-delete-upload="{{ f.id }}">Remove</button>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% if not progress.submitted %}
+                        <div class="upload-slot-actions">
+                            <label class="btn btn-secondary" style="padding:6px 12px;font-size:12.5px;">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                                <span data-upload-label>{% if slot_files %}Upload another{% else %}Upload file{% endif %}</span>
+                                <input type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.webp" data-slot-input="{{ ut }}">
+                            </label>
+                            <span class="card-sub" data-slot-msg style="margin:0;font-size:12px;"></span>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <!-- STEP 3: PERSONAL DETAILS -->
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title"><span class="step-badge">3</span>Personal &amp; Emergency Contact Details</h2>
+                    <p class="card-sub">Fill all required fields (<span class="req">*</span>) to activate the <strong>Send to HR</strong> button.</p>
+                </div>
+                <span class="badge badge-pending" id="details-step-badge">Incomplete</span>
+            </div>
+            <div class="card-body">
+                <div class="grid-2">
+                    <div>
+                        <label class="label" for="f-full-name">Full Name <span class="req">*</span></label>
+                        <input class="input" id="f-full-name" data-req-field type="text" value="{{ submission.full_name or candidate.full_name }}" {% if progress.submitted %}disabled{% endif %} required>
+                    </div>
+                    <div>
+                        <label class="label" for="f-email">Email ID <span class="req">*</span></label>
+                        <input class="input" id="f-email" data-req-field type="email" value="{{ submission.email or candidate.email }}" {% if progress.submitted %}disabled{% endif %} required>
+                    </div>
+                    <div>
+                        <label class="label" for="f-phone">Phone Number <span class="req">*</span></label>
+                        <input class="input" id="f-phone" data-req-field type="tel" placeholder="+91 98765 43210" value="{{ submission.phone or '' }}" {% if progress.submitted %}disabled{% endif %} required>
+                    </div>
+                    <div>
+                        <label class="label" for="f-emergency-phone">Emergency Phone Number <span class="req">*</span></label>
+                        <input class="input" id="f-emergency-phone" data-req-field type="tel" placeholder="+91 98765 00000" value="{{ submission.emergency_phone or '' }}" {% if progress.submitted %}disabled{% endif %} required>
+                    </div>
+                    <div>
+                        <label class="label" for="f-emergency-name">Emergency Contact Name / Relation</label>
+                        <input class="input" id="f-emergency-name" type="text" placeholder="e.g. Rajesh (Father)" value="{{ submission.emergency_name or '' }}" {% if progress.submitted %}disabled{% endif %}>
+                    </div>
+                    <div>
+                        <label class="label" for="f-dob">Date of Birth</label>
+                        <input class="input" id="f-dob" type="date" value="{{ submission.dob or '' }}" {% if progress.submitted %}disabled{% endif %}>
+                    </div>
+                    <div class="col-span-2">
+                        <label class="label" for="f-college">College / Institution</label>
+                        <input class="input" id="f-college" type="text" placeholder="e.g. Delhi University" value="{{ submission.college or '' }}" {% if progress.submitted %}disabled{% endif %}>
+                    </div>
+                    <div class="col-span-2">
+                        <label class="label" for="f-address">Full Current Address <span class="req">*</span></label>
+                        <textarea class="textarea" id="f-address" data-req-field rows="3" placeholder="House No., Street, City, State, PIN Code" {% if progress.submitted %}disabled{% endif %} required>{{ submission.address or '' }}</textarea>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SUBMIT BAR -->
+        {% if not progress.submitted %}
+        <section class="submit-card">
+            <div>
+                <div class="checklist">
+                    <span class="badge {% if progress.all_signed %}badge-signed{% else %}badge-pending{% endif %}" id="check-docs">
+                        Documents: {{ progress.signed_count }}/{{ progress.total_docs }} Signed
+                    </span>
+                    <span class="badge badge-pending" id="check-details">Details: Incomplete</span>
+                    <span class="badge badge-neutral" id="check-uploads">Uploads: {{ uploaded_docs | length }}</span>
+                </div>
+                <p class="card-sub" id="submit-hint" style="margin:6px 0 0;">
+                    Complete all required details and sign every document to enable <strong>Send to HR</strong>.
+                </p>
+                <div class="alert-msg" id="submit-alert"></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-lg" id="btn-submit-hr" disabled>Send to HR</button>
+        </section>
+        {% endif %}
+    </main>
+
+    <!-- Digital Signature Modal -->
+    <div class="modal-overlay" id="sign-modal" role="dialog" aria-modal="true" aria-labelledby="sign-modal-title">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="sign-modal-title">Sign Document</h3>
+                <button type="button" class="btn btn-secondary" id="sign-modal-close" style="padding:4px 10px;">×</button>
+            </div>
+            <div class="modal-body">
+                <p class="card-sub" style="margin:0;">Type your full legal name below to digitally sign <strong id="sign-doc-name">this document</strong>.</p>
+                <div>
+                    <label class="label" for="sign-name-input">Full Name (Signature) <span class="req">*</span></label>
+                    <input class="input" id="sign-name-input" type="text" placeholder="Enter your full name" value="{{ candidate.full_name }}">
+                </div>
+                <div class="sig-preview" id="sig-preview">{{ candidate.full_name }}</div>
+                <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:#334155;cursor:pointer;">
+                    <input type="checkbox" id="sign-consent" style="margin-top:3px;">
+                    <span>I confirm that I have read this document and agree to sign it electronically as my legally binding acceptance.</span>
+                </label>
+                <div class="alert-msg" id="sign-alert"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="sign-modal-cancel">Cancel</button>
+                <button type="button" class="btn btn-primary" id="sign-modal-confirm">Confirm &amp; Sign</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        var TOKEN = {{ token | tojson }};
+        var state = {
+            totalDocs: {{ progress.total_docs | int }},
+            signedCount: {{ progress.signed_count | int }},
+            allSigned: {{ 'true' if progress.all_signed else 'false' }},
+            submitted: {{ 'true' if progress.submitted else 'false' }}
+        };
+        var activeDocKey = null;
+
+        function showAlert(el, msg, kind) {
+            if (!el) return;
+            el.textContent = msg;
+            el.className = "alert-msg " + kind;
+        }
+
+        function clearAlert(el) {
+            if (!el) return;
+            el.textContent = "";
+            el.className = "alert-msg";
+        }
+
+        function checkDetailsComplete() {
+            var ids = ["f-full-name", "f-email", "f-phone", "f-emergency-phone", "f-address"];
+            var missing = [];
+            ids.forEach(function (id) {
+                var el = document.getElementById(id);
+                var val = el ? el.value.trim() : "";
+                if (!val) missing.push(id);
+                if (id === "f-email" && val && val.indexOf("@") === -1) missing.push(id);
+            });
+            return missing.length === 0;
+        }
+
+        function refreshReadiness() {
+            var pct = state.totalDocs ? Math.round((state.signedCount / state.totalDocs) * 100) : 100;
+            var hText = document.getElementById("header-progress-text");
+            var hBar = document.getElementById("header-progress-bar");
+            if (hText) hText.textContent = state.signedCount + "/" + state.totalDocs + " signed";
+            if (hBar) hBar.style.width = pct + "%";
+
+            var docsStep = document.getElementById("docs-step-badge");
+            if (docsStep) {
+                docsStep.textContent = state.allSigned ? "All Signed" : (state.signedCount + " / " + state.totalDocs + " Signed");
+                docsStep.className = "badge " + (state.allSigned ? "badge-signed" : "badge-pending");
+            }
+
+            var detailsOk = checkDetailsComplete();
+            var detailsStep = document.getElementById("details-step-badge");
+            if (detailsStep) {
+                detailsStep.textContent = detailsOk ? "Complete" : "Incomplete";
+                detailsStep.className = "badge " + (detailsOk ? "badge-signed" : "badge-pending");
+            }
+
+            var cDocs = document.getElementById("check-docs");
+            if (cDocs) {
+                cDocs.textContent = "Documents: " + state.signedCount + "/" + state.totalDocs + " Signed";
+                cDocs.className = "badge " + (state.allSigned ? "badge-signed" : "badge-pending");
+            }
+            var cDet = document.getElementById("check-details");
+            if (cDet) {
+                cDet.textContent = detailsOk ? "Details: Complete" : "Details: Incomplete";
+                cDet.className = "badge " + (detailsOk ? "badge-signed" : "badge-pending");
+            }
+
+            var submitBtn = document.getElementById("btn-submit-hr");
+            var hint = document.getElementById("submit-hint");
+            if (submitBtn && !state.submitted) {
+                var ready = state.allSigned && detailsOk;
+                submitBtn.disabled = !ready;
+                if (hint) {
+                    hint.innerHTML = ready
+                        ? "Everything is complete! Click <strong>Send to HR</strong> to finish your onboarding."
+                        : "Complete all required details and sign every document to enable <strong>Send to HR</strong>.";
+                }
+            }
+        }
+
+        document.querySelectorAll("[data-req-field]").forEach(function (el) {
+            el.addEventListener("input", refreshReadiness);
+            el.addEventListener("change", refreshReadiness);
+        });
+
+        // Sign modal logic
+        var signModal = document.getElementById("sign-modal");
+        var signInput = document.getElementById("sign-name-input");
+        var sigPreview = document.getElementById("sig-preview");
+        var signConsent = document.getElementById("sign-consent");
+        var signAlert = document.getElementById("sign-alert");
+        var signConfirm = document.getElementById("sign-modal-confirm");
+
+        function closeSignModal() {
+            if (signModal) signModal.classList.remove("open");
+            activeDocKey = null;
+        }
+
+        if (signInput && sigPreview) {
+            signInput.addEventListener("input", function () {
+                sigPreview.textContent = signInput.value.trim() || "Signature preview";
+            });
+        }
+
+        document.addEventListener("click", function (ev) {
+            var openBtn = ev.target.closest("[data-open-sign]");
+            if (openBtn) {
+                activeDocKey = openBtn.getAttribute("data-open-sign");
+                document.getElementById("sign-doc-name").textContent = openBtn.getAttribute("data-doc-title") || activeDocKey;
+                if (signConsent) signConsent.checked = false;
+                clearAlert(signAlert);
+                if (sigPreview && signInput) sigPreview.textContent = signInput.value.trim() || "Signature preview";
+                signModal.classList.add("open");
+                if (signInput) signInput.focus();
+                return;
+            }
+            var delBtn = ev.target.closest("[data-delete-upload]");
+            if (delBtn) {
+                var fid = delBtn.getAttribute("data-delete-upload");
+                var slot = delBtn.closest("[data-upload-slot]");
+                fetch("/onboarding/portal/" + encodeURIComponent(TOKEN) + "/upload/" + encodeURIComponent(fid) + "/delete", {
+                    method: "POST"
+                }).then(function (r) { return r.json(); }).then(function (data) {
+                    if (data.ok) {
+                        var row = document.querySelector('[data-file-id="' + fid + '"]');
+                        if (row) row.remove();
+                        if (slot) syncSlotState(slot);
+                        updateUploadCount(data.uploaded_docs.length);
+                    }
+                });
+            }
+        });
+
+        var closeBtn = document.getElementById("sign-modal-close");
+        var cancelBtn = document.getElementById("sign-modal-cancel");
+        if (closeBtn) closeBtn.addEventListener("click", closeSignModal);
+        if (cancelBtn) cancelBtn.addEventListener("click", closeSignModal);
+
+        if (signConfirm) {
+            signConfirm.addEventListener("click", function () {
+                if (!activeDocKey) return;
+                clearAlert(signAlert);
+                var sName = signInput ? signInput.value.trim() : "";
+                var consent = signConsent ? signConsent.checked : false;
+                if (!sName) return showAlert(signAlert, "Please enter your full name.", "error");
+                if (!consent) return showAlert(signAlert, "Please check the consent box to sign.", "error");
+
+                signConfirm.disabled = true;
+                fetch("/onboarding/portal/" + encodeURIComponent(TOKEN) + "/sign/" + encodeURIComponent(activeDocKey), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ signed_name: sName, consent: consent })
+                }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+                  .then(function (res) {
+                    signConfirm.disabled = false;
+                    if (!res.ok || !res.data.ok) {
+                        return showAlert(signAlert, res.data.error || "Could not save signature.", "error");
+                    }
+                    var k = res.data.doc_key;
+                    var badge = document.querySelector('[data-sig-badge="' + k + '"]');
+                    var note = document.querySelector('[data-sig-note="' + k + '"]');
+                    var btn = document.querySelector('[data-open-sign="' + k + '"]');
+                    if (badge) { badge.textContent = "Signed"; badge.className = "badge badge-signed"; }
+                    if (note) { note.innerHTML = "Signed by <strong>" + res.data.signature.signed_name.replace(/</g, "&lt;") + "</strong> on " + res.data.signature.signed_at.slice(0, 10); }
+                    if (btn) { btn.textContent = "Re-sign"; btn.className = "btn btn-secondary"; }
+                    state.signedCount = res.data.progress.signed_count;
+                    state.totalDocs = res.data.progress.total_docs;
+                    state.allSigned = res.data.progress.all_signed;
+                    refreshReadiness();
+                    closeSignModal();
+                }).catch(function () {
+                    signConfirm.disabled = false;
+                    showAlert(signAlert, "Network error while signing.", "error");
+                });
+            });
+        }
+
+        function syncSlotState(slot) {
+            if (!slot) return;
+            var hasFiles = slot.querySelectorAll(".upload-file-chip").length > 0;
+            slot.classList.toggle("is-uploaded", hasFiles);
+            var badge = slot.querySelector("[data-slot-badge]");
+            if (badge) {
+                badge.textContent = hasFiles ? "Uploaded" : "Pending";
+                badge.className = "badge " + (hasFiles ? "badge-signed" : "badge-pending");
+            }
+            var lbl = slot.querySelector("[data-upload-label]");
+            if (lbl) lbl.textContent = hasFiles ? "Upload another" : "Upload file";
+        }
+
+        function updateUploadCount(count) {
+            var b1 = document.getElementById("upload-count-badge");
+            var b2 = document.getElementById("check-uploads");
+            if (b1) b1.textContent = count + " uploaded";
+            if (b2) b2.textContent = "Uploads: " + count;
+        }
+
+        document.querySelectorAll("[data-slot-input]").forEach(function (inputEl) {
+            inputEl.addEventListener("change", function () {
+                if (!inputEl.files || !inputEl.files.length) return;
+                var slot = inputEl.closest("[data-upload-slot]");
+                var docType = inputEl.getAttribute("data-slot-input") || "Other Supporting Document";
+                var msgEl = slot ? slot.querySelector("[data-slot-msg]") : null;
+                var lbl = slot ? slot.querySelector("[data-upload-label]") : null;
+                var fd = new FormData();
+                fd.append("doc_type", docType);
+                fd.append("file", inputEl.files[0]);
+                if (msgEl) { msgEl.textContent = ""; msgEl.style.color = ""; }
+                if (lbl) lbl.textContent = "Uploading...";
+                fetch("/onboarding/portal/" + encodeURIComponent(TOKEN) + "/upload", {
+                    method: "POST",
+                    body: fd
+                }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+                  .then(function (res) {
+                    inputEl.value = "";
+                    if (!res.ok || !res.data.ok) {
+                        if (slot) syncSlotState(slot);
+                        if (msgEl) { msgEl.textContent = res.data.error || "Upload failed."; msgEl.style.color = "#dc2626"; }
+                        return;
+                    }
+                    var f = res.data.file;
+                    var list = slot ? slot.querySelector("[data-slot-files]") : null;
+                    if (list) {
+                        var chip = document.createElement("div");
+                        chip.className = "upload-file-chip";
+                        chip.setAttribute("data-file-id", f.id);
+                        chip.innerHTML = '<span class="upload-file-name"></span>'
+                            + '<div style="display:flex;gap:6px;flex-shrink:0;">'
+                            + '<a class="btn btn-secondary" style="padding:4px 9px;font-size:12px;" target="_blank" rel="noopener">View</a>'
+                            + '<button type="button" class="btn btn-danger-soft" style="padding:4px 9px;font-size:12px;" data-delete-upload="' + f.id + '">Remove</button>'
+                            + '</div>';
+                        var nameEl = chip.querySelector(".upload-file-name");
+                        nameEl.textContent = f.name;
+                        nameEl.title = f.name;
+                        chip.querySelector("a").href = f.url;
+                        list.appendChild(chip);
+                    }
+                    if (slot) syncSlotState(slot);
+                    updateUploadCount(res.data.uploaded_docs.length);
+                    if (msgEl) { msgEl.textContent = "Uploaded!"; msgEl.style.color = "#16a34a"; }
+                }).catch(function () {
+                    inputEl.value = "";
+                    if (slot) syncSlotState(slot);
+                    if (msgEl) { msgEl.textContent = "Network error during upload."; msgEl.style.color = "#dc2626"; }
+                });
+            });
+        });
+
+        // Submit to HR
+        var submitBtn = document.getElementById("btn-submit-hr");
+        var submitAlert = document.getElementById("submit-alert");
+        if (submitBtn) {
+            submitBtn.addEventListener("click", function () {
+                clearAlert(submitAlert);
+                var payload = {
+                    full_name: document.getElementById("f-full-name").value.trim(),
+                    email: document.getElementById("f-email").value.trim(),
+                    phone: document.getElementById("f-phone").value.trim(),
+                    emergency_phone: document.getElementById("f-emergency-phone").value.trim(),
+                    emergency_name: document.getElementById("f-emergency-name").value.trim(),
+                    dob: document.getElementById("f-dob").value.trim(),
+                    college: document.getElementById("f-college").value.trim(),
+                    address: document.getElementById("f-address").value.trim()
+                };
+                submitBtn.disabled = true;
+                submitBtn.textContent = "Sending...";
+                fetch("/onboarding/portal/" + encodeURIComponent(TOKEN) + "/submit", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+                  .then(function (res) {
+                    if (!res.ok || !res.data.ok) {
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = "Send to HR";
+                        return showAlert(submitAlert, res.data.error || "Could not submit.", "error");
+                    }
+                    window.location.reload();
+                }).catch(function () {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = "Send to HR";
+                    showAlert(submitAlert, "Network error while submitting.", "error");
+                });
+            });
+        }
+
+        refreshReadiness();
+    })();
+    </script>
+</body>
+</html>

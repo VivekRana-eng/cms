@@ -376,9 +376,15 @@
                     <span>FXIII ENHANCE PVT LTD</span>
                 </div>
                 <div class="sig-block" style="text-align:right;">
-                    <div class="sig-line" style="margin-left:auto;"></div>
+                    {% if signature and signature.signed_name %}
+                    <div style="font-family:'Brush Script MT','Segoe Script',Georgia,serif;font-size:22px;color:#1e293b;margin-bottom:-4px;">{{ signature.signed_name }}</div>
+                    {% endif %}
+                    <div class="sig-line" style="margin-left:auto;{% if signature and signature.signed_name %}height:8px;{% endif %}"></div>
                     <strong>Candidate's / Intern's Signature</strong>
                     <span>{{ intern_name }}</span>
+                    {% if signature and signature.signed_at %}
+                    <div style="font-size:10.5px;color:#16a34a;font-weight:600;margin-top:2px;">Electronically signed on {{ signature.signed_at[:10] }}</div>
+                    {% endif %}
                 </div>
             </div>
         </main>

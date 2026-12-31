@@ -17,3 +17,7 @@ env/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local onboarding portal state & intern uploads
+onboarding_documents/.portal_state/
+onboarding_documents/portal_uploads/

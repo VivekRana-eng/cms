@@ -838,6 +838,15 @@ textarea {
     gap: 6px;
 }
 
+.profile-action-box {
+    width: fit-content;
+    margin-left: auto;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-surface);
+}
+
 .empty-state {
     padding: 48px 24px;
     text-align: center;

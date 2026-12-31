@@ -7,8 +7,9 @@ import json
 import mimetypes
 import smtplib
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,21 @@ from onboarding_docs import (
     build_sending_documents,
     get_master_templates_for_ui,
 )
+from onboarding_portal import (
+    ALLOWED_PORTAL_UPLOAD_EXTS,
+    MAX_PORTAL_UPLOAD_BYTES,
+    REQUIRED_UPLOAD_TYPES,
+    delete_portal_upload_file,
+    format_intern_info_from_submission,
+    generate_portal_token,
+    get_portal_progress,
+    get_portal_upload_path,
+    load_portal_state,
+    save_portal_state,
+    save_portal_upload_file,
+    validate_submission_details,
+)
+from offboarding_certificate import build_completion_certificate
 from db import (
     PERMISSION_KEYS,
     PERMISSION_LABELS,
@@ -2069,14 +2085,15 @@ def _send_onboarding_email(
     doc_name: str = "",
     doc_bytes: bytes | None = None,
     doc_url: str = "",
+    portal_url: str = "",
 ) -> tuple[bool, str]:
-    """Send onboarding signing request email (with per-intern sending copies) via SMTP."""
+    """Send onboarding signing request email (with self-service portal link) via SMTP."""
     if not settings.has_smtp:
         return False, "SMTP not configured"
 
     sender = settings.smtp_from or settings.smtp_user
     msg = EmailMessage()
-    msg["Subject"] = "F13 Technologies — Onboarding Documents for Signature"
+    msg["Subject"] = "F13 Technologies — Complete Your Onboarding & Sign Documents"
     msg["From"] = sender
     msg["To"] = to_email
 
@@ -2084,15 +2101,27 @@ def _send_onboarding_email(
         f"Hi {full_name},",
         "",
         "Welcome to F13 Technologies!",
-        "Please find your onboarding document(s) below for review and signature.",
     ]
+    if portal_url:
+        lines.extend([
+            "Please open your personal onboarding portal using the link below:",
+            portal_url,
+            "",
+            "In the portal, you can:",
+            "1. View and digitally sign each onboarding document.",
+            "2. Upload your required documents (ID proof, resume, etc.).",
+            "3. Fill in your personal & emergency contact details.",
+            "4. Click 'Send to HR' once all documents are signed and details are complete.",
+        ])
+    else:
+        lines.append("Please find your onboarding document(s) below for review and signature.")
     if doc_notes:
         lines.extend(["", doc_notes.strip()])
     if doc_url:
         lines.extend(["", f"Attached document link: {doc_url}"])
 
     docs_items = (documents_json or {}).get("items") if isinstance(documents_json, dict) else {}
-    if isinstance(docs_items, dict):
+    if isinstance(docs_items, dict) and not portal_url:
         for doc in docs_items.values():
             title = doc.get("title") or "Document"
             body = (doc.get("body") or "").strip()
@@ -2100,8 +2129,6 @@ def _send_onboarding_email(
                 lines.extend(["", "=" * 60, title, "=" * 60, body])
 
     lines.extend([
-        "",
-        "Once signed, please reply to this email with the signed copy and required details so HR can activate your onboarding.",
         "",
         "Best regards,",
         "HR Team — F13 Technologies",
@@ -2151,6 +2178,145 @@ def _send_onboarding_email(
         return False, str(exc)
 
 
+def _send_hr_submission_email(
+    *,
+    to_email: str,
+    full_name: str,
+    intern_email: str,
+    phone: str,
+    emergency_phone: str,
+    address: str,
+    signed_count: int,
+    uploaded_count: int,
+    dashboard_url: str = "",
+) -> None:
+    """Best-effort notification email to HR when an intern submits their onboarding portal."""
+    if not settings.has_smtp or not to_email:
+        return
+    sender = settings.smtp_from or settings.smtp_user
+    msg = EmailMessage()
+    msg["Subject"] = f"F13CMS — Onboarding Completed by {full_name}"
+    msg["From"] = sender
+    msg["To"] = to_email
+    lines = [
+        f"{full_name} has completed and submitted their self-service onboarding portal.",
+        "",
+        f"Email: {intern_email}",
+        f"Phone: {phone}",
+        f"Emergency Phone: {emergency_phone}",
+        f"Address: {address}",
+        f"Signed Documents: {signed_count}",
+        f"Uploaded Files: {uploaded_count}",
+    ]
+    if dashboard_url:
+        lines.extend(["", f"Review in CMS: {dashboard_url}"])
+    msg.set_content("\n".join(lines))
+    try:
+        if settings.smtp_port == 465:
+            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+                server.starttls()
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(msg)
+    except Exception:
+        pass
+
+
+def _get_portal_repo() -> CMSRepository | None:
+    """Return a Supabase repo for public portal access (service role preferred, else anon)."""
+    if settings.has_service_role:
+        try:
+            from supabase import create_client
+
+            client = create_client(settings.supabase_url, settings.supabase_service_role_key)
+            return CMSRepository(client)
+        except Exception:
+            pass
+    try:
+        return CMSRepository(get_base_client())
+    except Exception:
+        return None
+
+
+def _load_portal_candidate(token: str) -> dict[str, Any] | None:
+    """Load candidate for a public portal token from local state, RPC, or service role."""
+    portal_repo = _get_portal_repo()
+    if portal_repo is not None:
+        if settings.has_service_role:
+            try:
+                rows = (
+                    portal_repo.client.table("onboarding_candidates")
+                    .select("*")
+                    .execute()
+                ).data or []
+                for row in rows:
+                    dj = row.get("documents_json") if isinstance(row.get("documents_json"), dict) else {}
+                    if row.get("portal_token") == token or dj.get("portal_token") == token:
+                        return row
+            except Exception:
+                pass
+        rpc_row = portal_repo.get_onboarding_portal_by_token(token)
+        if rpc_row:
+            return rpc_row
+    return load_portal_state(token)
+
+
+def _persist_portal_candidate(
+    token: str,
+    candidate: dict[str, Any],
+    *,
+    full_name: str | None = None,
+    email: str | None = None,
+    intern_info: str | None = None,
+    status: str | None = None,
+) -> dict[str, Any]:
+    """Persist portal updates to local snapshot + Supabase (via service role or RPC if available)."""
+    dj = candidate.get("documents_json") if isinstance(candidate.get("documents_json"), dict) else {}
+    if full_name:
+        candidate["full_name"] = full_name
+    if email:
+        candidate["email"] = email
+    if intern_info is not None:
+        candidate["intern_info"] = intern_info
+    if status:
+        candidate["status"] = status
+    candidate["documents_json"] = dj
+    save_portal_state(token, candidate)
+
+    portal_repo = _get_portal_repo()
+    if portal_repo is not None:
+        if settings.has_service_role and candidate.get("id"):
+            try:
+                portal_repo.sync_onboarding_portal_state(
+                    str(candidate["id"]),
+                    documents_json=dj,
+                    full_name=full_name,
+                    email=email,
+                    intern_info=intern_info,
+                    status=status,
+                )
+            except Exception:
+                pass
+        else:
+            portal_repo.update_onboarding_portal_by_token(
+                token,
+                documents_json=dj,
+                full_name=full_name,
+                email=email,
+                intern_info=intern_info,
+                status=status,
+            )
+    return candidate
+
+
+def _build_portal_url(request: Request, token: str) -> str:
+    base = str(request.base_url).rstrip("/")
+    return f"{base}/onboarding/portal/{token}"
+
+
 @app.get("/onboarding", response_class=HTMLResponse)
 def onboarding_page(request: Request) -> Response:
     session, repo, refreshed = _resolve_auth(request)
@@ -2174,6 +2340,55 @@ def onboarding_page(request: Request) -> Response:
         error = str(exc)
     except CMSDatabaseError as exc:
         error = str(exc)
+
+    # Sync any self-service intern portal updates into Supabase & attach portal metadata
+    base_url = str(request.base_url).rstrip("/")
+    for cand in candidates:
+        dj = cand.get("documents_json") if isinstance(cand.get("documents_json"), dict) else {}
+        tok = str(cand.get("portal_token") or dj.get("portal_token") or "").strip()
+        if tok:
+            local_state = load_portal_state(tok)
+            if local_state:
+                local_dj = local_state.get("documents_json") if isinstance(local_state.get("documents_json"), dict) else {}
+                local_prog = get_portal_progress(local_dj)
+                db_prog = get_portal_progress(dj)
+                if (
+                    local_prog["signed_count"] > db_prog["signed_count"]
+                    or local_prog["uploaded_count"] > db_prog["uploaded_count"]
+                    or (local_prog["submitted"] and not db_prog["submitted"])
+                    or (local_state.get("status") == "active" and cand.get("status") != "active")
+                ):
+                    new_status = "active" if local_state.get("status") == "active" else None
+                    new_info = str(local_state.get("intern_info") or "") if local_prog["submitted"] else None
+                    try:
+                        repo.sync_onboarding_portal_state(
+                            str(cand["id"]),
+                            documents_json=local_dj,
+                            full_name=str(local_state.get("full_name") or ""),
+                            email=str(local_state.get("email") or ""),
+                            intern_info=new_info,
+                            status=new_status,
+                        )
+                    except Exception:
+                        pass
+                    cand["documents_json"] = local_dj
+                    dj = local_dj
+                    if local_state.get("full_name"):
+                        cand["full_name"] = local_state["full_name"]
+                    if local_state.get("email"):
+                        cand["email"] = local_state["email"]
+                    if new_info is not None:
+                        cand["intern_info"] = new_info
+                    if new_status:
+                        cand["status"] = new_status
+            else:
+                save_portal_state(tok, cand)
+            cand["portal_token"] = tok
+            cand["portal_url"] = f"{base_url}/onboarding/portal/{tok}"
+        else:
+            cand["portal_token"] = ""
+            cand["portal_url"] = ""
+        cand["portal_progress"] = get_portal_progress(dj)
 
     rejected_candidates = [c for c in candidates if (c.get("status") or "") == "rejected"]
     pending_candidates = [c for c in candidates if (c.get("status") or "") == "pending_admin"]
@@ -2404,31 +2619,380 @@ async def onboarding_create_submit(
                 )
 
     documents_json = await _parse_onboarding_documents(request, name_clean)
+    portal_token = generate_portal_token()
+    documents_json["portal_token"] = portal_token
+    documents_json["portal_sent_at"] = datetime.now(timezone.utc).isoformat()
+    documents_json.setdefault("signatures", {})
+    documents_json.setdefault("uploaded_docs", [])
+    portal_url = _build_portal_url(request, portal_token)
+
+    email_sent, email_err = _send_onboarding_email(
+        to_email=email_clean,
+        full_name=name_clean,
+        doc_notes=doc_notes,
+        documents_json=documents_json,
+        doc_name=sent_doc_name,
+        doc_url=sent_doc_url,
+        portal_url=portal_url,
+    )
 
     try:
-        repo.create_onboarding_candidate(
+        created = repo.create_onboarding_candidate(
             full_name=name_clean,
             email=email_clean,
             doc_notes=doc_notes,
             documents_json=documents_json,
             sent_doc_name=sent_doc_name,
             sent_doc_url=sent_doc_url,
-            email_sent=False,
+            email_sent=email_sent,
             added_by=session.email,
-            status="pending_admin",
+            status="processing",
         )
+        save_portal_state(portal_token, created)
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
             "/onboarding", str(exc), "error", session=session, refreshed=refreshed
         )
 
+    if email_sent:
+        msg = f'Onboarding link sent directly to "{email_clean}"! Intern can now view, sign documents & submit details.'
+        cat = "success"
+    else:
+        msg = (
+            f'Onboarding portal created for "{name_clean}"! '
+            f'Use "Copy Link" in Processing to share it with the intern (email not sent: {email_err}).'
+        )
+        cat = "warning"
+
     return _redirect_with_flash(
         "/onboarding",
-        f'Onboarding request for "{name_clean}" sent to Admin for approval!',
-        "success",
+        msg,
+        cat,
         session=session,
         refreshed=refreshed,
     )
+
+
+@app.post("/onboarding/{candidate_id}/send-link")
+async def onboarding_send_portal_link(request: Request, candidate_id: str) -> RedirectResponse:
+    """Generate/resend a direct self-service onboarding portal link to the intern."""
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only HR or Admin can send onboarding links.", "error", session=session, refreshed=refreshed
+        )
+
+    cand = repo.get_onboarding_candidate(candidate_id)
+    if not cand:
+        return _redirect_with_flash(
+            "/onboarding", "Onboarding candidate not found.", "error", session=session, refreshed=refreshed
+        )
+
+    dj = dict(cand.get("documents_json") or {}) if isinstance(cand.get("documents_json"), dict) else {}
+    token = str(cand.get("portal_token") or dj.get("portal_token") or "").strip() or generate_portal_token()
+    dj["portal_token"] = token
+    dj.setdefault("portal_sent_at", datetime.now(timezone.utc).isoformat())
+    dj.setdefault("signatures", {})
+    dj.setdefault("uploaded_docs", [])
+    portal_url = _build_portal_url(request, token)
+
+    email_sent, email_err = _send_onboarding_email(
+        to_email=str(cand.get("email") or ""),
+        full_name=str(cand.get("full_name") or ""),
+        doc_notes=str(cand.get("doc_notes") or ""),
+        documents_json=dj,
+        doc_name=str(cand.get("sent_doc_name") or ""),
+        doc_url=str(cand.get("sent_doc_url") or ""),
+        portal_url=portal_url,
+    )
+
+    try:
+        updated = repo.sync_onboarding_portal_state(
+            candidate_id,
+            documents_json=dj,
+            status="processing" if cand.get("status") != "active" else "active",
+        )
+        updated.setdefault("id", candidate_id)
+        updated.setdefault("full_name", cand.get("full_name", ""))
+        updated.setdefault("email", cand.get("email", ""))
+        updated.setdefault("doc_notes", cand.get("doc_notes", ""))
+        updated.setdefault("added_by", cand.get("added_by", ""))
+        save_portal_state(token, updated)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            "/onboarding", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    if email_sent:
+        msg = f'Onboarding portal link emailed to "{cand.get("email", "")}".'
+        cat = "success"
+    else:
+        msg = f'Portal link is ready! Use "Copy Link" to share it with {cand.get("full_name", "the intern")} (email not sent: {email_err}).'
+        cat = "warning"
+    return _redirect_with_flash("/onboarding", msg, cat, session=session, refreshed=refreshed)
+
+
+# ----------------------------------------------------------------------------
+# Public Self-Service Intern Onboarding Portal (Tokenized Link — No Login)
+# ----------------------------------------------------------------------------
+@app.get("/onboarding/portal/{token}", response_class=HTMLResponse)
+def onboarding_portal_page(request: Request, token: str) -> Response:
+    cand = _load_portal_candidate(token)
+    if not cand:
+        raise HTTPException(status_code=404, detail="Onboarding link is invalid or expired.")
+
+    dj = cand.get("documents_json") if isinstance(cand.get("documents_json"), dict) else {}
+    items = dj.get("items") if isinstance(dj.get("items"), dict) else {}
+    signatures = dj.get("signatures") if isinstance(dj.get("signatures"), dict) else {}
+    uploaded_docs = dj.get("uploaded_docs") if isinstance(dj.get("uploaded_docs"), list) else []
+    submission = dj.get("intern_submission") if isinstance(dj.get("intern_submission"), dict) else {}
+    progress = get_portal_progress(dj)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="onboarding_portal.html",
+        context={
+            "token": token,
+            "candidate": cand,
+            "docs_items": items,
+            "signatures": signatures,
+            "uploaded_docs": uploaded_docs,
+            "submission": submission,
+            "progress": progress,
+            "include_poster": bool(dj.get("include_poster")),
+            "joining_poster_url": JOINING_POSTER_URL,
+            "upload_types": REQUIRED_UPLOAD_TYPES,
+        },
+    )
+
+
+@app.get("/onboarding/portal/{token}/doc/{doc_key}", response_class=HTMLResponse)
+def onboarding_portal_doc_view(request: Request, token: str, doc_key: str) -> Response:
+    cand = _load_portal_candidate(token)
+    if not cand:
+        raise HTTPException(status_code=404, detail="Onboarding link is invalid or expired.")
+
+    dj = cand.get("documents_json") if isinstance(cand.get("documents_json"), dict) else {}
+    items = dj.get("items") if isinstance(dj.get("items"), dict) else {}
+    doc = items.get(doc_key) if isinstance(items, dict) else None
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found in this onboarding kit.")
+
+    signatures = dj.get("signatures") if isinstance(dj.get("signatures"), dict) else {}
+    sig = signatures.get(doc_key) if isinstance(signatures.get(doc_key), dict) else None
+
+    doc_title = str(doc.get("title") or doc_key)
+    short_title = str(doc.get("short_title") or doc_title)
+    is_letterhead = doc_key in {"offer_letter", "notice", "checklist"}
+    banner_map = {
+        "offer_letter": "STRICTLY PRIVATE AND CONFIDENTIAL",
+        "terms": "TERMS OF INTERNSHIP",
+        "nda": "Intern Non-Disclosure and Confidentiality Agreement",
+        "notice": "NOTICE",
+        "checklist": "DOCUMENTS TO BE SUBMITTED BY YOU",
+    }
+    parsed_blocks = _parse_doc_blocks_for_print(str(doc.get("body") or ""), doc_title)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="onboarding_doc_print.html",
+        context={
+            "doc_title": doc_title,
+            "short_title": short_title,
+            "banner_title": banner_map.get(doc_key, doc_title),
+            "intern_name": str(cand.get("full_name") or ""),
+            "intern_email": str(cand.get("email") or ""),
+            "is_edited": bool(doc.get("edited")),
+            "is_letterhead": is_letterhead,
+            "parsed_blocks": parsed_blocks,
+            "signature": sig,
+        },
+    )
+
+
+@app.get("/onboarding/portal/{token}/file/{stored_name}")
+def onboarding_portal_file_view(token: str, stored_name: str) -> Response:
+    cand = _load_portal_candidate(token)
+    if not cand:
+        raise HTTPException(status_code=404, detail="Onboarding link is invalid or expired.")
+    dj = cand.get("documents_json") if isinstance(cand.get("documents_json"), dict) else {}
+    uploaded_docs = dj.get("uploaded_docs") if isinstance(dj.get("uploaded_docs"), list) else []
+    allowed = any(isinstance(f, dict) and f.get("stored_name") == stored_name for f in uploaded_docs)
+    if not allowed:
+        raise HTTPException(status_code=404, detail="File not found.")
+    path = get_portal_upload_path(stored_name)
+    if not path:
+        raise HTTPException(status_code=404, detail="File not found.")
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    return Response(
+        content=path.read_bytes(),
+        media_type=mime,
+        headers={"Content-Disposition": f'inline; filename="{path.name}"'},
+    )
+
+
+@app.post("/onboarding/portal/{token}/sign/{doc_key}")
+async def onboarding_portal_sign_doc(request: Request, token: str, doc_key: str) -> JSONResponse:
+    cand = _load_portal_candidate(token)
+    if not cand:
+        return JSONResponse({"ok": False, "error": "Onboarding link is invalid or expired."}, status_code=404)
+
+    dj = dict(cand.get("documents_json") or {}) if isinstance(cand.get("documents_json"), dict) else {}
+    items = dj.get("items") if isinstance(dj.get("items"), dict) else {}
+    if doc_key not in items:
+        return JSONResponse({"ok": False, "error": "Document not found."}, status_code=404)
+
+    payload = await request.json()
+    signed_name = str(payload.get("signed_name") or "").strip()[:120]
+    consent = bool(payload.get("consent"))
+    if not signed_name:
+        return JSONResponse({"ok": False, "error": "Please type your full name to sign."}, status_code=400)
+    if not consent:
+        return JSONResponse({"ok": False, "error": "Please check the consent box to confirm your signature."}, status_code=400)
+
+    signatures = dict(dj.get("signatures") or {}) if isinstance(dj.get("signatures"), dict) else {}
+    now_iso = datetime.now(timezone.utc).isoformat()
+    signatures[doc_key] = {
+        "signed_name": signed_name,
+        "signed_at": now_iso,
+        "consent": True,
+    }
+    dj["signatures"] = signatures
+    cand["documents_json"] = dj
+    _persist_portal_candidate(token, cand)
+    progress = get_portal_progress(dj)
+    return JSONResponse({"ok": True, "doc_key": doc_key, "signature": signatures[doc_key], "progress": progress})
+
+
+@app.post("/onboarding/portal/{token}/upload")
+async def onboarding_portal_upload_doc(
+    request: Request,
+    token: str,
+    doc_type: str = Form("Other Supporting Document"),
+    file: UploadFile = File(...),
+) -> JSONResponse:
+    cand = _load_portal_candidate(token)
+    if not cand:
+        return JSONResponse({"ok": False, "error": "Onboarding link is invalid or expired."}, status_code=404)
+
+    if not file or not file.filename:
+        return JSONResponse({"ok": False, "error": "Please select a file to upload."}, status_code=400)
+
+    ext = Path(file.filename).suffix.lower()
+    if ext not in ALLOWED_PORTAL_UPLOAD_EXTS:
+        return JSONResponse(
+            {"ok": False, "error": "Allowed file types: PDF, PNG, JPG, JPEG, WEBP."},
+            status_code=400,
+        )
+
+    content = await file.read()
+    if not content:
+        return JSONResponse({"ok": False, "error": "Uploaded file is empty."}, status_code=400)
+    if len(content) > MAX_PORTAL_UPLOAD_BYTES:
+        return JSONResponse({"ok": False, "error": "File is too large (max 15 MB)."}, status_code=400)
+
+    stored_name, display_name = save_portal_upload_file(file.filename, content)
+    entry = {
+        "id": uuid.uuid4().hex[:12],
+        "doc_type": (doc_type or "Other Supporting Document").strip()[:100],
+        "name": display_name[:180],
+        "stored_name": stored_name,
+        "url": f"/onboarding/portal/{token}/file/{stored_name}",
+        "size": len(content),
+        "uploaded_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    dj = dict(cand.get("documents_json") or {}) if isinstance(cand.get("documents_json"), dict) else {}
+    uploaded_docs = list(dj.get("uploaded_docs") or []) if isinstance(dj.get("uploaded_docs"), list) else []
+    uploaded_docs.append(entry)
+    dj["uploaded_docs"] = uploaded_docs
+    cand["documents_json"] = dj
+    _persist_portal_candidate(token, cand)
+    return JSONResponse({"ok": True, "file": entry, "uploaded_docs": uploaded_docs, "progress": get_portal_progress(dj)})
+
+
+@app.post("/onboarding/portal/{token}/upload/{file_id}/delete")
+async def onboarding_portal_delete_upload(token: str, file_id: str) -> JSONResponse:
+    cand = _load_portal_candidate(token)
+    if not cand:
+        return JSONResponse({"ok": False, "error": "Onboarding link is invalid or expired."}, status_code=404)
+
+    dj = dict(cand.get("documents_json") or {}) if isinstance(cand.get("documents_json"), dict) else {}
+    uploaded_docs = list(dj.get("uploaded_docs") or []) if isinstance(dj.get("uploaded_docs"), list) else []
+    removed = next((f for f in uploaded_docs if isinstance(f, dict) and f.get("id") == file_id), None)
+    if not removed:
+        return JSONResponse({"ok": False, "error": "File not found."}, status_code=404)
+
+    delete_portal_upload_file(str(removed.get("stored_name") or ""))
+    uploaded_docs = [f for f in uploaded_docs if not (isinstance(f, dict) and f.get("id") == file_id)]
+    dj["uploaded_docs"] = uploaded_docs
+    cand["documents_json"] = dj
+    _persist_portal_candidate(token, cand)
+    return JSONResponse({"ok": True, "uploaded_docs": uploaded_docs, "progress": get_portal_progress(dj)})
+
+
+@app.post("/onboarding/portal/{token}/submit")
+async def onboarding_portal_submit(request: Request, token: str) -> JSONResponse:
+    cand = _load_portal_candidate(token)
+    if not cand:
+        return JSONResponse({"ok": False, "error": "Onboarding link is invalid or expired."}, status_code=404)
+
+    dj = dict(cand.get("documents_json") or {}) if isinstance(cand.get("documents_json"), dict) else {}
+    progress = get_portal_progress(dj)
+    if not progress["all_signed"]:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": f"Please sign all onboarding documents first ({progress['signed_count']}/{progress['total_docs']} signed).",
+            },
+            status_code=400,
+        )
+
+    payload = await request.json()
+    details, missing = validate_submission_details(payload if isinstance(payload, dict) else {})
+    if missing:
+        return JSONResponse(
+            {"ok": False, "error": f"Please fill all required details: {', '.join(missing)}."},
+            status_code=400,
+        )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    details["submitted_at"] = now_iso
+    dj["intern_submission"] = details
+    intern_info = format_intern_info_from_submission(details, existing_info=str(cand.get("intern_info") or ""))
+    cand["documents_json"] = dj
+    _persist_portal_candidate(
+        token,
+        cand,
+        full_name=details["full_name"],
+        email=details["email"],
+        intern_info=intern_info,
+        status="active",
+    )
+
+    hr_email = str(cand.get("added_by") or "")
+    _send_hr_submission_email(
+        to_email=hr_email,
+        full_name=details["full_name"],
+        intern_email=details["email"],
+        phone=details["phone"],
+        emergency_phone=details["emergency_phone"],
+        address=details["address"],
+        signed_count=progress["signed_count"],
+        uploaded_count=progress["uploaded_count"],
+        dashboard_url=f"{str(request.base_url).rstrip('/')}/onboarding",
+    )
+
+    return JSONResponse({
+        "ok": True,
+        "message": "Your onboarding documents and details have been sent to HR successfully!",
+        "submitted_at": now_iso,
+    })
 
 
 @app.post("/onboarding/{candidate_id}/resubmit")
@@ -2733,6 +3297,696 @@ async def onboarding_delete_submit(request: Request, candidate_id: str) -> Redir
     return _redirect_with_flash(
         "/onboarding", "Candidate removed from onboarding list.", "success", session=session, refreshed=refreshed
     )
+
+
+# ----------------------------------------------------------------------------
+# Employee / Intern Offboarding
+# ----------------------------------------------------------------------------
+OFFBOARDING_CHECKLIST = [
+    ("HR", "verify_intern", "Verify intern details"),
+    ("HR", "confirm_last_day", "Confirm last working day"),
+    ("HR", "attendance_duration", "Verify attendance and internship duration"),
+    ("HR", "exit_documentation", "Complete exit documentation"),
+    ("HR", "exit_interview", "Conduct exit interview where applicable"),
+    ("Manager / Department", "work_handover", "Confirm work handover"),
+    ("Manager / Department", "pending_assignments", "Collect pending assignments"),
+    ("Manager / Department", "project_documentation", "Verify project documentation"),
+    ("Manager / Department", "responsibilities", "Confirm assigned responsibilities are complete"),
+    ("IT", "equipment", "Check company-provided equipment"),
+    ("IT", "system_access", "Revoke authorized company system access"),
+    ("IT", "accounts", "Deactivate company accounts when appropriate"),
+    ("IT", "device_return", "Confirm return of assigned devices"),
+    ("Finance", "pending_payments", "Verify pending payments or reimbursements"),
+    ("Finance", "obligations", "Check outstanding financial obligations"),
+    ("Finance", "final_settlement", "Complete applicable final settlement procedures"),
+    ("Final", "mandatory_items", "Verify all mandatory checklist items"),
+    ("Final", "department_confirmations", "Obtain required departmental confirmations"),
+    ("Final", "final_hr_admin", "Complete final HR/Admin verification"),
+]
+
+
+def _intern_profile_fields(candidate: dict[str, Any]) -> dict[str, str]:
+    details: dict[str, str] = {}
+    for line in str(candidate.get("intern_info") or "").splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        details[key.strip().lower().replace("_", " ")] = value.strip()
+    combined_role = details.get("role / team") or details.get("role") or details.get("position") or ""
+    position = details.get("position") or combined_role
+    department = details.get("department") or details.get("team") or ""
+    if combined_role and not details.get("position") and not department:
+        for separator in (" · ", " | ", " — ", " - "):
+            if separator in combined_role:
+                position, department = [part.strip() for part in combined_role.split(separator, 1)]
+                break
+    return {
+        "full_name": str(candidate.get("full_name") or ""),
+        "email": str(candidate.get("email") or ""),
+        "phone": details.get("phone", ""),
+        "internship_type": details.get("intern type") or details.get("internship type") or "",
+        "position": position,
+        "department": department,
+        "manager": details.get("mentor / manager") or details.get("mentor") or details.get("manager") or "",
+        "joining_date": details.get("joining date") or details.get("joined") or "",
+        "duration": details.get("internship duration") or details.get("duration") or "",
+        "employee_id": str(candidate.get("id") or ""),
+    }
+
+
+def _valid_iso_date(value: str, label: str, *, required: bool = False) -> str | None:
+    clean = (value or "").strip()
+    if not clean:
+        if required:
+            raise CMSValidationError(f"{label} is required.")
+        return None
+    try:
+        date.fromisoformat(clean)
+    except ValueError as exc:
+        raise CMSValidationError(f"Enter a valid {label.lower()}.") from exc
+    return clean
+
+
+def _notify_offboarding_email(to_email: str, subject: str, body: str) -> tuple[bool, str]:
+    recipient = (to_email or "").strip()
+    if not recipient or not settings.has_smtp:
+        return False, "SMTP not configured or recipient missing"
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings.smtp_from or settings.smtp_user
+    message["To"] = recipient
+    message.set_content(body)
+    try:
+        if settings.smtp_port == 465:
+            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=20) as server:
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(message)
+        else:
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as server:
+                server.starttls()
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(message)
+        return True, ""
+    except Exception as exc:
+        return False, str(exc)
+
+
+def _notify_admins_of_offboarding(repo: CMSRepository, request_row: dict[str, Any], *, stage: str = "approval") -> None:
+    try:
+        admins = [user.get("email", "") for user in repo.list_users() if user.get("role") == "admin"]
+    except (CMSDatabaseError, CMSSchemaUpgradeNeeded):
+        return
+    snapshot = request_row.get("intern_snapshot") or {}
+    for email in admins:
+        _notify_offboarding_email(
+            email,
+            f"Offboarding {stage}: {snapshot.get('full_name', 'Intern')}",
+            f"Offboarding for {snapshot.get('full_name', 'an intern')} needs {stage}.\n"
+            f"Last working day: {request_row.get('last_working_day') or 'Not set'}\n"
+            "Review it in the F13CMS Offboarding portal.",
+        )
+
+
+@app.get("/offboarding", response_class=HTMLResponse)
+def offboarding_page(request: Request, q: str = "", status: str = "", view: str = "active", candidate_id: str = "") -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/", "Only HR or Admin can access Offboarding.", "error", session=session, refreshed=refreshed)
+
+    candidates: list[dict[str, Any]] = []
+    requests: list[dict[str, Any]] = []
+    error: str | None = None
+    try:
+        candidates = [row for row in repo.list_onboarding_candidates() if row.get("status") == "active"]
+        requests = repo.list_offboarding_requests()
+    except (CMSValidationError, CMSDatabaseError, CMSSchemaUpgradeNeeded) as exc:
+        error = str(exc)
+
+    for candidate in candidates:
+        candidate["offboarding_profile"] = _intern_profile_fields(candidate)
+    search = (q or "").strip().lower()
+    filtered_requests = []
+    for item in requests:
+        snapshot = item.get("intern_snapshot") or {}
+        searchable = " ".join([
+            str(snapshot.get("full_name") or ""), str(snapshot.get("email") or ""),
+            str(snapshot.get("department") or ""), str(snapshot.get("position") or ""),
+            str(item.get("last_working_day") or ""), str(item.get("status") or ""),
+        ]).lower()
+        if search and search not in searchable:
+            continue
+        if status and item.get("status") != status:
+            continue
+        filtered_requests.append(item)
+    selected_candidate_id = ""
+    if candidate_id:
+        selected_candidate = next((row for row in candidates if str(row.get("id")) == candidate_id), None)
+        if selected_candidate:
+            existing_request = next((row for row in requests if row.get("candidate_id") == candidate_id and row.get("status") != "completed"), None)
+            if existing_request:
+                return RedirectResponse(url=f"/offboarding/{existing_request['id']}", status_code=303)
+            selected_candidate_id = candidate_id
+
+    former_requests = [item for item in filtered_requests if item.get("status") == "completed"]
+    active_requests = [item for item in filtered_requests if item.get("status") != "completed"]
+    counts = {
+        "total": len(requests),
+        "pending_admin": sum(item.get("status") == "pending_admin" for item in requests),
+        "approved": sum(item.get("status") in {"clearance_in_progress", "final_verification"} for item in requests),
+        "clearance": sum(item.get("status") == "clearance_in_progress" for item in requests),
+        "departments_pending": sum(clearance.get("status") != "complete" for item in requests for clearance in item.get("clearances", [])),
+        "certificates": sum(item.get("status") in {"certificate_awaiting_review", "certificate_correction_requested", "certificate_approved", "certificate_sent", "completed"} for item in requests),
+        "awaiting_review": sum(item.get("status") == "certificate_awaiting_review" for item in requests),
+        "sent": sum(item.get("status") in {"certificate_sent", "completed"} for item in requests),
+        "completed": sum(item.get("status") == "completed" for item in requests),
+    }
+    return _render(request, "offboarding.html", {
+        "page_title": "Offboarding",
+        "active_nav": "offboarding",
+        "sidebar_categories": _load_sidebar_categories(repo),
+        "active_candidates": candidates,
+        "selected_candidate_id": selected_candidate_id,
+        "offboarding_requests": active_requests,
+        "former_requests": former_requests,
+        "dashboard_counts": counts,
+        "search_query": q,
+        "status_filter": status,
+        "view": "former" if view == "former" else "active",
+        "error": error,
+    }, session=session, repo=repo, refreshed=refreshed)
+
+
+@app.post("/offboarding/create")
+async def offboarding_create_submit(
+    request: Request,
+    candidate_id: str = Form(""),
+    last_working_day: str = Form(""),
+    reason: str = Form(""),
+    exit_remarks: str = Form(""),
+    additional_comments: str = Form(""),
+    handover_info: str = Form(""),
+    position: str = Form(""),
+    department: str = Form(""),
+    manager: str = Form(""),
+    joining_date: str = Form(""),
+    internship_duration: str = Form(""),
+    submit_mode: str = Form("draft"),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/", "Only HR or Admin can start offboarding.", "error", session=session, refreshed=refreshed)
+    try:
+        candidate = repo.get_onboarding_candidate(candidate_id)
+        if not candidate or candidate.get("status") != "active":
+            raise CMSValidationError("Select an active intern to start offboarding.")
+        final_day = _valid_iso_date(last_working_day, "Last working day", required=submit_mode == "submit")
+        if submit_mode == "submit" and not (reason or "").strip():
+            raise CMSValidationError("Offboarding reason is required before submitting to Admin.")
+        profile = _intern_profile_fields(candidate)
+        profile.update({
+            "position": (position or profile["position"]).strip(),
+            "department": (department or profile["department"]).strip(),
+            "manager": (manager or profile["manager"]).strip(),
+            "joining_date": _valid_iso_date(joining_date or profile["joining_date"], "Joining date") or "",
+            "duration": (internship_duration or profile["duration"]).strip(),
+        })
+        if submit_mode == "submit" and not (profile["position"] and profile["joining_date"]):
+            raise CMSValidationError("Position and joining date are required to submit an offboarding request.")
+        state = "pending_admin" if submit_mode == "submit" else "draft"
+        payload = {
+            "candidate_id": candidate_id,
+            "intern_snapshot": profile,
+            "last_working_day": final_day,
+            "reason": (reason or "").strip()[:4000],
+            "exit_remarks": (exit_remarks or "").strip()[:4000],
+            "additional_comments": (additional_comments or "").strip()[:4000],
+            "handover_info": (handover_info or "").strip()[:4000],
+            "status": state,
+            "requested_by": session.email,
+            "submitted_at": datetime.now(timezone.utc).isoformat() if submit_mode == "submit" else None,
+        }
+        created = repo.create_offboarding_request(payload)
+        repo.add_offboarding_audit(created["id"], session.email, "draft_created" if state == "draft" else "submitted_to_admin")
+        if state == "pending_admin":
+            repo.add_offboarding_approval(created["id"], "submitted", session.email)
+            _notify_admins_of_offboarding(repo, created)
+        return _redirect_with_flash(f"/offboarding/{created['id']}", "Offboarding draft saved." if state == "draft" else "Offboarding request submitted to Admin.", "success", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash("/offboarding", str(exc), "error", session=session, refreshed=refreshed)
+
+
+@app.get("/offboarding/{request_id}", response_class=HTMLResponse)
+def offboarding_detail_page(request: Request, request_id: str) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/", "Only HR or Admin can access Offboarding.", "error", session=session, refreshed=refreshed)
+    try:
+        record = repo.get_offboarding_bundle(request_id)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _render(request, "offboarding_detail.html", {"page_title": "Offboarding", "active_nav": "offboarding", "record": None, "error": str(exc)}, session=session, repo=repo, refreshed=refreshed)
+    if not record:
+        raise HTTPException(status_code=404, detail="Offboarding request not found.")
+    return _render(request, "offboarding_detail.html", {
+        "page_title": f"Offboarding · {(record.get('intern_snapshot') or {}).get('full_name', 'Intern')}",
+        "active_nav": "offboarding",
+        "record": record,
+        "is_admin_user": role == "admin",
+        "can_manage_offboarding": role in {"admin", "hr"} or bool(perms.get("can_manage_staff")),
+        "error": None,
+    }, session=session, repo=repo, refreshed=refreshed)
+
+
+@app.post("/offboarding/{request_id}/update")
+async def offboarding_update_submit(
+    request: Request,
+    request_id: str,
+    last_working_day: str = Form(""),
+    reason: str = Form(""),
+    exit_remarks: str = Form(""),
+    additional_comments: str = Form(""),
+    handover_info: str = Form(""),
+    position: str = Form(""),
+    department: str = Form(""),
+    manager: str = Form(""),
+    joining_date: str = Form(""),
+    internship_duration: str = Form(""),
+    submit_mode: str = Form("save"),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/", "Only HR or Admin can update offboarding.", "error", session=session, refreshed=refreshed)
+    try:
+        current = repo.get_offboarding_request(request_id)
+        if not current or current.get("status") not in {"draft", "needs_hr_revision"}:
+            raise CMSValidationError("This offboarding request is no longer editable by HR.")
+        final_day = _valid_iso_date(last_working_day, "Last working day", required=submit_mode == "submit")
+        if submit_mode == "submit" and not (reason or "").strip():
+            raise CMSValidationError("Offboarding reason is required before submitting to Admin.")
+        profile = dict(current.get("intern_snapshot") or {})
+        profile.update({
+            "position": (position or "").strip(),
+            "department": (department or "").strip(),
+            "manager": (manager or "").strip(),
+            "joining_date": _valid_iso_date(joining_date, "Joining date") or "",
+            "duration": (internship_duration or "").strip(),
+        })
+        if submit_mode == "submit" and not (profile["position"] and profile["joining_date"]):
+            raise CMSValidationError("Position and joining date are required before submitting.")
+        state = "pending_admin" if submit_mode == "submit" else current["status"]
+        updated = repo.update_offboarding_request(request_id, {
+            "intern_snapshot": profile, "last_working_day": final_day,
+            "reason": (reason or "").strip(), "exit_remarks": (exit_remarks or "").strip(),
+            "additional_comments": (additional_comments or "").strip(),
+            "handover_info": (handover_info or "").strip(), "status": state,
+            "submitted_at": datetime.now(timezone.utc).isoformat() if submit_mode == "submit" else current.get("submitted_at"),
+            "admin_feedback": "" if submit_mode == "submit" else current.get("admin_feedback", ""),
+        })
+        action = "resubmitted" if submit_mode == "submit" and current.get("status") == "needs_hr_revision" else "submitted" if submit_mode == "submit" else "draft_updated"
+        repo.add_offboarding_audit(request_id, session.email, action)
+        if submit_mode == "submit":
+            repo.add_offboarding_approval(request_id, action, session.email)
+            _notify_admins_of_offboarding(repo, updated)
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Request resubmitted to Admin." if submit_mode == "submit" else "Draft updated.", "success", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{request_id}/approve")
+async def offboarding_approve_submit(request: Request, request_id: str, comments: str = Form("")) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, _, _ = _get_access(session, repo)
+    if role != "admin":
+        return _redirect_with_flash("/offboarding", "Only Admin can approve offboarding requests.", "error", session=session, refreshed=refreshed)
+    try:
+        record = repo.get_offboarding_request(request_id)
+        if not record or record.get("status") != "pending_admin":
+            raise CMSValidationError("This request is not waiting for Admin approval.")
+        tasks = [{"department": department, "task_key": key, "task_label": label} for department, key, label in OFFBOARDING_CHECKLIST]
+        repo.start_offboarding_clearance(request_id, tasks)
+        repo.update_offboarding_request(request_id, {
+            "status": "clearance_in_progress", "approved_by": session.email,
+            "approved_at": datetime.now(timezone.utc).isoformat(), "admin_feedback": "",
+        })
+        repo.add_offboarding_approval(request_id, "approved", session.email, comments.strip())
+        repo.add_offboarding_audit(request_id, session.email, "admin_approved", {"comments": comments.strip()})
+        owner_email = record.get("requested_by") or ""
+        _notify_offboarding_email(owner_email, "Offboarding approved", f"Admin approved the offboarding request for {(record.get('intern_snapshot') or {}).get('full_name', 'the intern')}. The clearance checklist is now open.")
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Approved. The clearance checklist is ready.", "success", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{request_id}/reject")
+async def offboarding_reject_submit(request: Request, request_id: str, feedback: str = Form("")) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, _, _ = _get_access(session, repo)
+    if role != "admin":
+        return _redirect_with_flash("/offboarding", "Only Admin can return an offboarding request.", "error", session=session, refreshed=refreshed)
+    try:
+        record = repo.get_offboarding_request(request_id)
+        if not record or record.get("status") != "pending_admin":
+            raise CMSValidationError("This request is not waiting for Admin review.")
+        if not (feedback or "").strip():
+            raise CMSValidationError("Admin feedback is required when returning a request to HR.")
+        repo.update_offboarding_request(request_id, {"status": "needs_hr_revision", "admin_feedback": feedback.strip()[:4000]})
+        repo.add_offboarding_approval(request_id, "rejected", session.email, feedback.strip())
+        repo.add_offboarding_audit(request_id, session.email, "admin_returned_for_revision", {"feedback": feedback.strip()})
+        _notify_offboarding_email(record.get("requested_by", ""), "Offboarding request requires changes", f"Admin returned the offboarding request for {(record.get('intern_snapshot') or {}).get('full_name', 'the intern')}.\n\nFeedback: {feedback.strip()}")
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Request returned to HR with feedback.", "info", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{request_id}/checklist/{item_id}")
+async def offboarding_checklist_update_submit(
+    request: Request, request_id: str, item_id: str,
+    status: str = Form("pending"), assigned_to: str = Form(""), comments: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/offboarding", "Only HR or Admin can update clearance tasks.", "error", session=session, refreshed=refreshed)
+    if status not in {"pending", "in_progress", "complete"}:
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Invalid clearance status.", "error", session=session, refreshed=refreshed)
+    try:
+        record = repo.get_offboarding_request(request_id)
+        if not record or record.get("status") not in {"clearance_in_progress", "final_verification"}:
+            raise CMSValidationError("Clearance checklist is not editable in this stage.")
+        existing_tasks = repo.list_offboarding_checklists(request_id)
+        if not any(item.get("id") == item_id for item in existing_tasks):
+            raise CMSValidationError("Checklist item does not belong to this request.")
+        item = repo.update_offboarding_checklist(item_id, status=status, assigned_to=assigned_to, comments=comments, completed_by=session.email)
+        remaining = [task for task in repo.list_offboarding_checklists(request_id) if task.get("status") != "complete"]
+        if not remaining and record.get("status") == "clearance_in_progress":
+            repo.update_offboarding_request(request_id, {"status": "final_verification"})
+            repo.add_offboarding_audit(request_id, session.email, "clearance_completed")
+            _notify_offboarding_email(record.get("requested_by", ""), "Offboarding clearances complete", f"All clearance tasks are complete for {(record.get('intern_snapshot') or {}).get('full_name', 'the intern')}. Final Admin verification is pending.")
+            _notify_admins_of_offboarding(repo, record, stage="final verification")
+        else:
+            repo.add_offboarding_audit(request_id, session.email, "checklist_updated", {"task": item.get("task_label"), "status": status})
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Clearance task updated.", "success", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{request_id}/exit-interview")
+async def offboarding_exit_interview_submit(
+    request: Request, request_id: str,
+    scheduled_at: str = Form(""), interviewer: str = Form(""),
+    status: str = Form("not_scheduled"), notes: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/offboarding", "Only HR or Admin can update exit interviews.", "error", session=session, refreshed=refreshed)
+    if status not in {"not_scheduled", "scheduled", "complete", "not_applicable"}:
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Invalid exit interview status.", "error", session=session, refreshed=refreshed)
+    try:
+        record = repo.get_offboarding_request(request_id)
+        if not record or record.get("status") != "clearance_in_progress":
+            raise CMSValidationError("Exit interview can only be updated while clearance is in progress.")
+        scheduled_value: str | None = None
+        if scheduled_at.strip():
+            try:
+                parsed = datetime.fromisoformat(scheduled_at.strip())
+                scheduled_value = (parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)).isoformat()
+            except ValueError as exc:
+                raise CMSValidationError("Enter a valid exit interview date and time.") from exc
+        exit_record = repo.save_offboarding_exit_interview(request_id, {
+            "scheduled_at": scheduled_value,
+            "interviewer": interviewer.strip()[:180],
+            "status": status,
+            "notes": notes.strip()[:4000],
+            "completed_at": datetime.now(timezone.utc).isoformat() if status in {"complete", "not_applicable"} else None,
+        })
+        interview_task = next((item for item in repo.list_offboarding_checklists(request_id) if item.get("task_key") == "exit_interview"), None)
+        if interview_task:
+            mapped = "complete" if status in {"complete", "not_applicable"} else "in_progress" if status == "scheduled" else "pending"
+            repo.update_offboarding_checklist(interview_task["id"], status=mapped, assigned_to=interviewer, comments=notes, completed_by=session.email)
+        tasks = repo.list_offboarding_checklists(request_id)
+        if tasks and all(task.get("status") == "complete" for task in tasks):
+            repo.update_offboarding_request(request_id, {"status": "final_verification"})
+            repo.add_offboarding_audit(request_id, session.email, "clearance_completed")
+            _notify_offboarding_email(record.get("requested_by", ""), "Offboarding clearances complete", f"All clearance tasks are complete for {(record.get('intern_snapshot') or {}).get('full_name', 'the intern')}. Final Admin verification is pending.")
+            _notify_admins_of_offboarding(repo, record, stage="final verification")
+        else:
+            repo.add_offboarding_audit(request_id, session.email, "exit_interview_updated", {"status": status, "interviewer": interviewer.strip()})
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Exit interview updated.", "success", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+
+def _certificate_data_for_request(record: dict[str, Any], reference_id: str, issue_date: str) -> dict[str, Any]:
+    snapshot = dict(record.get("intern_snapshot") or {})
+    return {
+        "intern_name": snapshot.get("full_name", ""),
+        "position": snapshot.get("position", ""),
+        "department": snapshot.get("department", ""),
+        "start_date": snapshot.get("joining_date", ""),
+        "completion_date": record.get("last_working_day", ""),
+        "duration": snapshot.get("duration", ""),
+        "issue_date": issue_date,
+        "reference_id": reference_id,
+        "signatory_name": "Kartik Kharbanda",
+        "signatory_title": "Co-founder & Director",
+    }
+
+
+@app.post("/offboarding/{request_id}/generate-certificate")
+async def offboarding_generate_certificate_submit(request: Request, request_id: str) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, _, _ = _get_access(session, repo)
+    if role != "admin":
+        return _redirect_with_flash("/offboarding", "Only Admin can perform final verification and generate the certificate.", "error", session=session, refreshed=refreshed)
+    try:
+        record = repo.get_offboarding_bundle(request_id)
+        if not record or record.get("status") != "final_verification":
+            raise CMSValidationError("All required clearances must be complete before certificate generation.")
+        if any(item.get("status") != "complete" for item in record.get("checklists", [])):
+            raise CMSValidationError("All mandatory checklist items must be complete.")
+        snapshot = record.get("intern_snapshot") or {}
+        if not snapshot.get("full_name") or not snapshot.get("position") or not snapshot.get("joining_date") or not record.get("last_working_day"):
+            raise CMSValidationError("Intern name, position, joining date and last working day are required for certificate generation.")
+        cert = record.get("certificate")
+        if cert and cert.get("status") != "correction_requested":
+            raise CMSValidationError("A certificate has already been generated and is awaiting review.")
+        reference_id = cert.get("reference_id") if cert else f"F13-INT-{date.today().year}-{uuid.uuid4().hex[:8].upper()}"
+        version_number = int(cert.get("current_version", 0)) + 1 if cert else 1
+        data = _certificate_data_for_request(record, reference_id, date.today().isoformat())
+        pdf_bytes = build_completion_certificate(data)
+        storage_path = f"{request_id}/{reference_id}-v{version_number}.pdf"
+        repo.upload_offboarding_certificate(storage_path, pdf_bytes)
+        repo.update_offboarding_request(request_id, {
+            "final_verified_by": session.email,
+            "final_verified_at": datetime.now(timezone.utc).isoformat(),
+        })
+        if cert:
+            repo.add_certificate_version(cert["id"], version_number, storage_path, data, session.email, cert.get("review_comments", ""))
+            repo.update_offboarding_request(request_id, {"status": "certificate_awaiting_review"})
+        else:
+            repo.create_offboarding_certificate(request_id, reference_id, storage_path, data, session.email)
+        repo.add_offboarding_audit(request_id, session.email, "certificate_generated", {"reference_id": reference_id, "version": version_number})
+        _notify_offboarding_email(record.get("requested_by", ""), "Internship certificate ready for HR review", f"The completion certificate for {snapshot.get('full_name', 'the intern')} is ready in F13CMS Offboarding.")
+        return _redirect_with_flash(f"/offboarding/{request_id}", f"Certificate {reference_id} generated for HR review.", "success", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{request_id}/certificate/correction")
+async def offboarding_certificate_correction_submit(
+    request: Request, request_id: str,
+    comments: str = Form(""), position: str = Form(""), department: str = Form(""),
+    joining_date: str = Form(""), last_working_day: str = Form(""),
+) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/offboarding", "Only HR or Admin can request certificate changes.", "error", session=session, refreshed=refreshed)
+    try:
+        record = repo.get_offboarding_bundle(request_id)
+        cert = record.get("certificate") if record else None
+        if not cert or cert.get("status") not in {"awaiting_hr_review", "correction_requested"}:
+            raise CMSValidationError("This certificate is not available for correction.")
+        if not (comments or "").strip():
+            raise CMSValidationError("Add a correction note before requesting a new certificate version.")
+        start = _valid_iso_date(joining_date, "Joining date", required=True)
+        end = _valid_iso_date(last_working_day, "Last working day", required=True)
+        snapshot = dict(record.get("intern_snapshot") or {})
+        snapshot.update({"position": position.strip(), "department": department.strip(), "joining_date": start})
+        repo.update_offboarding_request(request_id, {"intern_snapshot": snapshot, "last_working_day": end, "status": "final_verification"})
+        repo.update_offboarding_certificate(cert["id"], {"status": "correction_requested", "reviewed_by": session.email, "reviewed_at": datetime.now(timezone.utc).isoformat(), "review_comments": comments.strip()[:4000]})
+        repo.add_offboarding_audit(request_id, session.email, "certificate_correction_requested", {"comments": comments.strip()})
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Correction request sent to Admin for a new certificate version.", "info", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{request_id}/certificate/approve")
+async def offboarding_certificate_approve_submit(request: Request, request_id: str) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/offboarding", "Only HR or Admin can approve a certificate.", "error", session=session, refreshed=refreshed)
+    try:
+        record = repo.get_offboarding_bundle(request_id)
+        cert = record.get("certificate") if record else None
+        if not cert or cert.get("status") != "awaiting_hr_review":
+            raise CMSValidationError("Certificate is not awaiting HR review.")
+        repo.update_offboarding_certificate(cert["id"], {"status": "approved", "reviewed_by": session.email, "reviewed_at": datetime.now(timezone.utc).isoformat(), "review_comments": ""})
+        repo.update_offboarding_request(request_id, {"status": "certificate_approved"})
+        repo.add_offboarding_audit(request_id, session.email, "certificate_approved")
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Certificate approved. HR can send it to the intern.", "success", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{request_id}/certificate/send")
+async def offboarding_certificate_send_submit(request: Request, request_id: str) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/offboarding", "Only HR or Admin can send the certificate.", "error", session=session, refreshed=refreshed)
+    try:
+        record = repo.get_offboarding_bundle(request_id)
+        cert = record.get("certificate") if record else None
+        if not record or not cert or cert.get("status") != "approved":
+            raise CMSValidationError("HR must approve the certificate before sending it.")
+        recipient = str((record.get("intern_snapshot") or {}).get("email") or "").strip()
+        if not recipient:
+            raise CMSValidationError("Original intern email is missing from the record.")
+        version = next((item for item in record.get("certificate_versions", []) if item.get("version_number") == cert.get("current_version")), None)
+        if not version:
+            raise CMSValidationError("Certificate file version is missing.")
+        if not repo.claim_certificate_email_send(cert["id"]):
+            raise CMSValidationError("Certificate was already sent or another delivery attempt is running.")
+        attempted_at = datetime.now(timezone.utc).isoformat()
+        try:
+            pdf_bytes = repo.download_offboarding_certificate(version["storage_path"])
+            if not settings.has_smtp:
+                raise CMSValidationError("SMTP is not configured. Set SMTP_HOST, SMTP_USER, SMTP_PASS and SMTP_FROM to send certificates.")
+            message = EmailMessage()
+            message["Subject"] = "Internship Completion Certificate — F13 Technologies"
+            message["From"] = settings.smtp_from or settings.smtp_user
+            message["To"] = recipient
+            intern_name = (record.get("intern_snapshot") or {}).get("full_name", "Intern")
+            message.set_content(
+                f"Hi {intern_name},\n\nCongratulations on completing your internship at F13 Technologies. "
+                "Thank you for your contribution. Your completion certificate is attached.\n\n"
+                "For any questions, please contact the F13 HR team.\n\nBest regards,\nF13 HR Team"
+            )
+            message.add_attachment(pdf_bytes, maintype="application", subtype="pdf", filename=f"{cert['reference_id']}.pdf")
+            if settings.smtp_port == 465:
+                with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=20) as server:
+                    server.login(settings.smtp_user, settings.smtp_pass)
+                    server.send_message(message)
+            else:
+                with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as server:
+                    server.starttls()
+                    server.login(settings.smtp_user, settings.smtp_pass)
+                    server.send_message(message)
+        except Exception as exc:
+            error_text = str(exc)
+            try:
+                repo.add_offboarding_email_log({"request_id": request_id, "certificate_id": cert["id"], "version_id": version["id"], "to_email": recipient, "status": "failed", "error_message": error_text[:4000], "actor_email": session.email, "attempted_at": attempted_at})
+                repo.update_offboarding_certificate(cert["id"], {"delivery_status": "failed", "last_email_error": error_text[:4000]})
+                repo.add_offboarding_audit(request_id, session.email, "certificate_email_failed", {"error": error_text[:1000]})
+            except CMSDatabaseError:
+                pass
+            _notify_offboarding_email(record.get("requested_by", ""), "Certificate email failed", f"Certificate email for {(record.get('intern_snapshot') or {}).get('full_name', 'the intern')} failed. Open F13CMS Offboarding to review the error and retry.")
+            raise CMSValidationError(f"Certificate email failed. You can retry after fixing the issue: {error_text}") from exc
+        sent_at = datetime.now(timezone.utc).isoformat()
+        repo.mark_offboarding_certificate_sent(request_id, cert["id"], sent_at)
+        try:
+            repo.add_offboarding_email_log({"request_id": request_id, "certificate_id": cert["id"], "version_id": version["id"], "to_email": recipient, "status": "sent", "actor_email": session.email, "attempted_at": attempted_at, "sent_at": sent_at})
+        except CMSDatabaseError:
+            pass
+        return _redirect_with_flash(f"/offboarding/{request_id}", f"Certificate sent to {recipient}.", "success", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+
+@app.post("/offboarding/{request_id}/complete")
+async def offboarding_complete_submit(request: Request, request_id: str) -> RedirectResponse:
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/offboarding", "Only HR or Admin can complete offboarding.", "error", session=session, refreshed=refreshed)
+    try:
+        record = repo.get_offboarding_request(request_id)
+        if not record or record.get("status") != "certificate_sent":
+            raise CMSValidationError("The certificate must be sent before offboarding can be completed.")
+        repo.complete_offboarding(request_id, session.email)
+        _notify_offboarding_email(record.get("requested_by", ""), "Offboarding completed", f"Offboarding for {(record.get('intern_snapshot') or {}).get('full_name', 'the intern')} is complete. The historical record is available under Former Interns.")
+        return _redirect_with_flash("/offboarding", "Offboarding completed. The intern is now in Former Interns.", "success", session=session, refreshed=refreshed)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", str(exc), "error", session=session, refreshed=refreshed)
+
+
+@app.get("/offboarding/{request_id}/certificate/{version_number}/{mode}")
+def offboarding_certificate_file(request: Request, request_id: str, version_number: int, mode: str) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        raise HTTPException(status_code=403, detail="Only HR or Admin can access certificates.")
+    if mode not in {"preview", "download"}:
+        raise HTTPException(status_code=404, detail="Unknown certificate action.")
+    try:
+        record = repo.get_offboarding_bundle(request_id)
+        if not record or not record.get("certificate"):
+            raise HTTPException(status_code=404, detail="Certificate not found.")
+        version = next((item for item in record.get("certificate_versions", []) if int(item.get("version_number", 0)) == version_number), None)
+        if not version:
+            raise HTTPException(status_code=404, detail="Certificate version not found.")
+        content = repo.download_offboarding_certificate(version["storage_path"])
+    except CMSDatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    snapshot = record.get("intern_snapshot") or {}
+    disposition = "inline" if mode == "preview" else "attachment"
+    filename = f"{record['certificate']['reference_id']}-v{version_number}.pdf"
+    return Response(content=content, media_type="application/pdf", headers={"Content-Disposition": f'{disposition}; filename="{filename}"'})
 
 
 @app.post("/users")

@@ -418,13 +418,14 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
     fake_repo.get_onboarding_candidate = lambda cid: next((x for x in onboarding_store if x["id"] == cid), None)  # type: ignore[attr-defined]
     fake_repo.upload_onboarding_document = lambda **kw: (kw["filename"], "https://example.com/" + kw["filename"])  # type: ignore[attr-defined]
     fake_repo.create_onboarding_candidate = lambda **kw: (onboarding_store.append({"id": "c1", "admin_feedback": "", **kw}) or onboarding_store[-1])  # type: ignore[attr-defined]
+    fake_repo.sync_onboarding_portal_state = lambda cid, **kw: (onboarding_store[0].update({k: v for k, v in kw.items() if v is not None}) or onboarding_store[0])  # type: ignore[attr-defined]
     fake_repo.reject_onboarding_candidate = lambda cid, **kw: (onboarding_store[0].update({"status": "rejected", "admin_feedback": kw["feedback"]}) or onboarding_store[0])  # type: ignore[attr-defined]
     fake_repo.resubmit_onboarding_candidate = lambda cid, **kw: (onboarding_store[0].update({"status": "pending_admin", "doc_notes": kw.get("doc_notes", "")}) or onboarding_store[0])  # type: ignore[attr-defined]
     fake_repo.approve_onboarding_candidate = lambda cid, **kw: (onboarding_store[0].update({"status": "processing", "admin_feedback": ""}) or onboarding_store[0])  # type: ignore[attr-defined]
     fake_repo.mark_onboarding_active = lambda cid, **kw: (onboarding_store[0].update({"status": "active", **kw}) or onboarding_store[0])  # type: ignore[attr-defined]
     fake_repo.delete_onboarding_candidate = lambda cid: None  # type: ignore[attr-defined]
 
-    # 2. HR submits intern onboarding with edited sending copy -> pending_admin
+    # 2. HR submits intern onboarding with edited sending copy -> directly 'processing' with portal link
     with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@f13cms.dev"), fake_repo, False)):
         r_hr_users = client.get("/users")
         assert r_hr_users.status_code == 200
@@ -433,7 +434,8 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
         assert r_onboard.status_code == 200
         assert "New Intern Onboarding Kit" in r_onboard.text
         assert "Terms of Internship" in r_onboard.text
-        assert "Pending Admin Approval" in r_onboard.text
+        assert '<h2 class="card-title">Pending Admin Approval</h2>' not in r_onboard.text
+        assert '<h2 class="card-title">Processing (Sent to Intern)</h2>' not in r_onboard.text
         r_create_ob = client.post(
             "/onboarding",
             data={
@@ -447,7 +449,13 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
             },
         )
         assert r_create_ob.status_code == 303
-        assert onboarding_store[0]["status"] == "pending_admin"
+        assert onboarding_store[0]["status"] == "processing"
+        portal_token = onboarding_store[0]["documents_json"]["portal_token"]
+        assert portal_token
+        r_onboard_proc = client.get("/onboarding")
+        assert "Processing (Sent to Intern)" in r_onboard_proc.text
+        assert "Copy Link" in r_onboard_proc.text
+        assert "Open Portal" in r_onboard_proc.text
         doc_items = onboarding_store[0]["documents_json"]["items"]
         assert doc_items["offer_letter"]["edited"] is True
         assert "CUSTOM OFFER FOR RAHUL ONLY" in doc_items["offer_letter"]["body"]
@@ -460,34 +468,98 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
         assert r_doc_view.status_code == 200
         assert "CUSTOM OFFER FOR RAHUL ONLY" in r_doc_view.text
 
-    # 2b. Admin rejects with feedback -> rejected, then after HR resubmits Admin approves -> processing
-    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("admin@f13cms.dev"), fake_repo, False)):
-        r_rej = client.post("/onboarding/c1/reject", data={"feedback": "Update stipend to 15k"})
-        assert r_rej.status_code == 303
-        assert onboarding_store[0]["status"] == "rejected"
-        assert onboarding_store[0]["admin_feedback"] == "Update stipend to 15k"
+    # 2b. Public self-service intern portal (no login required)
+    import onboarding_portal as op
+    try:
+        r_portal = client.get(f"/onboarding/portal/{portal_token}")
+        assert r_portal.status_code == 200
+        assert "Review &amp; Sign Onboarding Documents" in r_portal.text
+        assert "CUSTOM OFFER FOR RAHUL ONLY" not in r_portal.text
+        assert "Send to HR" in r_portal.text
+
+        # View document via portal link
+        r_pdoc = client.get(f"/onboarding/portal/{portal_token}/doc/offer_letter")
+        assert r_pdoc.status_code == 200
+        assert "CUSTOM OFFER FOR RAHUL ONLY" in r_pdoc.text
+
+        # Submit blocked before docs are signed
+        r_sub_early = client.post(
+            f"/onboarding/portal/{portal_token}/submit",
+            json={
+                "full_name": "Rahul Sharma",
+                "email": "rahul@example.com",
+                "phone": "9999999999",
+                "emergency_phone": "8888888888",
+                "address": "New Delhi",
+            },
+        )
+        assert r_sub_early.status_code == 400
+
+        # Sign offer_letter only -> still blocked
+        r_s1 = client.post(
+            f"/onboarding/portal/{portal_token}/sign/offer_letter",
+            json={"signed_name": "Rahul Sharma", "consent": True},
+        )
+        assert r_s1.status_code == 200
+        assert r_s1.json()["progress"]["signed_count"] == 1
+        assert r_s1.json()["progress"]["all_signed"] is False
+
+        # Sign terms -> all signed
+        r_s2 = client.post(
+            f"/onboarding/portal/{portal_token}/sign/terms",
+            json={"signed_name": "Rahul Sharma", "consent": True},
+        )
+        assert r_s2.status_code == 200
+        assert r_s2.json()["progress"]["all_signed"] is True
+
+        # Upload a required document
+        r_up = client.post(
+            f"/onboarding/portal/{portal_token}/upload",
+            data={"doc_type": "Aadhaar / UIDAI Card"},
+            files={"file": ("aadhaar.pdf", b"%PDF-1.4 fake", "application/pdf")},
+        )
+        assert r_up.status_code == 200
+        assert r_up.json()["ok"] is True
+
+        # Submit blocked when required details are missing
+        r_sub_missing = client.post(
+            f"/onboarding/portal/{portal_token}/submit",
+            json={"full_name": "Rahul Sharma", "email": "rahul@example.com"},
+        )
+        assert r_sub_missing.status_code == 400
+
+        # Submit succeeds once all docs signed + all details filled
+        r_sub_ok = client.post(
+            f"/onboarding/portal/{portal_token}/submit",
+            json={
+                "full_name": "Rahul Sharma",
+                "email": "rahul@example.com",
+                "phone": "9999999999",
+                "emergency_phone": "8888888888",
+                "emergency_name": "Father",
+                "address": "47, Kapashera, New Delhi",
+            },
+        )
+        assert r_sub_ok.status_code == 200
+        assert r_sub_ok.json()["ok"] is True
+
+        # HR loads /onboarding -> portal updates auto-sync and intern appears as Active
+        with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@f13cms.dev"), fake_repo, False)):
+            r_hr_after = client.get("/onboarding")
+            assert r_hr_after.status_code == 200
+            assert onboarding_store[0]["status"] == "active"
+            assert "Emergency Phone: 8888888888" in onboarding_store[0]["intern_info"]
+            assert "47, Kapashera, New Delhi" in onboarding_store[0]["intern_info"]
+            assert "Aadhaar / UIDAI Card" in r_hr_after.text
+    finally:
+        # Clean up test artifacts from local portal state/uploads
+        st = op.load_portal_state(portal_token)
+        if st:
+            for uf in (st.get("documents_json") or {}).get("uploaded_docs", []):
+                op.delete_portal_upload_file(uf.get("stored_name", ""))
+        op.delete_portal_state(portal_token)
 
     with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@f13cms.dev"), fake_repo, False)):
-        r_resub = client.post(
-            "/onboarding/c1/resubmit",
-            data={"full_name": "Rahul Sharma", "email": "rahul@example.com", "doc_notes": "Stipend 15k"},
-        )
-        assert r_resub.status_code == 303
-        assert onboarding_store[0]["status"] == "pending_admin"
-
-    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("admin@f13cms.dev"), fake_repo, False)):
-        r_app = client.post("/onboarding/c1/approve")
-        assert r_app.status_code == 303
-        assert onboarding_store[0]["status"] == "processing"
-
-    with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@f13cms.dev"), fake_repo, False)):
-        r_signed = client.post(
-            "/onboarding/c1/upload-signed",
-            data={"intern_info": "Phone: 9999999999"},
-            files={"signed_document": ("signed_nda.pdf", b"%PDF-1.4 fake", "application/pdf")},
-        )
-        assert r_signed.status_code == 303
-        assert onboarding_store[0]["status"] == "active"
         r_add = client.post(
             "/users",
             data={"full_name": "New Staff", "email": "staff@f13.tech", "role": "editor", "password": "StrongPassword1!", "can_add": "1", "can_edit": "1"},

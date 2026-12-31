@@ -17,7 +17,7 @@
 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
     <div>
         <h2 style="margin:0;font-size:18px;font-weight:700;">Intern Onboarding</h2>
-        <p class="text-muted" style="margin:2px 0 0;font-size:13px;">Create a new onboarding kit to send documents for Admin approval.</p>
+        <p class="text-muted" style="margin:2px 0 0;font-size:13px;">Create a new onboarding kit to send a direct self-service signing link to the intern.</p>
     </div>
     <button type="button" class="btn btn-primary" data-open-new-onboarding style="padding:10px 18px;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -159,10 +159,10 @@
                         <td><span class="badge badge-type-button">Waiting Admin</span></td>
                         <td>
                             <div class="row-actions">
-                                {% if is_admin %}
-                                <form action="/onboarding/{{ c.id }}/approve" method="post" style="display:inline;">
-                                    <button type="submit" class="btn btn-primary btn-sm">Approve &amp; Send</button>
+                                <form action="/onboarding/{{ c.id }}/send-link" method="post" style="display:inline;">
+                                    <button type="submit" class="btn btn-primary btn-sm">Send Direct Link</button>
                                 </form>
+                                {% if is_admin %}
                                 <button type="button" class="btn btn-danger-soft btn-sm" data-reject-onboarding data-id="{{ c.id }}" data-name="{{ c.full_name }}">Reject</button>
                                 {% else %}
                                 <button type="button" class="btn btn-danger-soft btn-sm" data-confirm-delete data-action="/onboarding/{{ c.id }}/delete" data-title="Remove intern?" data-message="Cancel onboarding request for &ldquo;{{ c.full_name }}&rdquo;?">Remove</button>
@@ -213,10 +213,25 @@
                                 {% endif %}
                             </div>
                         </td>
-                        <td><span class="badge badge-draft">Processing</span></td>
+                        <td>
+                            {% set prog = c.portal_progress or {} %}
+                            <span class="badge badge-draft">
+                                {% if prog.total_docs %}{{ prog.signed_count }}/{{ prog.total_docs }} Signed{% else %}Processing{% endif %}
+                            </span>
+                            {% if prog.uploaded_count %}
+                            <div class="text-muted" style="font-size:11.5px;margin-top:3px;">{{ prog.uploaded_count }} doc(s) uploaded</div>
+                            {% endif %}
+                        </td>
                         <td>
                             <div class="row-actions">
-                                <button type="button" class="btn btn-primary btn-sm" data-upload-signed data-id="{{ c.id }}" data-name="{{ c.full_name }}" data-email="{{ c.email }}">Upload Signed Doc</button>
+                                {% if c.portal_url %}
+                                <button type="button" class="btn btn-secondary btn-sm" data-copy-portal-link="{{ c.portal_url }}">Copy Link</button>
+                                <a href="{{ c.portal_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Portal</a>
+                                {% else %}
+                                <form action="/onboarding/{{ c.id }}/send-link" method="post" style="display:inline;">
+                                    <button type="submit" class="btn btn-primary btn-sm">Send Link</button>
+                                </form>
+                                {% endif %}
                                 <button type="button" class="btn btn-danger-soft btn-sm" data-confirm-delete data-action="/onboarding/{{ c.id }}/delete" data-title="Remove intern?" data-message="Remove &ldquo;{{ c.full_name }}&rdquo; from onboarding list?">Remove</button>
                             </div>
                         </td>
@@ -280,8 +295,13 @@
                         </td>
                         <td><span class="badge badge-published">Active</span></td>
                         <td>
-                            {% if not active_interns_demo %}<div class="row-actions">
-                                <button type="button" class="btn btn-danger-soft btn-sm" data-confirm-delete data-action="/onboarding/{{ c.id }}/delete" data-title="Remove intern?" data-message="Remove &ldquo;{{ c.full_name }}&rdquo; from onboarding list?">Remove</button>
+                            {% if not active_interns_demo %}<div class="row-actions profile-action-box">
+                                <button type="button" class="btn btn-ghost btn-icon btn-sm" data-edit-active-profile="{{ c.id }}" title="Edit intern" aria-label="Edit {{ c.full_name }}">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-icon btn-sm" data-view-active-profile="{{ c.id }}" title="View intern" aria-label="View {{ c.full_name }}">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                </button>
                             </div>{% else %}<span class="text-muted" style="font-size:12px;">Sample profile</span>{% endif %}
                         </td>
                     </tr>
@@ -304,7 +324,7 @@
         <div class="modal-header">
             <div>
                 <h3 id="new-onboarding-modal-title" style="margin:0;">New Intern Onboarding Kit</h3>
-                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">All selected documents will be sent for Admin approval first. Editing a document only updates <strong>this intern's sending copy</strong> — master templates are never changed.</p>
+                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">A direct onboarding portal link will be created &amp; sent to the intern so they can view, sign all documents, upload required files, and submit details to HR. Editing a document only updates <strong>this intern's sending copy</strong>.</p>
             </div>
             <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
         </div>
@@ -391,7 +411,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
-                <button type="submit" class="btn btn-primary" style="padding:10px 22px;">Send All Selected Docs to Admin for Approval</button>
+                <button type="submit" class="btn btn-primary" style="padding:10px 22px;">Create &amp; Send Link to Intern</button>
             </div>
         </form>
     </div>
@@ -632,14 +652,6 @@
                 </div>
             </div>
             <div class="ai-header-actions">
-                <div class="ai-menu-wrap">
-                    <button type="button" class="btn btn-ghost btn-icon ai-menu-trigger" id="ai-menu-trigger" aria-label="Intern options" aria-haspopup="true" aria-expanded="false">&#8942;</button>
-                    <div class="ai-menu" id="ai-menu" hidden>
-                        <button type="button" data-ai-menu-action="edit">Edit intern</button>
-                        <button type="button" data-ai-menu-action="documents">View documents</button>
-                        <button type="button" class="ai-menu-offboarding" disabled aria-disabled="true">Offboarding</button>
-                    </div>
-                </div>
                 <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
             </div>
         </div>
@@ -659,8 +671,19 @@
                 <div id="ai-docs-list" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
             </div>
         </div>
-        <div class="modal-footer" style="border-top:1px solid #e2e8f0;background:#f8fafc;">
-            <button type="button" class="btn btn-secondary" data-close-modal>Close</button>
+        <div class="modal-footer ai-modal-footer">
+            <button type="button" class="btn btn-secondary ai-footer-btn" data-ai-menu-action="edit">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                <span>Edit</span>
+            </button>
+            <button type="button" class="btn btn-secondary ai-footer-btn" data-ai-menu-action="documents">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>Documents</span>
+            </button>
+            <button type="button" class="btn btn-danger-soft ai-footer-btn" data-ai-menu-action="offboarding">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                <span>Offboard</span>
+            </button>
         </div>
     </div>
 </div>
@@ -837,15 +860,24 @@
 .ob-basic-info-grid > div { min-width:0; }
 @media (max-width:600px) { .ob-basic-info-grid { grid-template-columns:1fr; } }
 .ai-header-actions { display:flex;align-items:center;gap:4px;flex-shrink:0; }
-.ai-menu-wrap { position:relative; }
-.ai-menu-trigger { font-size:19px;letter-spacing:1px; }
-.ai-menu { position:absolute;z-index:5;right:0;top:calc(100% + 7px);width:190px;padding:5px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 12px 30px rgba(15,23,42,.16); }
-.ai-menu[hidden] { display:none; }
-.ai-menu button { display:block;width:100%;padding:9px 10px;border:0;border-radius:7px;background:transparent;text-align:left;font:inherit;font-size:13px;color:#334155;cursor:pointer; }
-.ai-menu button:hover { background:#f1f5f9;color:#1d4ed8; }
-.ai-menu button.ai-menu-offboarding { color:#dc2626; }
-.ai-menu button.ai-menu-offboarding:disabled { opacity:1;color:#dc2626;cursor:not-allowed; }
-.ai-menu button.ai-menu-offboarding:hover { background:#fef2f2;color:#b91c1c; }
+.ai-modal-footer {
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+    padding: 14px 22px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+.ai-footer-btn {
+    width: 100%;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 14px;
+    font-weight: 600;
+}
+@media (max-width: 520px) {
+    .ai-modal-footer { grid-template-columns: 1fr; }
+}
 .ai-avatar {
     width: 46px;
     height: 46px;
@@ -1122,12 +1154,22 @@
 {
 {% for c in all_candidates %}
 {% set doc_items = (c.documents_json or {}).get('items', {}) if c.documents_json else {} %}
+{% set doc_sigs = (c.documents_json or {}).get('signatures', {}) if c.documents_json else {} %}
+{% set doc_uploads = (c.documents_json or {}).get('uploaded_docs', []) if c.documents_json else [] %}
 {% set docs_list = [] %}
 {% for dk, dv in doc_items.items() %}
+    {% set is_signed = doc_sigs.get(dk) and doc_sigs.get(dk).get('signed_name') %}
     {% set _ = docs_list.append({
-        "label": (dv.short_title or dk) ~ (" *" if dv.edited else ""),
-        "url": "/onboarding/" ~ c.id ~ "/doc/" ~ dk,
-        "kind": "edited" if dv.edited else "default"
+        "label": (dv.short_title or dk) ~ (" ✓ Signed" if is_signed else (" *" if dv.edited else "")),
+        "url": ("/onboarding/portal/" ~ c.portal_token ~ "/doc/" ~ dk) if c.portal_token else ("/onboarding/" ~ c.id ~ "/doc/" ~ dk),
+        "kind": "signed" if is_signed else ("edited" if dv.edited else "default")
+    }) %}
+{% endfor %}
+{% for uf in doc_uploads %}
+    {% set _ = docs_list.append({
+        "label": (uf.doc_type or "Upload") ~ ": " ~ (uf.name or "File"),
+        "url": uf.url,
+        "kind": "signed"
     }) %}
 {% endfor %}
 {% if (c.documents_json or {}).get('include_poster') %}
@@ -1229,9 +1271,9 @@
 
         var stages = [
             { label: "Draft / Preparation", sub: c.created_at ? "Created " + c.created_at : "Kit & sending copies", state: "is-done", icon: ICONS.doc },
-            { label: "Admin Approval", sub: "HR review gate", state: "", icon: ICONS.approval },
-            { label: "Sent to Intern", sub: c.email_sent ? "Email sent" : "Email delivery", state: "", icon: ICONS.send },
-            { label: "Intern Signature", sub: "Acceptance upload", state: "", icon: ICONS.sign },
+            { label: "Sent to Intern", sub: c.email_sent ? "Link emailed" : "Portal link ready", state: "", icon: ICONS.send },
+            { label: "Intern Signature", sub: "Sign & upload docs", state: "", icon: ICONS.sign },
+            { label: "Verifying", sub: "HR verification", state: "", icon: ICONS.approval },
             { label: "Completed", sub: c.activated_at ? "Done " + c.activated_at : "Active intern", state: "", icon: ICONS.done }
         ];
 
@@ -1240,42 +1282,40 @@
             if (badge) { badge.textContent = "Needs Changes"; badge.className = "badge badge-draft"; badge.style.cssText = "background:#fef2f2;color:#dc2626;border:1px solid #fecaca;"; }
             stages[1].state = "is-error";
             stages[1].icon = ICONS.alert;
-            stages[1].sub = c.reviewed_at ? "Rejected " + c.reviewed_at : "Returned by Admin";
+            stages[1].sub = c.reviewed_at ? "Returned " + c.reviewed_at : "Needs update";
             bTone = "red";
             bIcon = ICONS.alert;
-            bTitle = "Changes requested by Admin" + (c.reviewed_by ? " (" + c.reviewed_by + ")" : "") + ".";
-            bDesc = c.admin_feedback || "Review feedback, update the sending copy or notes, and resubmit to Admin.";
+            bTitle = "Changes requested" + (c.reviewed_by ? " (" + c.reviewed_by + ")" : "") + ".";
+            bDesc = c.admin_feedback || "Review feedback, update the sending copy or notes, and resend the portal link.";
         } else if (status === "processing") {
             if (badge) { badge.textContent = "Processing"; badge.className = "badge badge-draft"; badge.style.cssText = ""; }
             stages[1].state = "is-done";
-            stages[1].sub = c.reviewed_at ? "Approved " + c.reviewed_at : "Approved";
-            stages[2].state = "is-done";
-            stages[3].state = "is-active";
-            stages[3].sub = "Awaiting signed doc";
+            stages[2].state = "is-active";
+            stages[2].sub = "Awaiting signature";
             bTone = "blue";
             bIcon = ICONS.clock;
-            bTitle = "Approved & sent to intern — awaiting signed document.";
-            bDesc = "Once " + (c.full_name || "the intern") + " returns the signed documents, use Upload Signed Doc to mark them Active." + (c.reviewed_by ? " Approved by " + c.reviewed_by + "." : "");
+            bTitle = "Sent to intern — awaiting signatures & details.";
+            bDesc = "Once " + (c.full_name || "the intern") + " signs all documents and submits their details via the portal link, HR can verify and complete onboarding.";
         } else if (status === "active") {
             if (badge) { badge.textContent = "Active"; badge.className = "badge badge-published"; badge.style.cssText = ""; }
             stages[1].state = "is-done";
-            stages[1].sub = c.reviewed_at ? "Approved " + c.reviewed_at : "Approved";
             stages[2].state = "is-done";
+            stages[2].sub = "Signed & submitted";
             stages[3].state = "is-done";
-            stages[3].sub = "Signed uploaded";
+            stages[3].sub = "Verified";
             stages[4].state = "is-done";
             bTone = "green";
             bIcon = ICONS.check;
             bTitle = "Onboarding completed — intern is now Active.";
-            bDesc = c.activated_at ? "Completed on " + c.activated_at + "." : "All required onboarding documents have been submitted and completed.";
+            bDesc = c.activated_at ? "Completed on " + c.activated_at + "." : "All required onboarding documents have been signed, verified, and completed.";
         } else {
-            if (badge) { badge.textContent = "Waiting Admin"; badge.className = "badge badge-type-button"; badge.style.cssText = ""; }
+            if (badge) { badge.textContent = "Draft"; badge.className = "badge badge-type-button"; badge.style.cssText = ""; }
             stages[1].state = "is-active";
-            stages[1].sub = "Waiting for Admin";
+            stages[1].sub = "Ready to send link";
             bTone = "blue";
             bIcon = ICONS.clock;
-            bTitle = "Waiting for Admin approval.";
-            bDesc = "Submitted" + (c.added_by ? " by " + c.added_by : "") + (c.created_at ? " on " + c.created_at : "") + ". Once approved, documents can be sent to the intern.";
+            bTitle = "Ready to send portal link to intern.";
+            bDesc = "Created" + (c.added_by ? " by " + c.added_by : "") + (c.created_at ? " on " + c.created_at : "") + ". Use Send Direct Link to share the self-service onboarding portal.";
         }
 
         if (stepper) {
@@ -1390,10 +1430,6 @@
         var extra = document.getElementById("ai-extra-notes");
         var docsList = document.getElementById("ai-docs-list");
         var docsCount = document.getElementById("ai-docs-count");
-        var menu = document.getElementById("ai-menu");
-        var menuTrigger = document.getElementById("ai-menu-trigger");
-        if (menu) menu.hidden = true;
-        if (menuTrigger) menuTrigger.setAttribute("aria-expanded", "false");
 
         var infoText = c.intern_info || "";
         var phone = extractField(infoText, [
@@ -1592,47 +1628,69 @@
         });
     }
 
+    function openEditActiveIntern(cid) {
+        var currentIntern = progressData[cid];
+        var activeModal = document.getElementById("active-intern-modal");
+        var editModal = document.getElementById("edit-active-intern-modal");
+        if (!currentIntern || !editModal) return;
+        activeProfileId = cid;
+        var editForm = document.getElementById("edit-active-intern-form");
+        editForm.action = "/onboarding/" + encodeURIComponent(cid) + "/edit-active";
+        document.getElementById("edit-active-name").value = currentIntern.full_name || "";
+        document.getElementById("edit-active-email").value = currentIntern.email || "";
+        var infoText = currentIntern.intern_info || "";
+        document.getElementById("edit-active-phone").value = extractField(infoText, [/(?:phone|mobile|contact|tel|whatsapp)\s*[:\-]\s*([^\n,;]+)/i]);
+        document.getElementById("edit-active-type").value = extractField(infoText, [/(?:internship\s*type|intern\s*type|paid\s*status|compensation)\s*[:\-]\s*([^\n]+)/i]);
+        document.getElementById("edit-active-role").value = extractField(infoText, [/(?:role\s*\/\s*team|role|position|designation|department|team)\s*[:\-]\s*([^\n]+)/i, /^([^\n]*\bintern\b[^\n]*)$/im]);
+        document.getElementById("edit-active-mentor").value = extractField(infoText, [/(?:mentor\s*\/\s*manager|mentor|manager|reporting\s*to)\s*[:\-]\s*([^\n,;]+)/i]);
+        document.getElementById("edit-active-joining-date").value = toDateInputValue(extractField(infoText, [/(?:joined|joining\s*date|start\s*date)\s*[:\-]\s*([^\n,;]+)/i]));
+        document.getElementById("edit-active-notes").value = infoText.split("\n").filter(function (line) { return !/^(phone|intern\s*type|internship\s*type|paid\s*status|compensation|role\s*\/\s*team|role|position|designation|department|team|mentor|manager|reporting\s*to|joined|joining\s*date|start\s*date)\s*[:\-]/i.test(line.trim()); }).join("\n").replace(/^Additional Notes\s*[:\-]\s*/i, "");
+        if (activeModal) activeModal.classList.remove("open");
+        editModal.classList.add("open");
+    }
+
     document.addEventListener("click", function (event) {
-        var menuTrigger = event.target.closest("#ai-menu-trigger");
-        var aiMenu = document.getElementById("ai-menu");
-        if (menuTrigger && aiMenu) {
-            aiMenu.hidden = !aiMenu.hidden;
-            menuTrigger.setAttribute("aria-expanded", String(!aiMenu.hidden));
+        var copyLinkBtn = event.target.closest("[data-copy-portal-link]");
+        if (copyLinkBtn) {
+            var url = copyLinkBtn.getAttribute("data-copy-portal-link") || "";
+            if (url && navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(function () {
+                    var orig = copyLinkBtn.textContent;
+                    copyLinkBtn.textContent = "Copied!";
+                    setTimeout(function () { copyLinkBtn.textContent = orig; }, 1600);
+                });
+            } else if (url) {
+                window.prompt("Copy this onboarding portal link:", url);
+            }
+            return;
+        }
+        var editActiveBtn = event.target.closest("[data-edit-active-profile]");
+        if (editActiveBtn) {
+            openEditActiveIntern(editActiveBtn.getAttribute("data-edit-active-profile"));
+            return;
+        }
+        var viewActiveBtn = event.target.closest("[data-view-active-profile]");
+        if (viewActiveBtn) {
+            openActiveInternProfile(viewActiveBtn.getAttribute("data-view-active-profile"));
             return;
         }
         var menuAction = event.target.closest("[data-ai-menu-action]");
         if (menuAction) {
             var currentIntern = progressData[activeProfileId];
             var activeModal = document.getElementById("active-intern-modal");
-            var editModal = document.getElementById("edit-active-intern-modal");
-            if (aiMenu) aiMenu.hidden = true;
-            if (menuAction.getAttribute("data-ai-menu-action") === "edit" && currentIntern && editModal) {
-                var editForm = document.getElementById("edit-active-intern-form");
-                editForm.action = "/onboarding/" + encodeURIComponent(activeProfileId) + "/edit-active";
-                document.getElementById("edit-active-name").value = currentIntern.full_name || "";
-                document.getElementById("edit-active-email").value = currentIntern.email || "";
-                var infoText = currentIntern.intern_info || "";
-                document.getElementById("edit-active-phone").value = extractField(infoText, [/(?:phone|mobile|contact|tel|whatsapp)\s*[:\-]\s*([^\n,;]+)/i]);
-                document.getElementById("edit-active-type").value = extractField(infoText, [/(?:internship\s*type|intern\s*type|paid\s*status|compensation)\s*[:\-]\s*([^\n]+)/i]);
-                document.getElementById("edit-active-role").value = extractField(infoText, [/(?:role\s*\/\s*team|role|position|designation|department|team)\s*[:\-]\s*([^\n]+)/i, /^([^\n]*\bintern\b[^\n]*)$/im]);
-                document.getElementById("edit-active-mentor").value = extractField(infoText, [/(?:mentor\s*\/\s*manager|mentor|manager|reporting\s*to)\s*[:\-]\s*([^\n,;]+)/i]);
-                document.getElementById("edit-active-joining-date").value = toDateInputValue(extractField(infoText, [/(?:joined|joining\s*date|start\s*date)\s*[:\-]\s*([^\n,;]+)/i]));
-                document.getElementById("edit-active-notes").value = infoText.split("\n").filter(function (line) { return !/^(phone|intern\s*type|internship\s*type|paid\s*status|compensation|role\s*\/\s*team|role|position|designation|department|team|mentor|manager|reporting\s*to|joined|joining\s*date|start\s*date)\s*[:\-]/i.test(line.trim()); }).join("\n").replace(/^Additional Notes\s*[:\-]\s*/i, "");
-                if (activeModal) activeModal.classList.remove("open");
-                editModal.classList.add("open");
+            if (menuAction.getAttribute("data-ai-menu-action") === "edit" && currentIntern) {
+                openEditActiveIntern(activeProfileId);
             } else if (menuAction.getAttribute("data-ai-menu-action") === "documents") {
                 var docsPanel = document.getElementById("ai-docs-list");
                 if (docsPanel) docsPanel.scrollIntoView({ behavior: "smooth", block: "center" });
             } else if (menuAction.getAttribute("data-ai-menu-action") === "onboarding") {
                 if (activeModal) activeModal.classList.remove("open");
                 openInternProgress(activeProfileId);
+            } else if (menuAction.getAttribute("data-ai-menu-action") === "offboarding" && currentIntern && activeProfileId) {
+                if (activeModal) activeModal.classList.remove("open");
+                window.location.href = "/offboarding?candidate_id=" + encodeURIComponent(activeProfileId);
             }
             return;
-        }
-        if (!event.target.closest(".ai-menu-wrap") && aiMenu) {
-            aiMenu.hidden = true;
-            var trigger = document.getElementById("ai-menu-trigger");
-            if (trigger) trigger.setAttribute("aria-expanded", "false");
         }
 
         var openNewBtn = event.target.closest("[data-open-new-onboarding]");
