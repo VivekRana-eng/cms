@@ -8,6 +8,17 @@
 {% if record %}
 {% set intern = record.intern_snapshot or {} %}
 {% set cert = record.certificate or {} %}
+{% if pending_compose_url %}
+<div class="alert alert-warning" role="alert" id="pending-offdetail-gmail-banner" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+    <span>
+        <strong>Ready to send from {{ gmail_sender_email }}:</strong>
+        {% if pending_compose_to %}Offboarding signing link &amp; 4 documents pre-filled for <code>{{ pending_compose_to }}</code>.{% else %}Offboarding email is pre-filled with the signing portal link &amp; instructions.{% endif %}
+    </span>
+    <a href="{{ pending_compose_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" id="pending-offdetail-gmail-btn">
+        Send via Gmail ({{ gmail_sender_email }})
+    </a>
+</div>
+{% endif %}
 <div class="offdetail-header card">
     <div class="offdetail-identity"><div class="offdetail-avatar">{{ (intern.get('full_name','I').split() | map('first') | join(''))[:2] | upper }}</div><div><div class="offdetail-title-row"><h2>{{ intern.get('full_name','Intern') }}</h2><span class="badge {% if record.status == 'completed' %}badge-published{% elif record.status in ('needs_hr_revision','certificate_correction_requested') %}badge-draft{% else %}badge-type-button{% endif %}">{{ record.status | replace('_',' ') | title }}</span></div><p class="post-slug">{{ intern.get('email','') }} · {{ intern.get('position','Intern') }}{% if intern.get('department') %} · {{ intern.department }}{% endif %}</p></div></div>
     <div class="offdetail-id">Request {{ record.id[:8] }}</div>
@@ -56,6 +67,41 @@
     </section>
     {% endif %}
 </div>
+
+    {% if portal_url %}
+    {% set pdocs = (portal_state.get('documents_json') or {}).get('items', {}) if portal_state else {} %}
+    {% set psigs = (portal_state.get('documents_json') or {}).get('signatures', {}) if portal_state else {} %}
+    <section class="card offdetail-panel offdetail-section" style="grid-column:1/-1;">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Offboarding Signing Portal &amp; Document</h2>
+                <p class="card-subtitle">Send the tokenized signing link to {{ intern.get('email', 'the intern') }} so they can review and digitally sign the offboarding PDF document.</p>
+            </div>
+            <span class="badge {% if portal_progress.submitted %}badge-published{% elif portal_progress.all_signed %}badge-type-button{% else %}badge-draft{% endif %}">
+                {{ portal_progress.signed_count }}/{{ portal_progress.total_docs }} Signed{% if portal_progress.submitted %} · Submitted{% endif %}
+            </span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+            <form method="post" action="/offboarding/{{ record.id }}/send-signing-link" style="display:inline;">
+                <button type="submit" class="btn btn-primary btn-sm">Send / Resend Signing Link to Intern</button>
+            </form>
+            <button type="button" class="btn btn-secondary btn-sm" id="copy-offdetail-portal-btn" data-url="{{ portal_url }}">Copy Signing Link</button>
+            {% if gmail_compose_url %}
+            <a href="{{ gmail_compose_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Send via Gmail ({{ gmail_sender_email }})</a>
+            {% endif %}
+            <a href="{{ portal_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open Signing Portal</a>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+            {% for dk, dinfo in pdocs.items() %}
+            {% set dsig = psigs.get(dk) if psigs else None %}
+            <a href="/offboarding/portal/{{ portal_state.portal_token }}/doc/{{ dk }}" target="_blank" rel="noopener" style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;text-decoration:none;color:inherit;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-size:13px;font-weight:600;">{{ dinfo.short_title or dinfo.title }}</span>
+                <span class="badge {% if dsig and dsig.signed_name %}badge-published{% else %}badge-draft{% endif %}">{% if dsig and dsig.signed_name %}Signed{% else %}Pending{% endif %}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
 
 {% if is_admin_user and record.status == 'pending_admin' %}
 <section class="card offdetail-panel offdetail-section">
@@ -133,12 +179,14 @@
 .offdetail-stage i { width:9px;height:9px;border-radius:50%;background:#cbd5e1; }
 .offdetail-stage.done { color:#16835c; }.offdetail-stage.done i { background:#16a34a; }.offdetail-stage.current { color:#1d4ed8;font-weight:700; }.offdetail-stage.current i { background:#2563eb;box-shadow:0 0 0 4px #dbeafe; }
 .offdetail-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px; }
-.offdetail-panel { padding:0 18px 18px; }.offdetail-panel > .card-header { margin:0 -18px 14px;padding:15px 18px; }
+.offdetail-panel { padding:0 18px 18px;min-width:0;overflow:hidden; }.offdetail-panel > .card-header { margin:0 -18px 14px;padding:15px 18px; }
 .offdetail-facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 18px; }
 .offdetail-facts > div { min-width:0; }.offdetail-facts .wide { grid-column:1/-1; }
 .offdetail-facts span { display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#94a3b8;margin-bottom:3px; }
 .offdetail-facts strong { display:block;font-size:13px;color:#1e293b;white-space:pre-wrap;word-break:break-word; }
-.offdetail-edit-form { display:grid;gap:13px; }.offdetail-edit-facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
+.offdetail-edit-form { display:grid;gap:13px;min-width:0; }.offdetail-edit-facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
+.offdetail-edit-facts > div { min-width:0; }
+.offdetail-edit-form .input, .offdetail-edit-form .textarea { width:100%;max-width:100%;min-width:0;box-sizing:border-box; }
 .offdetail-actions { display:flex;align-items:end;gap:10px;flex-wrap:wrap; }.offdetail-actions > form { flex:1;min-width:210px; }
 .offdetail-section { margin-top:16px; }.offdetail-department { border:1px solid #e2e8f0;border-radius:11px;margin-top:12px;overflow:hidden; }
 .offdetail-dept-head { display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;background:#f8fafc; }.offdetail-dept-head h3 { font-size:14px;margin:0; }
@@ -148,8 +196,32 @@
 .offdetail-cert-actions { display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap; }.offdetail-cert-actions > form:first-child { flex:1;min-width:260px; }
 .offdetail-subhead { margin:18px 0 8px;font-size:13px; }.offdetail-history { display:grid;gap:10px; }.offdetail-history > div,.offdetail-history > a { display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid #f1f5f9;text-decoration:none;font-size:12.5px; }.offdetail-history span { color:#64748b; }.offdetail-history p { flex-basis:100%;margin:0;color:#475569;white-space:pre-wrap; }
 .offdetail-audit { padding:14px 18px;margin-top:16px; }.offdetail-audit summary { cursor:pointer;font-weight:650; }
-@media (max-width:900px) { .offdetail-grid { grid-template-columns:1fr; } }
+@media (max-width:1100px) { .offdetail-grid { grid-template-columns:1fr; } }
 @media (max-width:700px) { .offdetail-task-fields { grid-template-columns:1fr 1fr; }.offdetail-task-fields input:nth-of-type(2) { grid-column:1/-1; }.offdetail-header { align-items:flex-start;flex-direction:column; }.offdetail-edit-facts,.offdetail-facts { grid-template-columns:1fr; }.offdetail-facts .wide { grid-column:auto; } }
 </style>
 {% else %}<div class="empty-state"><h2>Offboarding record unavailable</h2></div>{% endif %}
+<script>
+(function () {
+    var copyBtn = document.getElementById("copy-offdetail-portal-btn");
+    if (copyBtn) {
+        copyBtn.addEventListener("click", function () {
+            var u = copyBtn.getAttribute("data-url") || "";
+            if (u && navigator.clipboard) {
+                navigator.clipboard.writeText(u);
+                copyBtn.textContent = "Copied!";
+                setTimeout(function () { copyBtn.textContent = "Copy Signing Link"; }, 1800);
+            }
+        });
+    }
+    var gBtn = document.getElementById("pending-offdetail-gmail-btn");
+    if (gBtn && gBtn.href) {
+        try {
+            window.open(gBtn.href, "_blank", "noopener");
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
+        } catch (err) {}
+    }
+})();
+</script>
 {% endblock %}

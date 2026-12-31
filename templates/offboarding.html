@@ -10,6 +10,17 @@
 {% endblock %}
 
 {% block content %}
+{% if pending_compose_url %}
+<div class="alert alert-warning" role="alert" id="pending-offboard-gmail-banner" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+    <span>
+        <strong>Ready to send from {{ gmail_sender_email }}:</strong>
+        {% if pending_compose_to %}Offboarding signing link &amp; 4 documents pre-filled for <code>{{ pending_compose_to }}</code>.{% else %}Offboarding email is pre-filled with the signing portal link &amp; instructions.{% endif %}
+    </span>
+    <a href="{{ pending_compose_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" id="pending-offboard-gmail-btn">
+        Send via Gmail ({{ gmail_sender_email }})
+    </a>
+</div>
+{% endif %}
 <div class="offboard-hero card">
     <div>
         <h2 class="card-title">Employee &amp; Intern Offboarding</h2>
@@ -62,9 +73,9 @@
 <div class="card">
     <div class="card-header"><div><h2 class="card-title">Offboarding requests</h2><p class="card-subtitle">HR drafts, Admin decisions, clearance and certificate status.</p></div></div>
     {% if offboarding_requests %}
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Intern</th><th>Department / role</th><th>Last working day</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>
-    {% for item in offboarding_requests %}{% set profile = item.intern_snapshot or {} %}
-    <tr><td><strong>{{ profile.get('full_name','Intern') }}</strong><div class="post-slug">{{ profile.get('email','') }}</div></td><td>{{ profile.get('department','—') }}<div class="post-slug">{{ profile.get('position','') }}</div></td><td>{{ item.last_working_day or '—' }}</td><td><span class="offboard-cell-clip" title="{{ item.reason }}">{{ item.reason or 'Draft' }}</span></td><td><span class="badge {% if item.status == 'completed' or item.status in ('certificate_sent','certificate_approved') %}badge-published{% elif item.status in ('needs_hr_revision','certificate_correction_requested') %}badge-draft{% else %}badge-type-button{% endif %}">{{ item.status | replace('_',' ') | title }}</span></td><td><a class="btn btn-secondary btn-sm" href="/offboarding/{{ item.id }}">Open</a></td></tr>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Intern</th><th>Department / role</th><th>Last working day</th><th>Signing Docs</th><th>Status</th><th></th></tr></thead><tbody>
+    {% for item in offboarding_requests %}{% set profile = item.intern_snapshot or {} %}{% set prog = item.portal_progress or {} %}
+    <tr><td><strong>{{ profile.get('full_name','Intern') }}</strong><div class="post-slug">{{ profile.get('email','') }}</div></td><td>{{ profile.get('department','—') }}<div class="post-slug">{{ profile.get('position','') }}</div></td><td>{{ item.last_working_day or '—' }}</td><td>{% if item.portal_url %}<span class="badge {% if prog.submitted %}badge-published{% elif prog.all_signed %}badge-type-button{% else %}badge-draft{% endif %}">{{ prog.signed_count or 0 }}/{{ prog.total_docs or 4 }} Signed{% if prog.submitted %} · Submitted{% endif %}</span>{% else %}<span class="text-muted" style="font-size:12px;">Not sent</span>{% endif %}</td><td><span class="badge {% if item.status == 'completed' or item.status in ('certificate_sent','certificate_approved') %}badge-published{% elif item.status in ('needs_hr_revision','certificate_correction_requested') %}badge-draft{% else %}badge-type-button{% endif %}">{{ item.status | replace('_',' ') | title }}</span></td><td style="white-space:nowrap;display:flex;gap:6px;justify-content:flex-end;">{% if item.portal_url %}<button type="button" class="btn btn-secondary btn-sm" data-copy-offboard-link="{{ item.portal_url }}">Copy Link</button>{% endif %}<a class="btn btn-secondary btn-sm" href="/offboarding/{{ item.id }}">Open</a></td></tr>
     {% endfor %}</tbody></table></div>
     {% else %}<div class="empty-state"><h3>No offboarding requests yet</h3><p>Start a request for an active intern when their internship is ending.</p></div>{% endif %}
 </div>
@@ -73,16 +84,85 @@
 {% if view != 'former' %}
 <div class="modal-overlay" id="offboarding-create-modal" role="dialog" aria-modal="true" aria-labelledby="offboarding-create-title">
     <form class="modal offboard-modal" method="post" action="/offboarding/create">
-        <div class="modal-header"><div><h3 id="offboarding-create-title" style="margin:0;">Start intern offboarding</h3><p class="text-muted" style="font-size:12px;margin:3px 0 0;">Select an active intern. Existing profile details are filled in automatically.</p></div><button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button></div>
-        <div class="modal-body offboard-modal-body">
-            <div><label class="label" for="offboard-candidate">Active intern</label><select class="input" id="offboard-candidate" name="candidate_id" required><option value="">Select an active intern</option>{% for candidate in active_candidates %}{% set p = candidate.offboarding_profile %}<option value="{{ candidate.id }}" data-name="{{ p.full_name }}" data-email="{{ p.email }}" data-position="{{ p.position }}" data-department="{{ p.department }}" data-manager="{{ p.manager }}" data-joining-date="{{ p.joining_date }}" data-duration="{{ p.duration }}" {% if candidate.id == selected_candidate_id %}selected{% endif %}>{{ p.full_name }} — {{ p.email }}</option>{% endfor %}</select></div>
-            <div class="offboard-form-grid"><div><label class="label">Registered email</label><input class="input" id="offboard-email" readonly></div><div><label class="label">Intern ID</label><input class="input" id="offboard-intern-id" readonly></div><div><label class="label" for="offboard-position">Position</label><input class="input" name="position" id="offboard-position"></div><div><label class="label" for="offboard-department">Department</label><input class="input" name="department" id="offboard-department"></div><div><label class="label" for="offboard-manager">Reporting manager</label><input class="input" name="manager" id="offboard-manager"></div><div><label class="label" for="offboard-start">Joining date</label><input class="input" type="date" name="joining_date" id="offboard-start"></div><div><label class="label" for="offboard-duration">Internship duration</label><input class="input" name="internship_duration" id="offboard-duration" placeholder="Filled from profile where available"></div><div><label class="label" for="offboard-last-day">Last working day</label><input class="input" type="date" name="last_working_day" id="offboard-last-day"></div></div>
-            <div><label class="label" for="offboard-reason">Offboarding reason</label><textarea class="textarea" id="offboard-reason" name="reason" rows="2" placeholder="Internship completion, resignation, etc."></textarea></div>
-            <div class="offboard-form-grid"><div><label class="label" for="offboard-exit-remarks">Exit remarks</label><textarea class="textarea" id="offboard-exit-remarks" name="exit_remarks" rows="3"></textarea></div><div><label class="label" for="offboard-comments">Additional comments</label><textarea class="textarea" id="offboard-comments" name="additional_comments" rows="3"></textarea></div></div>
-            <div><label class="label" for="offboard-handover">Handover information</label><textarea class="textarea" id="offboard-handover" name="handover_info" rows="3" placeholder="Projects, files, access or responsibilities to hand over"></textarea></div>
+        <div class="modal-header">
+            <div>
+                <h3 id="offboarding-create-title" style="margin:0;">New Intern Offboarding Kit</h3>
+                <p class="text-muted" style="font-size:12px;margin:3px 0 0;">A direct offboarding signing link will be created &amp; sent to the intern so they can view and digitally sign the exit documents.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
         </div>
-        <div class="modal-footer"><button class="btn btn-secondary" type="submit" name="submit_mode" value="draft">Save draft</button><button class="btn btn-primary" type="submit" name="submit_mode" value="submit">Submit to Admin</button></div>
+        <div class="modal-body offboard-modal-body">
+            <div {% if selected_candidate_id %}style="display:none;"{% endif %}>
+                <label class="label" for="offboard-candidate">Active intern</label>
+                <select class="input" id="offboard-candidate" name="candidate_id" required>
+                    <option value="">Select an active intern</option>
+                    {% for candidate in active_candidates %}{% set p = candidate.offboarding_profile %}
+                    <option value="{{ candidate.id }}" data-name="{{ p.full_name }}" data-email="{{ p.email }}" {% if candidate.id == selected_candidate_id %}selected{% endif %}>{{ p.full_name }} — {{ p.email }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="offboard-form-grid">
+                <div>
+                    <label class="label" for="offboard-name">Intern Name</label>
+                    <input class="input" id="offboard-name" name="full_name" placeholder="Intern full name" required>
+                </div>
+                <div>
+                    <label class="label" for="offboard-email">Intern Email</label>
+                    <input class="input" id="offboard-email" name="email" type="email" placeholder="intern@example.com" required>
+                </div>
+            </div>
+            <div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+                    <span class="label" style="margin:0;">Documents Included in This Offboarding Kit</span>
+                    <span class="text-muted" style="font-size:12px;">Click <strong>Edit Sending Copy</strong> to customize any document for this intern.</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                    {% for tmpl in offboarding_doc_templates %}
+                    <div style="border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;min-width:220px;">
+                            <input type="checkbox" name="doc_select_{{ tmpl.key }}" value="1" checked style="width:16px;height:16px;">
+                            <span>
+                                <strong style="display:block;font-size:13.5px;">{{ tmpl.title }}</strong>
+                                <span class="text-muted" style="font-size:12px;">{{ tmpl.description }}</span>
+                            </span>
+                        </label>
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <span class="badge badge-category" id="obf-badge-{{ tmpl.key }}">Master Copy</span>
+                            <button type="button" class="btn btn-secondary btn-sm" data-open-obf-doc="{{ tmpl.key }}" data-doc-title="{{ tmpl.title }}">Edit Sending Copy</button>
+                        </div>
+                        <textarea name="doc_body_{{ tmpl.key }}" id="obf-doc-body-{{ tmpl.key }}" style="display:none;" data-master-template="{{ tmpl.default_body | e }}" data-doc-key="{{ tmpl.key }}">{{ tmpl.default_body }}</textarea>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+            <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+            <button class="btn btn-primary" type="submit" name="submit_mode" value="send_link" style="padding:10px 22px;">Create &amp; Send Link to Intern</button>
+        </div>
     </form>
+</div>
+
+<div class="modal-overlay" id="obf-doc-editor-modal" style="z-index:110;" role="dialog" aria-modal="true">
+    <div class="modal" style="max-width:760px;width:92%;">
+        <div class="modal-header">
+            <div>
+                <h3 id="obf-doc-editor-title" style="margin:0;">Edit Sending Copy</h3>
+                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">Changes apply ONLY to this intern's sending copy.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon" id="obf-doc-editor-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+            <textarea id="obf-doc-editor-textarea" class="textarea" rows="16" style="width:100%;font-family:var(--font-mono,monospace);font-size:13px;line-height:1.6;"></textarea>
+        </div>
+        <div class="modal-footer" style="justify-content:space-between;">
+            <button type="button" class="btn btn-ghost btn-sm" id="obf-doc-editor-reset">Reset to Master</button>
+            <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-secondary" id="obf-doc-editor-cancel">Cancel</button>
+                <button type="button" class="btn btn-primary" id="obf-doc-editor-save">Save Sending Copy</button>
+            </div>
+        </div>
+    </div>
 </div>
 {% endif %}
 
@@ -116,20 +196,81 @@
         if (!select) return;
         var item = select.options[select.selectedIndex];
         var data = item ? item.dataset : {};
-        document.getElementById("offboard-email").value = data.email || "";
-        document.getElementById("offboard-intern-id").value = select.value || "";
-        document.getElementById("offboard-position").value = data.position || "";
-        document.getElementById("offboard-department").value = data.department || "";
-        document.getElementById("offboard-manager").value = data.manager || "";
-        document.getElementById("offboard-start").value = data.joiningDate && /^\d{4}-\d{2}-\d{2}$/.test(data.joiningDate) ? data.joiningDate : "";
-        document.getElementById("offboard-duration").value = data.duration || "";
+        var nameEl = document.getElementById("offboard-name");
+        var emailEl = document.getElementById("offboard-email");
+        if (nameEl) nameEl.value = data.name || "";
+        if (emailEl) emailEl.value = data.email || "";
     }
     if (select) select.addEventListener("change", fillProfile);
     if (open && modal) open.addEventListener("click", function () { modal.classList.add("open"); });
     if (modal && select && select.value) { fillProfile(); modal.classList.add("open"); }
+
+    var docEditorModal = document.getElementById("obf-doc-editor-modal");
+    var docEditorTitle = document.getElementById("obf-doc-editor-title");
+    var docEditorTextarea = document.getElementById("obf-doc-editor-textarea");
+    var activeDocKey = "";
+    function closeDocEditor() {
+        if (docEditorModal) docEditorModal.classList.remove("open");
+        activeDocKey = "";
+    }
+    ["obf-doc-editor-close", "obf-doc-editor-cancel"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.addEventListener("click", closeDocEditor);
+    });
+    var resetBtn = document.getElementById("obf-doc-editor-reset");
+    if (resetBtn) {
+        resetBtn.addEventListener("click", function () {
+            if (!activeDocKey) return;
+            var hidden = document.getElementById("obf-doc-body-" + activeDocKey);
+            if (hidden && docEditorTextarea) docEditorTextarea.value = hidden.getAttribute("data-master-template") || "";
+        });
+    }
+    var saveDocBtn = document.getElementById("obf-doc-editor-save");
+    if (saveDocBtn) {
+        saveDocBtn.addEventListener("click", function () {
+            if (!activeDocKey || !docEditorTextarea) return;
+            var hidden = document.getElementById("obf-doc-body-" + activeDocKey);
+            var badge = document.getElementById("obf-badge-" + activeDocKey);
+            if (hidden) hidden.value = docEditorTextarea.value;
+            if (badge) {
+                var isEdited = hidden && hidden.value.trim() !== (hidden.getAttribute("data-master-template") || "").trim();
+                badge.textContent = isEdited ? "Edited Copy" : "Master Copy";
+                badge.className = isEdited ? "badge badge-draft" : "badge badge-category";
+            }
+            closeDocEditor();
+        });
+    }
+
     document.addEventListener("click", function (event) {
         if (event.target.closest("[data-close-modal]") && modal && event.target.closest("#offboarding-create-modal")) modal.classList.remove("open");
+        var openDocBtn = event.target.closest("[data-open-obf-doc]");
+        if (openDocBtn) {
+            activeDocKey = openDocBtn.getAttribute("data-open-obf-doc") || "";
+            var hidden = document.getElementById("obf-doc-body-" + activeDocKey);
+            if (docEditorTitle) docEditorTitle.textContent = "Edit Sending Copy — " + (openDocBtn.getAttribute("data-doc-title") || activeDocKey);
+            if (docEditorTextarea && hidden) docEditorTextarea.value = hidden.value || "";
+            if (docEditorModal) docEditorModal.classList.add("open");
+            return;
+        }
+        var copyBtn = event.target.closest("[data-copy-offboard-link]");
+        if (copyBtn) {
+            var url = copyBtn.getAttribute("data-copy-offboard-link") || "";
+            if (url && navigator.clipboard) {
+                navigator.clipboard.writeText(url);
+                copyBtn.textContent = "Copied!";
+                setTimeout(function () { copyBtn.textContent = "Copy Link"; }, 1800);
+            }
+        }
     });
+    var gmailBtn = document.getElementById("pending-offboard-gmail-btn");
+    if (gmailBtn && gmailBtn.href) {
+        try {
+            window.open(gmailBtn.href, "_blank", "noopener");
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState({}, document.title, "/offboarding");
+            }
+        } catch (err) {}
+    }
 })();
 </script>
 {% endblock %}

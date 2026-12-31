@@ -23,6 +23,7 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from config import settings
+from gmail_service import build_gmail_compose_url
 from onboarding_docs import (
     JOINING_POSTER_URL,
     ONBOARDING_DOC_TEMPLATES,
@@ -44,6 +45,17 @@ from onboarding_portal import (
     validate_submission_details,
 )
 from offboarding_certificate import build_completion_certificate
+from offboarding_docs import EXIT_CHECKLIST_ITEMS, OFFBOARDING_DOC_TEMPLATES
+from offboarding_portal import (
+    build_offboarding_gmail_compose_url,
+    create_or_get_offboarding_portal,
+    find_offboarding_portal,
+    get_offboarding_portal_progress,
+    load_offboarding_portal_state,
+    refresh_offboarding_docs_with_details,
+    save_offboarding_portal_state,
+    send_offboarding_signing_email,
+)
 from db import (
     PERMISSION_KEYS,
     PERMISSION_LABELS,
@@ -2089,11 +2101,11 @@ def _send_onboarding_email(
 ) -> tuple[bool, str]:
     """Send onboarding signing request email (with self-service portal link) via SMTP."""
     if not settings.has_smtp:
-        return False, "SMTP not configured"
+        return False, "SMTP_PASS / GMAIL_APP_PASSWORD not set in .env"
 
-    sender = settings.smtp_from or settings.smtp_user
+    sender = settings.smtp_from or settings.smtp_user or settings.gmail_sender_email
     msg = EmailMessage()
-    msg["Subject"] = "F13 Technologies — Complete Your Onboarding & Sign Documents"
+    msg["Subject"] = "Welcome to F13 Technologies — Complete Your Onboarding & Sign Documents"
     msg["From"] = sender
     msg["To"] = to_email
 
@@ -2104,21 +2116,23 @@ def _send_onboarding_email(
     ]
     if portal_url:
         lines.extend([
-            "Please open your personal onboarding portal using the link below:",
+            "Please open your personal onboarding portal using the link below to complete your onboarding:",
+            "",
             portal_url,
             "",
-            "In the portal, you can:",
-            "1. View and digitally sign each onboarding document.",
-            "2. Upload your required documents (ID proof, resume, etc.).",
-            "3. Fill in your personal & emergency contact details.",
-            "4. Click 'Send to HR' once all documents are signed and details are complete.",
+            "Instructions to complete your onboarding:",
+            "1. Open the portal link above (no login required).",
+            "2. Review each onboarding document carefully and digitally sign all of them.",
+            "3. Upload your required verification documents (ID proof / Aadhaar, PAN, Resume, Photo, etc.).",
+            "4. Fill in your personal and emergency contact details.",
+            "5. Click 'Send to HR' once everything is complete so our HR team can verify and activate your profile.",
         ])
     else:
         lines.append("Please find your onboarding document(s) below for review and signature.")
     if doc_notes:
-        lines.extend(["", doc_notes.strip()])
+        lines.extend(["", f"Note from HR: {doc_notes.strip()}"])
     if doc_url:
-        lines.extend(["", f"Attached document link: {doc_url}"])
+        lines.extend(["", f"Extra Attachment ({doc_name or 'Document'}): {doc_url}"])
 
     docs_items = (documents_json or {}).get("items") if isinstance(documents_json, dict) else {}
     if isinstance(docs_items, dict) and not portal_url:
@@ -2130,8 +2144,10 @@ def _send_onboarding_email(
 
     lines.extend([
         "",
+        f"If you have any questions, reply to {sender}.",
+        "",
         "Best regards,",
-        "HR Team — F13 Technologies",
+        f"HR Team — F13 Technologies ({sender})",
     ])
     msg.set_content("\n".join(lines))
 
@@ -2385,9 +2401,21 @@ def onboarding_page(request: Request) -> Response:
                 save_portal_state(tok, cand)
             cand["portal_token"] = tok
             cand["portal_url"] = f"{base_url}/onboarding/portal/{tok}"
+            cand["gmail_compose_url"] = build_gmail_compose_url(
+                to_email=str(cand.get("email") or ""),
+                full_name=str(cand.get("full_name") or ""),
+                base_url=base_url,
+                candidate_id=str(cand.get("id") or ""),
+                doc_notes=str(cand.get("doc_notes") or ""),
+                sent_doc_name=str(cand.get("sent_doc_name") or ""),
+                sent_doc_url=str(cand.get("sent_doc_url") or ""),
+                portal_url=cand["portal_url"],
+                sender_email=settings.gmail_sender_email,
+            )
         else:
             cand["portal_token"] = ""
             cand["portal_url"] = ""
+            cand["gmail_compose_url"] = ""
         cand["portal_progress"] = get_portal_progress(dj)
 
     rejected_candidates = [c for c in candidates if (c.get("status") or "") == "rejected"]
@@ -2423,6 +2451,10 @@ def onboarding_page(request: Request) -> Response:
             },
         ]
 
+    raw_compose = (request.query_params.get("compose_url") or "").strip()
+    pending_compose_url = raw_compose if raw_compose.startswith("https://mail.google.com/") else ""
+    pending_compose_to = (request.query_params.get("compose_to") or "").strip()
+
     return _render(
         request,
         "onboarding.html",
@@ -2438,6 +2470,9 @@ def onboarding_page(request: Request) -> Response:
             "doc_templates": get_master_templates_for_ui(),
             "joining_poster_url": JOINING_POSTER_URL,
             "has_smtp": settings.has_smtp,
+            "gmail_sender_email": settings.gmail_sender_email,
+            "pending_compose_url": pending_compose_url,
+            "pending_compose_to": pending_compose_to,
             "schema_upgrade_needed": schema_upgrade_needed,
             "error": error,
         },
@@ -2655,17 +2690,36 @@ async def onboarding_create_submit(
         )
 
     if email_sent:
-        msg = f'Onboarding link sent directly to "{email_clean}"! Intern can now view, sign documents & submit details.'
-        cat = "success"
-    else:
+        sender = settings.smtp_from or settings.smtp_user or settings.gmail_sender_email
         msg = (
-            f'Onboarding portal created for "{name_clean}"! '
-            f'Use "Copy Link" in Processing to share it with the intern (email not sent: {email_err}).'
+            f'Onboarding link & instructions sent from {sender} to "{email_clean}"! '
+            "Intern can now view, sign documents & submit details."
+        )
+        cat = "success"
+        redirect_target = "/onboarding"
+    else:
+        compose_url = build_gmail_compose_url(
+            to_email=email_clean,
+            full_name=name_clean,
+            base_url=str(request.base_url).rstrip("/"),
+            candidate_id=str(created.get("id") or ""),
+            doc_notes=doc_notes,
+            sent_doc_name=sent_doc_name,
+            sent_doc_url=sent_doc_url,
+            portal_url=portal_url,
+            sender_email=settings.gmail_sender_email,
+        )
+        msg = (
+            f'Onboarding portal created for "{name_clean}". '
+            f'Click "Send via Gmail ({settings.gmail_sender_email})" below to send the link & instructions to {email_clean}.'
         )
         cat = "warning"
+        redirect_target = (
+            f"/onboarding?compose_url={quote(compose_url, safe='')}&compose_to={quote(email_clean, safe='')}"
+        )
 
     return _redirect_with_flash(
-        "/onboarding",
+        redirect_target,
         msg,
         cat,
         session=session,
@@ -2729,12 +2783,32 @@ async def onboarding_send_portal_link(request: Request, candidate_id: str) -> Re
         )
 
     if email_sent:
-        msg = f'Onboarding portal link emailed to "{cand.get("email", "")}".'
+        sender = settings.smtp_from or settings.smtp_user or settings.gmail_sender_email
+        msg = f'Onboarding portal link & instructions emailed from {sender} to "{cand.get("email", "")}".'
         cat = "success"
+        redirect_target = "/onboarding"
     else:
-        msg = f'Portal link is ready! Use "Copy Link" to share it with {cand.get("full_name", "the intern")} (email not sent: {email_err}).'
+        to_email = str(cand.get("email") or "")
+        compose_url = build_gmail_compose_url(
+            to_email=to_email,
+            full_name=str(cand.get("full_name") or ""),
+            base_url=str(request.base_url).rstrip("/"),
+            candidate_id=candidate_id,
+            doc_notes=str(cand.get("doc_notes") or ""),
+            sent_doc_name=str(cand.get("sent_doc_name") or ""),
+            sent_doc_url=str(cand.get("sent_doc_url") or ""),
+            portal_url=portal_url,
+            sender_email=settings.gmail_sender_email,
+        )
+        msg = (
+            f'Portal link ready for {cand.get("full_name", "the intern")}. '
+            f'Click "Send via Gmail ({settings.gmail_sender_email})" below to send it.'
+        )
         cat = "warning"
-    return _redirect_with_flash("/onboarding", msg, cat, session=session, refreshed=refreshed)
+        redirect_target = (
+            f"/onboarding?compose_url={quote(compose_url, safe='')}&compose_to={quote(to_email, safe='')}"
+        )
+    return _redirect_with_flash(redirect_target, msg, cat, session=session, refreshed=refreshed)
 
 
 # ----------------------------------------------------------------------------
@@ -3452,6 +3526,33 @@ def offboarding_page(request: Request, q: str = "", status: str = "", view: str 
 
     former_requests = [item for item in filtered_requests if item.get("status") == "completed"]
     active_requests = [item for item in filtered_requests if item.get("status") != "completed"]
+    base_url = str(request.base_url).rstrip("/")
+    for item in active_requests:
+        portal = find_offboarding_portal(
+            candidate_id=str(item.get("candidate_id") or ""),
+            request_id=str(item.get("id") or ""),
+        )
+        if portal and portal.get("portal_token"):
+            tok = str(portal["portal_token"])
+            purl = f"{base_url}/offboarding/portal/{tok}"
+            snap = item.get("intern_snapshot") or {}
+            item["portal_url"] = purl
+            item["portal_progress"] = get_offboarding_portal_progress(portal)
+            item["gmail_compose_url"] = build_offboarding_gmail_compose_url(
+                to_email=str(snap.get("email") or portal.get("email") or ""),
+                full_name=str(snap.get("full_name") or portal.get("full_name") or ""),
+                portal_url=purl,
+                sender_email=settings.gmail_sender_email,
+            )
+        else:
+            item["portal_url"] = ""
+            item["portal_progress"] = {"total_docs": 4, "signed_count": 0, "all_signed": False, "submitted": False}
+            item["gmail_compose_url"] = ""
+
+    raw_compose = (request.query_params.get("compose_url") or "").strip()
+    pending_compose_url = raw_compose if raw_compose.startswith("https://mail.google.com/") else ""
+    pending_compose_to = (request.query_params.get("compose_to") or "").strip()
+
     counts = {
         "total": len(requests),
         "pending_admin": sum(item.get("status") == "pending_admin" for item in requests),
@@ -3475,6 +3576,10 @@ def offboarding_page(request: Request, q: str = "", status: str = "", view: str 
         "search_query": q,
         "status_filter": status,
         "view": "former" if view == "former" else "active",
+        "offboarding_doc_templates": OFFBOARDING_DOC_TEMPLATES,
+        "gmail_sender_email": settings.gmail_sender_email,
+        "pending_compose_url": pending_compose_url,
+        "pending_compose_to": pending_compose_to,
         "error": error,
     }, session=session, repo=repo, refreshed=refreshed)
 
@@ -3483,6 +3588,8 @@ def offboarding_page(request: Request, q: str = "", status: str = "", view: str 
 async def offboarding_create_submit(
     request: Request,
     candidate_id: str = Form(""),
+    full_name: str = Form(""),
+    email: str = Form(""),
     last_working_day: str = Form(""),
     reason: str = Form(""),
     exit_remarks: str = Form(""),
@@ -3493,7 +3600,7 @@ async def offboarding_create_submit(
     manager: str = Form(""),
     joining_date: str = Form(""),
     internship_duration: str = Form(""),
-    submit_mode: str = Form("draft"),
+    submit_mode: str = Form("send_link"),
 ) -> RedirectResponse:
     _require_same_origin(request)
     session, repo, refreshed = _resolve_auth(request)
@@ -3506,25 +3613,27 @@ async def offboarding_create_submit(
         candidate = repo.get_onboarding_candidate(candidate_id)
         if not candidate or candidate.get("status") != "active":
             raise CMSValidationError("Select an active intern to start offboarding.")
-        final_day = _valid_iso_date(last_working_day, "Last working day", required=submit_mode == "submit")
-        if submit_mode == "submit" and not (reason or "").strip():
-            raise CMSValidationError("Offboarding reason is required before submitting to Admin.")
+        final_day = _valid_iso_date(last_working_day, "Last working day", required=False)
         profile = _intern_profile_fields(candidate)
+        clean_name = (full_name or profile["full_name"]).strip()
+        clean_email = (email or profile["email"]).strip().lower()
+        if not clean_name or not clean_email or "@" not in clean_email:
+            raise CMSValidationError("Please enter a valid intern name and email address.")
         profile.update({
-            "position": (position or profile["position"]).strip(),
+            "full_name": clean_name,
+            "email": clean_email,
+            "position": (position or profile["position"] or "Intern").strip(),
             "department": (department or profile["department"]).strip(),
             "manager": (manager or profile["manager"]).strip(),
-            "joining_date": _valid_iso_date(joining_date or profile["joining_date"], "Joining date") or "",
+            "joining_date": _valid_iso_date(joining_date or profile["joining_date"], "Joining date") or profile["joining_date"] or "",
             "duration": (internship_duration or profile["duration"]).strip(),
         })
-        if submit_mode == "submit" and not (profile["position"] and profile["joining_date"]):
-            raise CMSValidationError("Position and joining date are required to submit an offboarding request.")
         state = "pending_admin" if submit_mode == "submit" else "draft"
         payload = {
             "candidate_id": candidate_id,
             "intern_snapshot": profile,
             "last_working_day": final_day,
-            "reason": (reason or "").strip()[:4000],
+            "reason": (reason or "Offboarding signing documents sent").strip()[:4000],
             "exit_remarks": (exit_remarks or "").strip()[:4000],
             "additional_comments": (additional_comments or "").strip()[:4000],
             "handover_info": (handover_info or "").strip()[:4000],
@@ -3537,7 +3646,63 @@ async def offboarding_create_submit(
         if state == "pending_admin":
             repo.add_offboarding_approval(created["id"], "submitted", session.email)
             _notify_admins_of_offboarding(repo, created)
-        return _redirect_with_flash(f"/offboarding/{created['id']}", "Offboarding draft saved." if state == "draft" else "Offboarding request submitted to Admin.", "success", session=session, refreshed=refreshed)
+
+        form = await request.form()
+        selected_keys: list[str] = []
+        edited_bodies: dict[str, str] = {}
+        for tmpl in OFFBOARDING_DOC_TEMPLATES:
+            k = tmpl["key"]
+            if form.get(f"doc_select_{k}"):
+                selected_keys.append(k)
+            body_val = form.get(f"doc_body_{k}")
+            if isinstance(body_val, str) and body_val.strip():
+                edited_bodies[k] = body_val
+        if not selected_keys:
+            selected_keys = [tmpl["key"] for tmpl in OFFBOARDING_DOC_TEMPLATES]
+
+        portal_profile = dict(profile)
+        portal_profile["last_working_day"] = final_day or ""
+        portal_state = create_or_get_offboarding_portal(
+            candidate_id=candidate_id,
+            request_id=str(created["id"]),
+            profile=portal_profile,
+            selected_keys=selected_keys,
+            edited_bodies=edited_bodies,
+        )
+        portal_token = str(portal_state.get("portal_token") or "")
+        portal_url = f"{str(request.base_url).rstrip('/')}/offboarding/portal/{portal_token}"
+        if submit_mode in {"submit", "send_link"}:
+            email_sent, _ = send_offboarding_signing_email(
+                to_email=clean_email,
+                full_name=clean_name,
+                portal_url=portal_url,
+                note=(reason or "").strip(),
+            )
+            if email_sent:
+                sender = settings.smtp_from or settings.smtp_user or settings.gmail_sender_email
+                return _redirect_with_flash(
+                    f"/offboarding/{created['id']}",
+                    f"Offboarding signing link & documents emailed from {sender} to {clean_email}.",
+                    "success",
+                    session=session,
+                    refreshed=refreshed,
+                )
+            compose_url = build_offboarding_gmail_compose_url(
+                to_email=clean_email,
+                full_name=clean_name,
+                portal_url=portal_url,
+                note=(reason or "").strip(),
+                sender_email=settings.gmail_sender_email,
+            )
+            return _redirect_with_flash(
+                f"/offboarding/{created['id']}?compose_url={quote(compose_url, safe='')}&compose_to={quote(clean_email, safe='')}",
+                f"Offboarding portal link created! Click 'Send via Gmail ({settings.gmail_sender_email})' to send the signing documents to {clean_email}.",
+                "warning",
+                session=session,
+                refreshed=refreshed,
+            )
+
+        return _redirect_with_flash(f"/offboarding/{created['id']}", "Offboarding draft saved.", "success", session=session, refreshed=refreshed)
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash("/offboarding", str(exc), "error", session=session, refreshed=refreshed)
 
@@ -3556,10 +3721,44 @@ def offboarding_detail_page(request: Request, request_id: str) -> Response:
         return _render(request, "offboarding_detail.html", {"page_title": "Offboarding", "active_nav": "offboarding", "record": None, "error": str(exc)}, session=session, repo=repo, refreshed=refreshed)
     if not record:
         raise HTTPException(status_code=404, detail="Offboarding request not found.")
+    snap = record.get("intern_snapshot") or {}
+    snap_with_lwd = dict(snap)
+    snap_with_lwd["last_working_day"] = record.get("last_working_day") or ""
+    portal_state = create_or_get_offboarding_portal(
+        candidate_id=str(record.get("candidate_id") or ""),
+        request_id=request_id,
+        profile=snap_with_lwd,
+    )
+    portal_token = str(portal_state.get("portal_token") or "")
+    base_url = str(request.base_url).rstrip("/")
+    portal_url = f"{base_url}/offboarding/portal/{portal_token}" if portal_token else ""
+    portal_progress = get_offboarding_portal_progress(portal_state)
+    gmail_compose_url = (
+        build_offboarding_gmail_compose_url(
+            to_email=str(snap.get("email") or ""),
+            full_name=str(snap.get("full_name") or ""),
+            portal_url=portal_url,
+            note=str(record.get("reason") or ""),
+            sender_email=settings.gmail_sender_email,
+        )
+        if portal_url
+        else ""
+    )
+    raw_compose = (request.query_params.get("compose_url") or "").strip()
+    pending_compose_url = raw_compose if raw_compose.startswith("https://mail.google.com/") else ""
+    pending_compose_to = (request.query_params.get("compose_to") or "").strip()
+
     return _render(request, "offboarding_detail.html", {
-        "page_title": f"Offboarding · {(record.get('intern_snapshot') or {}).get('full_name', 'Intern')}",
+        "page_title": f"Offboarding · {snap.get('full_name', 'Intern')}",
         "active_nav": "offboarding",
         "record": record,
+        "portal_state": portal_state,
+        "portal_url": portal_url,
+        "portal_progress": portal_progress,
+        "gmail_compose_url": gmail_compose_url,
+        "gmail_sender_email": settings.gmail_sender_email,
+        "pending_compose_url": pending_compose_url,
+        "pending_compose_to": pending_compose_to,
         "is_admin_user": role == "admin",
         "can_manage_offboarding": role in {"admin", "hr"} or bool(perms.get("can_manage_staff")),
         "error": None,
@@ -3987,6 +4186,212 @@ def offboarding_certificate_file(request: Request, request_id: str, version_numb
     disposition = "inline" if mode == "preview" else "attachment"
     filename = f"{record['certificate']['reference_id']}-v{version_number}.pdf"
     return Response(content=content, media_type="application/pdf", headers={"Content-Disposition": f'{disposition}; filename="{filename}"'})
+
+
+@app.post("/offboarding/{request_id}/send-signing-link")
+async def offboarding_send_signing_link(request: Request, request_id: str) -> RedirectResponse:
+    """Send or resend the offboarding 4-document signing portal link to the intern."""
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/", "Only HR or Admin can send offboarding links.", "error", session=session, refreshed=refreshed)
+
+    record = repo.get_offboarding_bundle(request_id)
+    if not record:
+        return _redirect_with_flash("/offboarding", "Offboarding request not found.", "error", session=session, refreshed=refreshed)
+
+    snap = dict(record.get("intern_snapshot") or {})
+    snap["last_working_day"] = record.get("last_working_day") or ""
+    portal_state = create_or_get_offboarding_portal(
+        candidate_id=str(record.get("candidate_id") or ""),
+        request_id=request_id,
+        profile=snap,
+    )
+    token = str(portal_state.get("portal_token") or "")
+    portal_url = f"{str(request.base_url).rstrip('/')}/offboarding/portal/{token}"
+    to_email = str(snap.get("email") or "").strip()
+    full_name = str(snap.get("full_name") or "Intern").strip()
+
+    email_sent, _ = send_offboarding_signing_email(
+        to_email=to_email,
+        full_name=full_name,
+        portal_url=portal_url,
+        note=str(record.get("reason") or ""),
+    )
+    if email_sent:
+        sender = settings.smtp_from or settings.smtp_user or settings.gmail_sender_email
+        return _redirect_with_flash(
+            f"/offboarding/{request_id}",
+            f"Offboarding signing link & 4 documents emailed from {sender} to {to_email}.",
+            "success",
+            session=session,
+            refreshed=refreshed,
+        )
+    compose_url = build_offboarding_gmail_compose_url(
+        to_email=to_email,
+        full_name=full_name,
+        portal_url=portal_url,
+        note=str(record.get("reason") or ""),
+        sender_email=settings.gmail_sender_email,
+    )
+    return _redirect_with_flash(
+        f"/offboarding/{request_id}?compose_url={quote(compose_url, safe='')}&compose_to={quote(to_email, safe='')}",
+        f"Offboarding signing link ready! Click 'Send via Gmail ({settings.gmail_sender_email})' to send it to {to_email}.",
+        "warning",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+# ----------------------------------------------------------------------------
+# Public Self-Service Intern Offboarding Signing Portal (No Login Required)
+# ----------------------------------------------------------------------------
+@app.get("/offboarding/portal/{token}", response_class=HTMLResponse)
+def offboarding_portal_page(request: Request, token: str) -> Response:
+    state = load_offboarding_portal_state(token)
+    if not state:
+        raise HTTPException(status_code=404, detail="Offboarding signing link is invalid or expired.")
+    dj = state.get("documents_json") if isinstance(state.get("documents_json"), dict) else {}
+    return templates.TemplateResponse(
+        request=request,
+        name="offboarding_portal.html",
+        context={
+            "token": token,
+            "state": state,
+            "doc_items": dj.get("items") or {},
+            "signatures": dj.get("signatures") or {},
+            "details": dj.get("details") or {},
+            "checklist_items": EXIT_CHECKLIST_ITEMS,
+            "checklist_confirmed": dj.get("checklist_confirmed") if isinstance(dj.get("checklist_confirmed"), list) else list(range(len(EXIT_CHECKLIST_ITEMS))),
+            "progress": get_offboarding_portal_progress(state),
+            "gmail_sender_email": settings.gmail_sender_email,
+            "flash_msg": (request.query_params.get("msg") or "").strip(),
+            "flash_cat": (request.query_params.get("cat") or "success").strip(),
+        },
+    )
+
+
+@app.get("/offboarding/portal/{token}/doc/{doc_key}", response_class=HTMLResponse)
+def offboarding_portal_doc_view(request: Request, token: str, doc_key: str) -> Response:
+    state = load_offboarding_portal_state(token)
+    if not state:
+        raise HTTPException(status_code=404, detail="Offboarding signing link is invalid or expired.")
+    dj = state.get("documents_json") if isinstance(state.get("documents_json"), dict) else {}
+    items = dj.get("items") if isinstance(dj.get("items"), dict) else {}
+    doc = items.get(doc_key)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Offboarding document not found.")
+    signatures = dj.get("signatures") if isinstance(dj.get("signatures"), dict) else {}
+    sig = signatures.get(doc_key) if isinstance(signatures.get(doc_key), dict) else None
+    doc_title = str(doc.get("title") or doc_key)
+    short_title = str(doc.get("short_title") or doc_title)
+    parsed_blocks = _parse_doc_blocks_for_print(str(doc.get("body") or ""), doc_title)
+    return templates.TemplateResponse(
+        request=request,
+        name="onboarding_doc_print.html",
+        context={
+            "doc_title": doc_title,
+            "short_title": short_title,
+            "banner_title": doc_title.upper(),
+            "intern_name": str(state.get("full_name") or ""),
+            "intern_email": str(state.get("email") or ""),
+            "is_edited": False,
+            "is_letterhead": doc_key in {"exit_checklist", "offboarding_kit"},
+            "parsed_blocks": parsed_blocks,
+            "signature": sig,
+        },
+    )
+
+
+@app.post("/offboarding/portal/{token}/sign/{doc_key}")
+async def offboarding_portal_sign_doc(
+    request: Request,
+    token: str,
+    doc_key: str,
+    signed_name: str = Form(""),
+    signature_data: str = Form(""),
+) -> RedirectResponse:
+    state = load_offboarding_portal_state(token)
+    if not state:
+        raise HTTPException(status_code=404, detail="Offboarding signing link is invalid or expired.")
+    dj = state.get("documents_json") if isinstance(state.get("documents_json"), dict) else {}
+    if dj.get("submitted"):
+        return RedirectResponse(url=f"/offboarding/portal/{token}?msg=Already+submitted+to+HR&cat=error", status_code=303)
+    items = dj.get("items") if isinstance(dj.get("items"), dict) else {}
+    if doc_key not in items:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    clean_name = (signed_name or "").strip()
+    if not clean_name:
+        return RedirectResponse(url=f"/offboarding/portal/{token}?msg=Please+enter+your+full+legal+name+to+sign&cat=error", status_code=303)
+    sig_data = (signature_data or "").strip()
+    if sig_data and not sig_data.startswith("data:image/png;base64,"):
+        sig_data = ""
+    signatures = dict(dj.get("signatures") or {})
+    signatures[doc_key] = {
+        "signed_name": clean_name[:120],
+        "signature_data": sig_data[:250000] if sig_data else "",
+        "signed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    dj["signatures"] = signatures
+    state["documents_json"] = dj
+    save_offboarding_portal_state(token, state)
+    return RedirectResponse(url=f"/offboarding/portal/{token}?msg=Document+signed+successfully&cat=success", status_code=303)
+
+
+@app.post("/offboarding/portal/{token}/submit")
+async def offboarding_portal_submit(request: Request, token: str) -> RedirectResponse:
+    state = load_offboarding_portal_state(token)
+    if not state:
+        raise HTTPException(status_code=404, detail="Offboarding signing link is invalid or expired.")
+    dj = state.get("documents_json") if isinstance(state.get("documents_json"), dict) else {}
+    if dj.get("submitted"):
+        return RedirectResponse(url=f"/offboarding/portal/{token}", status_code=303)
+    form = await request.form()
+    candidate_name = str(form.get("full_name") or state.get("full_name") or "").strip()
+    parent_name = str(form.get("parent_name") or "").strip()
+    phone = str(form.get("phone") or "").strip()
+    dob = str(form.get("dob") or "").strip()
+    address = str(form.get("address") or "").strip()
+    if not (candidate_name and phone and dob and address):
+        return RedirectResponse(
+            url=f"/offboarding/portal/{token}?msg=Please+fill+in+all+required+declaration+details&cat=error",
+            status_code=303,
+        )
+    progress = get_offboarding_portal_progress(state)
+    if not progress["all_signed"]:
+        return RedirectResponse(
+            url=f"/offboarding/portal/{token}?msg=Please+sign+the+offboarding+document+before+submitting&cat=error",
+            status_code=303,
+        )
+    confirmed = [idx for idx in range(len(EXIT_CHECKLIST_ITEMS)) if form.get(f"checklist_{idx}")]
+    dj["checklist_confirmed"] = confirmed
+    state["full_name"] = candidate_name
+    refresh_offboarding_docs_with_details(
+        dj,
+        {
+            "full_name": candidate_name,
+            "parent_name": parent_name,
+            "phone": phone,
+            "dob": dob,
+            "address": address,
+            "signed_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        },
+    )
+    dj["submitted"] = True
+    dj["submitted_at"] = datetime.now(timezone.utc).isoformat()
+    state["documents_json"] = dj
+    save_offboarding_portal_state(token, state)
+
+    _notify_offboarding_email(
+        settings.gmail_sender_email,
+        f"Offboarding Documents Signed — {state.get('full_name', 'Intern')}",
+        f"{state.get('full_name', 'An intern')} ({state.get('email', '')}) has signed and submitted all 4 offboarding documents.\n"
+        f"Contact: {phone}\nAddress: {address}\nDOB: {dob}",
+    )
+    return RedirectResponse(url=f"/offboarding/portal/{token}", status_code=303)
 
 
 @app.post("/users")

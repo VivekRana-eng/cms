@@ -29,6 +29,10 @@ class Settings:
     smtp_user: str = ""
     smtp_pass: str = ""
     smtp_from: str = ""
+    gmail_sender_email: str = "hr.f13.cms@gmail.com"
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = ""
 
     @property
     def is_configured(self) -> bool:
@@ -44,6 +48,11 @@ class Settings:
     def has_smtp(self) -> bool:
         """Return True when SMTP email credentials are configured."""
         return bool(self.smtp_host and self.smtp_user and self.smtp_pass)
+
+    @property
+    def has_google_oauth(self) -> bool:
+        """Return True when Google OAuth client credentials are configured."""
+        return bool(self.google_client_id and self.google_client_secret)
 
 
 def load_settings() -> Settings:
@@ -71,6 +80,12 @@ def load_settings() -> Settings:
     except ValueError:
         smtp_port = 587
 
+    gmail_sender_email = os.getenv("GMAIL_SENDER_EMAIL", "").strip() or "hr.f13.cms@gmail.com"
+    smtp_pass = os.getenv("SMTP_PASS", "").strip() or os.getenv("GMAIL_APP_PASSWORD", "").strip()
+    smtp_host = os.getenv("SMTP_HOST", "").strip() or ("smtp.gmail.com" if smtp_pass else "")
+    smtp_user = os.getenv("SMTP_USER", "").strip() or (gmail_sender_email if smtp_pass else "")
+    smtp_from = os.getenv("SMTP_FROM", "").strip() or (gmail_sender_email if smtp_pass else "")
+
     return Settings(
         supabase_url=supabase_url,
         supabase_key=supabase_key,
@@ -80,11 +95,15 @@ def load_settings() -> Settings:
         session_cookie_name="f13cms_session",
         cookie_secure=cookie_secure,
         max_upload_bytes=max(1, max_upload_mb) * 1024 * 1024,
-        smtp_host=os.getenv("SMTP_HOST", "").strip(),
+        smtp_host=smtp_host,
         smtp_port=smtp_port,
-        smtp_user=os.getenv("SMTP_USER", "").strip(),
-        smtp_pass=os.getenv("SMTP_PASS", "").strip(),
-        smtp_from=os.getenv("SMTP_FROM", "").strip(),
+        smtp_user=smtp_user,
+        smtp_pass=smtp_pass,
+        smtp_from=smtp_from,
+        gmail_sender_email=gmail_sender_email,
+        google_client_id=os.getenv("GOOGLE_CLIENT_ID", "").strip(),
+        google_client_secret=os.getenv("GOOGLE_CLIENT_SECRET", "").strip(),
+        google_redirect_uri=os.getenv("GOOGLE_REDIRECT_URI", "").strip(),
     )
 
 

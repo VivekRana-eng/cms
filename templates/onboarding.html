@@ -13,6 +13,19 @@
 </div>
 {% endif %}
 
+{% if pending_compose_url %}
+<div class="alert alert-warning" role="alert" id="pending-gmail-compose-banner" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+    <span>
+        <strong>Ready to send from {{ gmail_sender_email }}:</strong>
+        {% if pending_compose_to %}Email to <code>{{ pending_compose_to }}</code> is pre-filled with the portal link &amp; instructions.{% else %}Your onboarding email is pre-filled with the portal link &amp; instructions.{% endif %}
+        <span class="text-muted" style="display:block;font-size:12px;margin-top:2px;">Tip: To auto-send emails in the background without opening Gmail, add <code>SMTP_PASS</code> (16-char Gmail App Password for {{ gmail_sender_email }}) in <code>.env</code>.</span>
+    </span>
+    <a href="{{ pending_compose_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" id="pending-gmail-compose-btn">
+        Send via Gmail ({{ gmail_sender_email }})
+    </a>
+</div>
+{% endif %}
+
 <!-- Action Bar -->
 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
     <div>
@@ -226,6 +239,9 @@
                             <div class="row-actions">
                                 {% if c.portal_url %}
                                 <button type="button" class="btn btn-secondary btn-sm" data-copy-portal-link="{{ c.portal_url }}">Copy Link</button>
+                                {% if c.gmail_compose_url %}
+                                <a href="{{ c.gmail_compose_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Send via Gmail</a>
+                                {% endif %}
                                 <a href="{{ c.portal_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Portal</a>
                                 {% else %}
                                 <form action="/onboarding/{{ c.id }}/send-link" method="post" style="display:inline;">
@@ -1784,6 +1800,16 @@
             openInternProgress(progressRow.getAttribute("data-open-progress"));
         }
     });
+
+    var composeBtn = document.getElementById("pending-gmail-compose-btn");
+    if (composeBtn && composeBtn.href) {
+        try {
+            window.open(composeBtn.href, "_blank", "noopener");
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState({}, document.title, "/onboarding");
+            }
+        } catch (err) {}
+    }
 
     var editActiveForm = document.getElementById("edit-active-intern-form");
     if (editActiveForm) {
