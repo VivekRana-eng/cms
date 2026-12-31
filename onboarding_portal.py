@@ -35,6 +35,7 @@ REQUIRED_UPLOAD_TYPES = [
     "Bank Details / Cancelled Cheque",
     "Other Supporting Document",
 ]
+MANDATORY_UPLOAD_TYPES = [t for t in REQUIRED_UPLOAD_TYPES if t != "Other Supporting Document"]
 
 REQUIRED_DETAIL_FIELDS = (
     ("full_name", "Full Name"),
@@ -169,6 +170,10 @@ def get_portal_progress(documents_json: dict[str, Any] | None) -> dict[str, Any]
     total_docs = len(doc_keys)
     signed_count = len(signed_keys)
     all_signed = total_docs == 0 or signed_count >= total_docs
+    uploaded_types = {str(f.get("doc_type") or "") for f in uploaded_docs if isinstance(f, dict)}
+    required_uploads_total = len(MANDATORY_UPLOAD_TYPES)
+    required_uploads_done = sum(1 for t in MANDATORY_UPLOAD_TYPES if t in uploaded_types)
+    all_uploads_done = required_uploads_done >= required_uploads_total
 
     return {
         "total_docs": total_docs,
@@ -176,19 +181,36 @@ def get_portal_progress(documents_json: dict[str, Any] | None) -> dict[str, Any]
         "signed_keys": signed_keys,
         "all_signed": all_signed,
         "uploaded_count": len(uploaded_docs),
+        "required_uploads_done": required_uploads_done,
+        "required_uploads_total": required_uploads_total,
+        "all_uploads_done": all_uploads_done,
         "submitted": bool(submission.get("submitted_at")),
         "submitted_at": str(submission.get("submitted_at") or ""),
     }
 
 
 def validate_submission_details(data: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
+    street = str(data.get("street") or "").strip()[:200]
+    city = str(data.get("city") or "").strip()[:100]
+    district = str(data.get("district") or "").strip()[:100]
+    state_val = str(data.get("state") or "").strip()[:100]
+    country = str(data.get("country") or "").strip()[:100]
+    raw_address = str(data.get("address") or "").strip()[:600]
+    combined_parts = [p for p in (street, city, district, state_val, country) if p]
+    address = ", ".join(combined_parts) if combined_parts else raw_address
+
     clean = {
         "full_name": str(data.get("full_name") or "").strip()[:120],
         "email": str(data.get("email") or "").strip().lower()[:180],
         "phone": str(data.get("phone") or "").strip()[:40],
         "emergency_phone": str(data.get("emergency_phone") or "").strip()[:40],
         "emergency_name": str(data.get("emergency_name") or "").strip()[:120],
-        "address": str(data.get("address") or "").strip()[:600],
+        "street": street,
+        "city": city,
+        "district": district,
+        "state": state_val,
+        "country": country,
+        "address": address,
         "college": str(data.get("college") or "").strip()[:180],
         "dob": str(data.get("dob") or "").strip()[:40],
     }

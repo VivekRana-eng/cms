@@ -314,26 +314,18 @@ def build_gmail_compose_url(
 ) -> str:
     """Build a Gmail Compose URL containing the intern's onboarding portal link (no PDF attachments)."""
     sender = (sender_email or settings.gmail_sender_email).strip()
-    subject = "Welcome to F13 Technologies — Complete Your Onboarding & Sign Documents"
+    subject = "Welcome to F13 Technologies — Begin Your Onboarding"
+    first_name = (full_name or "").strip().split()[0] if (full_name or "").strip() else "there"
 
     lines = [
-        f"Hi {full_name},",
+        f"Dear {first_name},",
         "",
-        "Welcome to F13 Technologies!",
-        "Please open your personal onboarding portal link below to complete your onboarding:",
+        "Welcome to F13 Technologies! We are delighted to have you on board and look forward to being part of your professional journey.",
+        "",
+        "To get started, please complete your onboarding process by providing the required information through the link below.",
     ]
     if portal_url:
-        lines.extend([
-            "",
-            portal_url,
-            "",
-            "Instructions to complete your onboarding:",
-            "1. Open the portal link above (no login required).",
-            "2. Review each onboarding document carefully and digitally sign all of them.",
-            "3. Upload your required verification documents (ID proof / Aadhaar, PAN, Resume, Photo, etc.).",
-            "4. Fill in your personal and emergency contact details.",
-            "5. Click 'Send to HR' once everything is complete so our HR team can verify and activate your profile.",
-        ])
+        lines.extend(["", f"Begin Onboarding: {portal_url}"])
     if doc_notes:
         lines.extend(["", f"Note from HR: {doc_notes.strip()}"])
     if sent_doc_url:
@@ -342,10 +334,15 @@ def build_gmail_compose_url(
 
     lines.extend([
         "",
-        f"If you have any questions, reply to {sender}.",
+        "Our HR team will guide you through the next steps and ensure a smooth transition into your new role.",
         "",
-        "Best regards,",
-        f"HR Team — F13 Technologies ({sender})",
+        "We look forward to the ideas, energy and perspective you bring to the team.",
+        "",
+        "Welcome to F13!",
+        "",
+        "Warm regards,",
+        "People & Culture Team",
+        "F13 Technologies",
     ])
 
     params = {

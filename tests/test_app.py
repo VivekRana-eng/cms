@@ -495,7 +495,24 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
         )
         assert r_sub_early.status_code == 400
 
-        # Sign offer_letter only -> still blocked
+        # Signing blocked until all mandatory documents are uploaded
+        r_s_blocked = client.post(
+            f"/onboarding/portal/{portal_token}/sign/offer_letter",
+            json={"signed_name": "Rahul Sharma", "consent": True},
+        )
+        assert r_s_blocked.status_code == 400
+
+        # Upload all mandatory documents first
+        for ut in op.MANDATORY_UPLOAD_TYPES:
+            r_up = client.post(
+                f"/onboarding/portal/{portal_token}/upload",
+                data={"doc_type": ut},
+                files={"file": ("doc.pdf", b"%PDF-1.4 fake", "application/pdf")},
+            )
+            assert r_up.status_code == 200
+            assert r_up.json()["ok"] is True
+
+        # Sign offer_letter only -> still blocked from submit
         r_s1 = client.post(
             f"/onboarding/portal/{portal_token}/sign/offer_letter",
             json={"signed_name": "Rahul Sharma", "consent": True},
@@ -511,15 +528,6 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
         )
         assert r_s2.status_code == 200
         assert r_s2.json()["progress"]["all_signed"] is True
-
-        # Upload a required document
-        r_up = client.post(
-            f"/onboarding/portal/{portal_token}/upload",
-            data={"doc_type": "Aadhaar / UIDAI Card"},
-            files={"file": ("aadhaar.pdf", b"%PDF-1.4 fake", "application/pdf")},
-        )
-        assert r_up.status_code == 200
-        assert r_up.json()["ok"] is True
 
         # Submit blocked when required details are missing
         r_sub_missing = client.post(
@@ -543,14 +551,20 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
         assert r_sub_ok.status_code == 200
         assert r_sub_ok.json()["ok"] is True
 
-        # HR loads /onboarding -> portal updates auto-sync and intern appears as Active
+        # HR loads /onboarding -> portal updates auto-sync and intern appears in Pending HR Verification (not Active yet)
         with patch.object(cms_app, "_resolve_auth", return_value=(_session_for("hr@f13cms.dev"), fake_repo, False)):
             r_hr_after = client.get("/onboarding")
             assert r_hr_after.status_code == 200
-            assert onboarding_store[0]["status"] == "active"
+            assert onboarding_store[0]["status"] == "processing"
+            assert "Pending HR Verification" in r_hr_after.text
             assert "Emergency Phone: 8888888888" in onboarding_store[0]["intern_info"]
             assert "47, Kapashera, New Delhi" in onboarding_store[0]["intern_info"]
             assert "Aadhaar / UIDAI Card" in r_hr_after.text
+
+            # HR verifies & activates intern -> moves to Active Interns
+            r_verify = client.post("/onboarding/c1/verify-activate")
+            assert r_verify.status_code == 303
+            assert onboarding_store[0]["status"] == "active"
     finally:
         # Clean up test artifacts from local portal state/uploads
         st = op.load_portal_state(portal_token)

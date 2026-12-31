@@ -100,6 +100,33 @@
             </a>
             {% endfor %}
         </div>
+
+        {% if portal_progress.submitted or portal_progress.all_signed %}
+        <div style="margin-top:14px;padding:14px;border:1px solid #bbf7d0;border-radius:10px;background:#f0fdf4;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            {% if portal_progress.certificate_generated %}
+            {% set cinfo = portal_progress.certificate_info or {} %}
+            <div>
+                <strong style="color:#166534;display:block;font-size:13.5px;">Verified by HR · Certificate Generated ({{ cinfo.get('reference_id', '') }})</strong>
+                <span style="color:#15803d;font-size:12.5px;">Candidate: {{ cinfo.get('intern_name', intern.get('full_name', '')) }} · Role: {{ cinfo.get('position', intern.get('position', '')) }} · Issued: {{ cinfo.get('issue_date', '') }}</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="/offboarding/{{ record.id }}/portal-certificate/preview" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Preview Certificate PDF</a>
+                <a href="/offboarding/{{ record.id }}/portal-certificate/download" class="btn btn-secondary btn-sm">Download Certificate PDF</a>
+                <form method="post" action="/offboarding/{{ record.id }}/send-portal-certificate" style="display:inline;">
+                    <button type="submit" class="btn btn-primary btn-sm">{% if portal_progress.certificate_sent %}Resend Certificate to Intern{% else %}Send Certificate to Intern{% endif %}</button>
+                </form>
+            </div>
+            {% else %}
+            <div>
+                <strong style="color:#166534;display:block;font-size:13.5px;">Candidate has signed &amp; submitted the offboarding document</strong>
+                <span style="color:#15803d;font-size:12.5px;">Verify the signed document and generate the Certificate of Completion for {{ portal_state.full_name or intern.get('full_name', 'the intern') }}.</span>
+            </div>
+            <form method="post" action="/offboarding/{{ record.id }}/verify-and-generate-certificate" style="display:inline;">
+                <button type="submit" class="btn btn-primary btn-sm">Verify &amp; Generate Certificate</button>
+            </form>
+            {% endif %}
+        </div>
+        {% endif %}
     </section>
     {% endif %}
 

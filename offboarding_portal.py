@@ -51,6 +51,34 @@ def _state_path(token: str) -> Path | None:
     return _BASE_OFFBOARDING_DIR / f"{safe}.json"
 
 
+def _cert_pdf_path(token: str) -> Path | None:
+    safe = _safe_token(token)
+    if not safe or not _ensure_dir():
+        return None
+    return _BASE_OFFBOARDING_DIR / f"{safe}_certificate.pdf"
+
+
+def save_offboarding_certificate_pdf(token: str, pdf_bytes: bytes) -> bool:
+    path = _cert_pdf_path(token)
+    if path is None:
+        return False
+    try:
+        path.write_bytes(pdf_bytes)
+        return True
+    except OSError:
+        return False
+
+
+def load_offboarding_certificate_pdf(token: str) -> bytes | None:
+    path = _cert_pdf_path(token)
+    if path is None or not path.exists():
+        return None
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
 def generate_offboarding_token() -> str:
     return secrets.token_urlsafe(24)
 
@@ -123,12 +151,22 @@ def get_offboarding_portal_progress(state: dict[str, Any] | None) -> dict[str, A
         1 for k in items if isinstance(sigs.get(k), dict) and sigs[k].get("signed_name")
     )
     submitted = bool(docs.get("submitted"))
+    cert_info = (state or {}).get("certificate_info") if isinstance((state or {}).get("certificate_info"), dict) else {}
+    tok = str((state or {}).get("portal_token") or "")
+    cert_exists = bool(cert_info.get("reference_id")) and bool(_cert_pdf_path(tok) and _cert_pdf_path(tok).exists())
     return {
         "total_docs": total_docs,
         "signed_count": signed_count,
         "all_signed": total_docs > 0 and signed_count >= total_docs,
         "submitted": submitted,
         "submitted_at": str(docs.get("submitted_at") or ""),
+        "hr_verified": bool((state or {}).get("hr_verified")),
+        "hr_verified_by": str((state or {}).get("hr_verified_by") or ""),
+        "hr_verified_at": str((state or {}).get("hr_verified_at") or ""),
+        "certificate_generated": cert_exists,
+        "certificate_info": cert_info,
+        "certificate_sent": bool((state or {}).get("certificate_sent")),
+        "certificate_sent_at": str((state or {}).get("certificate_sent_at") or ""),
     }
 
 

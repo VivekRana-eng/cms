@@ -190,7 +190,53 @@
     </div>
     {% endif %}
 
-    <!-- 3. Processing (Approved & Sent to Intern) -->
+    <!-- 3. Pending HR Verification (Submitted by Intern) -->
+    {% if hr_verification_candidates %}
+    <div class="card" style="border-color:#fde68a;">
+        <div class="card-header" style="background:#fffbeb;">
+            <div>
+                <h2 class="card-title" style="color:#92400e;">Pending HR Verification</h2>
+                <p class="card-subtitle">{{ hr_verification_candidates | length }} intern(s) submitted documents &amp; details — verify to add to Active Interns</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Intern</th>
+                        <th>Submitted</th>
+                        <th>Status</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in hr_verification_candidates %}
+                    {% set prog = c.portal_progress or {} %}
+                    <tr class="ob-clickable-row" data-open-progress="{{ c.id }}" title="Click to review submitted documents and details">
+                        <td>{{ intern_cell(c, 'amber') }}</td>
+                        <td>
+                            <span class="badge badge-published">{{ prog.signed_count }}/{{ prog.total_docs }} Signed</span>
+                            <span class="badge badge-category">{{ prog.uploaded_count }} uploaded</span>
+                        </td>
+                        <td><span class="badge badge-draft">Awaiting HR Verify</span></td>
+                        <td>
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-secondary btn-sm" data-open-progress="{{ c.id }}">Review Docs</button>
+                                <form action="/onboarding/{{ c.id }}/verify-activate" method="post" style="display:inline;">
+                                    <button type="submit" class="btn btn-primary btn-sm">Verify &amp; Activate</button>
+                                </form>
+                                <button type="button" class="btn btn-danger-soft btn-sm" data-confirm-delete data-action="/onboarding/{{ c.id }}/delete" data-title="Remove intern?" data-message="Remove &ldquo;{{ c.full_name }}&rdquo; from onboarding list?">Remove</button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 3b. Processing (Approved & Sent to Intern) -->
     {% if processing_candidates %}
     <div class="card">
         <div class="card-header">
@@ -1165,7 +1211,7 @@
 }
 </style>
 
-{% set all_candidates = rejected_candidates + pending_candidates + processing_candidates + active_candidates %}
+{% set all_candidates = rejected_candidates + pending_candidates + hr_verification_candidates + processing_candidates + active_candidates %}
 <script type="application/json" id="ob-progress-data">
 {
 {% for c in all_candidates %}

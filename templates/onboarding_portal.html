@@ -430,14 +430,34 @@
 
     <main class="container">
         {% if progress.submitted %}
-        <div class="banner-success" role="status">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-            <div>
-                <h2>Onboarding Submitted to HR!</h2>
-                <p>Thank you, {{ candidate.full_name }}. All your signed documents, uploaded files, and personal details have been received by HR.</p>
+        <section style="max-width:660px;width:100%;margin:8px auto 0;background:#ffffff;border:1px solid #dbe9e7;border-radius:24px;overflow:hidden;box-shadow:0 10px 35px rgba(15,36,43,.07);">
+            <div style="border-top:6px solid #179a9d;padding:18px 32px 0;">
+                <img src="/static/img/f13-logo.png" alt="F13 Technologies" style="display:block;width:150px;height:auto;">
             </div>
-        </div>
-        {% endif %}
+            <div style="text-align:center;padding:14px 36px 36px;">
+                <span style="display:inline-block;border-radius:999px;padding:7px 14px;background:#e8f7f3;color:#116766;font-weight:bold;font-size:12px;letter-spacing:1px;text-transform:uppercase;">Onboarding submitted</span>
+                <div style="display:grid;place-items:center;margin:16px auto 18px;width:70px;height:70px;border-radius:50%;background:#179a9d;color:#ffffff;font-size:36px;font-weight:bold;" aria-hidden="true">&#10003;</div>
+                <h2 style="font-size:36px;line-height:1.15;letter-spacing:-1.2px;margin:0 0 14px;color:#0f242b;">You&rsquo;re all set!</h2>
+                <p style="margin:10px auto;color:#52696b;max-width:510px;font-size:15.5px;">Thank you, <strong style="color:#0f242b;">{{ candidate.full_name }}</strong>, for completing your onboarding details. Your information has been submitted successfully.</p>
+                <p style="margin:10px auto;color:#52696b;max-width:510px;font-size:15.5px;">We&rsquo;re delighted to welcome you to F13 Technologies. A new chapter of learning, collaboration and growth begins here, and we look forward to seeing what we achieve together.</p>
+                <div style="border-top:1px solid #dbe9e7;border-bottom:1px solid #dbe9e7;padding:18px 0;margin:24px 0;">
+                    <strong style="color:#0f242b;display:block;margin-bottom:6px;font-size:15.5px;">What happens next?</strong>
+                    <p style="margin:0 auto;color:#52696b;max-width:510px;font-size:14.5px;">Our People &amp; Culture team will review your submission and guide you through any remaining steps. If you need assistance, please reach out to your HR representative.</p>
+                </div>
+                <div style="background:#f1f8f7;border:1px solid #d4ebe7;border-radius:16px;padding:22px 18px;margin-top:24px;">
+                    <h3 style="margin:0 0 8px;font-size:23px;letter-spacing:-0.6px;color:#0f242b;">Share your new beginning.</h3>
+                    <p style="margin:0 auto 14px;color:#52696b;max-width:480px;font-size:14.5px;">Celebrate your journey with F13! Download your &ldquo;I&rsquo;m Joining&rdquo; graphic and share it on LinkedIn or your preferred social platform, if you&rsquo;d like.</p>
+                    <img src="{{ joining_poster_url }}?v=2" alt="I'm joining F13 Technologies — A new chapter begins" style="display:block;margin:16px auto;width:100%;max-width:270px;height:auto;border-radius:11px;border:1px solid #d4ebe7;">
+                    <a href="{{ joining_poster_url }}?v=2" download="F13-I-Am-Joining.jpg" style="display:inline-flex;justify-content:center;align-items:center;gap:9px;text-decoration:none;background:#0f242b;color:#ffffff;border-radius:10px;padding:14px 22px;font-weight:bold;margin:4px auto;font-size:15px;">
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+                        Download I&rsquo;m Joining Post
+                    </a>
+                    <p style="margin:10px 0 0;font-size:12px;color:#536a69;">Ready to share</p>
+                </div>
+            </div>
+            <div style="background:#f7faf9;padding:16px;text-align:center;color:#536a69;font-size:12px;border-top:1px solid #dfeae7;">F13 Technologies &nbsp;&bull;&nbsp; People &amp; Culture</div>
+        </section>
+        {% else %}
 
         {% if candidate.doc_notes %}
         <div class="card">
@@ -448,69 +468,14 @@
         </div>
         {% endif %}
 
-        <!-- STEP 1: DOCUMENTS TO VIEW & SIGN -->
+        <!-- STEP 1: UPLOAD REQUIRED DOCUMENTS -->
         <section class="card">
             <div class="card-header">
                 <div>
-                    <h2 class="card-title"><span class="step-badge">1</span>Review &amp; Sign Onboarding Documents</h2>
-                    <p class="card-sub">View each document and click <strong>Sign</strong> next to every document to confirm acceptance.</p>
+                    <h2 class="card-title"><span class="step-badge">1</span>Upload Required Documents</h2>
+                    <p class="card-sub">Upload all required documents first (PDF, PNG, JPG, WEBP &middot; max 15 MB each) to unlock document signing in Step 2.</p>
                 </div>
-                <span class="badge {% if progress.all_signed %}badge-signed{% else %}badge-pending{% endif %}" id="docs-step-badge">
-                    {% if progress.all_signed %}All Signed{% else %}{{ progress.signed_count }} / {{ progress.total_docs }} Signed{% endif %}
-                </span>
-            </div>
-            <div class="doc-list">
-                {% for dk, doc in docs_items.items() %}
-                {% set sig = signatures.get(dk) if signatures else None %}
-                <div class="doc-row" data-doc-row="{{ dk }}">
-                    <div class="doc-meta">
-                        <div class="doc-title">{{ doc.title or dk }}</div>
-                        <div class="doc-note" data-sig-note="{{ dk }}">
-                            {% if sig and sig.signed_name %}
-                            Signed by <strong>{{ sig.signed_name }}</strong> on {{ sig.signed_at[:10] }}
-                            {% else %}
-                            Please view and digitally sign this document.
-                            {% endif %}
-                        </div>
-                    </div>
-                    <div class="doc-actions">
-                        <span class="badge {% if sig and sig.signed_name %}badge-signed{% else %}badge-pending{% endif %}" data-sig-badge="{{ dk }}">
-                            {% if sig and sig.signed_name %}Signed{% else %}Pending Sign{% endif %}
-                        </span>
-                        <a class="btn btn-secondary" href="/onboarding/portal/{{ token }}/doc/{{ dk }}" target="_blank" rel="noopener">View</a>
-                        {% if not progress.submitted %}
-                        <button type="button" class="btn {% if sig and sig.signed_name %}btn-secondary{% else %}btn-primary{% endif %}" data-open-sign="{{ dk }}" data-doc-title="{{ doc.title or dk }}">
-                            {% if sig and sig.signed_name %}Re-sign{% else %}Sign{% endif %}
-                        </button>
-                        {% endif %}
-                    </div>
-                </div>
-                {% else %}
-                <div class="card-body"><p class="card-sub" style="margin:0;">No documents attached to this onboarding kit.</p></div>
-                {% endfor %}
-                {% if include_poster %}
-                <div class="doc-row">
-                    <div class="doc-meta">
-                        <div class="doc-title">&ldquo;I am Joining&rdquo; Welcome Poster</div>
-                        <div class="doc-note">Welcome poster from F13 Technologies (view only, no signature required).</div>
-                    </div>
-                    <div class="doc-actions">
-                        <span class="badge badge-neutral">Optional View</span>
-                        <a class="btn btn-secondary" href="{{ joining_poster_url }}" target="_blank" rel="noopener">View Poster</a>
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </section>
-
-        <!-- STEP 2: UPLOAD REQUIRED DOCUMENTS -->
-        <section class="card">
-            <div class="card-header">
-                <div>
-                    <h2 class="card-title"><span class="step-badge">2</span>Upload Required Documents</h2>
-                    <p class="card-sub">Upload copies of your ID proof, resume, photograph, or certificates (PDF, PNG, JPG, WEBP &middot; max 15 MB each).</p>
-                </div>
-                <span class="badge badge-neutral" id="upload-count-badge">{{ uploaded_docs | length }} uploaded</span>
+                <span class="badge {% if progress.all_uploads_done %}badge-signed{% else %}badge-pending{% endif %}" id="upload-count-badge">{{ progress.required_uploads_done }}/{{ progress.required_uploads_total }} required</span>
             </div>
             <div class="card-body">
                 <div class="upload-grid" id="upload-grid">
@@ -523,7 +488,7 @@
                     {% endfor %}
                     <div class="upload-slot {% if slot_files %}is-uploaded{% endif %}" data-upload-slot="{{ ut }}">
                         <div class="upload-slot-top">
-                            <span class="upload-slot-title">{{ ut }}</span>
+                            <span class="upload-slot-title">{{ ut }}{% if ut != 'Other Supporting Document' %} *{% endif %}</span>
                             <span class="badge {% if slot_files %}badge-signed{% else %}badge-pending{% endif %}" data-slot-badge>
                                 {% if slot_files %}Uploaded{% else %}Pending{% endif %}
                             </span>
@@ -554,6 +519,54 @@
                     </div>
                     {% endfor %}
                 </div>
+            </div>
+        </section>
+
+        <!-- STEP 2: DOCUMENTS TO VIEW & SIGN -->
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title"><span class="step-badge">2</span>Review &amp; Sign Onboarding Documents</h2>
+                    <p class="card-sub">View each document and click <strong>Sign</strong> next to every document to confirm acceptance.</p>
+                </div>
+                <span class="badge {% if progress.all_signed %}badge-signed{% else %}badge-pending{% endif %}" id="docs-step-badge">
+                    {% if progress.all_signed %}All Signed{% else %}{{ progress.signed_count }} / {{ progress.total_docs }} Signed{% endif %}
+                </span>
+            </div>
+            {% if not progress.submitted %}
+            <div id="sign-lock-banner" style="{% if progress.all_uploads_done %}display:none;{% endif %}padding:12px 22px;background:var(--warning-bg);border-bottom:1px solid var(--warning-border);color:var(--warning);font-size:13px;font-weight:600;">
+                Upload all {{ progress.required_uploads_total }} required documents in Step 1 first to unlock signing ({{ progress.required_uploads_done }}/{{ progress.required_uploads_total }} uploaded).
+            </div>
+            {% endif %}
+            <div class="doc-list">
+                {% for dk, doc in docs_items.items() %}
+                {% set sig = signatures.get(dk) if signatures else None %}
+                <div class="doc-row" data-doc-row="{{ dk }}">
+                    <div class="doc-meta">
+                        <div class="doc-title">{{ doc.title or dk }}</div>
+                        <div class="doc-note" data-sig-note="{{ dk }}">
+                            {% if sig and sig.signed_name %}
+                            Signed by <strong>{{ sig.signed_name }}</strong> on {{ sig.signed_at[:10] }}
+                            {% else %}
+                            Please view and digitally sign this document.
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="doc-actions">
+                        <span class="badge {% if sig and sig.signed_name %}badge-signed{% else %}badge-pending{% endif %}" data-sig-badge="{{ dk }}">
+                            {% if sig and sig.signed_name %}Signed{% else %}Pending Sign{% endif %}
+                        </span>
+                        <a class="btn btn-secondary" href="/onboarding/portal/{{ token }}/doc/{{ dk }}" target="_blank" rel="noopener">View</a>
+                        {% if not progress.submitted %}
+                        <button type="button" class="btn {% if sig and sig.signed_name %}btn-secondary{% else %}btn-primary{% endif %}" data-open-sign="{{ dk }}" data-doc-title="{{ doc.title or dk }}" {% if not progress.all_uploads_done %}disabled style="opacity:.55;cursor:not-allowed;" title="Upload all required documents in Step 1 first"{% endif %}>
+                            {% if sig and sig.signed_name %}Re-sign{% else %}Sign{% endif %}
+                        </button>
+                        {% endif %}
+                    </div>
+                </div>
+                {% else %}
+                <div class="card-body"><p class="card-sub" style="margin:0;">No documents attached to this onboarding kit.</p></div>
+                {% endfor %}
             </div>
         </section>
 
@@ -596,9 +609,25 @@
                         <label class="label" for="f-college">College / Institution</label>
                         <input class="input" id="f-college" type="text" placeholder="e.g. Delhi University" value="{{ submission.college or '' }}" {% if progress.submitted %}disabled{% endif %}>
                     </div>
+                    <div>
+                        <label class="label" for="f-city">City <span class="req">*</span></label>
+                        <input class="input" id="f-city" data-req-field type="text" placeholder="e.g. New Delhi" value="{{ submission.city or '' }}" {% if progress.submitted %}disabled{% endif %} required>
+                    </div>
+                    <div>
+                        <label class="label" for="f-district">District <span class="req">*</span></label>
+                        <input class="input" id="f-district" data-req-field type="text" placeholder="e.g. South West Delhi" value="{{ submission.district or '' }}" {% if progress.submitted %}disabled{% endif %} required>
+                    </div>
+                    <div>
+                        <label class="label" for="f-state">State <span class="req">*</span></label>
+                        <input class="input" id="f-state" data-req-field type="text" placeholder="e.g. Delhi" value="{{ submission.state or '' }}" {% if progress.submitted %}disabled{% endif %} required>
+                    </div>
+                    <div>
+                        <label class="label" for="f-country">Country <span class="req">*</span></label>
+                        <input class="input" id="f-country" data-req-field type="text" placeholder="e.g. India" value="{{ submission.country or '' }}" {% if progress.submitted %}disabled{% endif %} required>
+                    </div>
                     <div class="col-span-2">
-                        <label class="label" for="f-address">Full Current Address <span class="req">*</span></label>
-                        <textarea class="textarea" id="f-address" data-req-field rows="3" placeholder="House No., Street, City, State, PIN Code" {% if progress.submitted %}disabled{% endif %} required>{{ submission.address or '' }}</textarea>
+                        <label class="label" for="f-street">House No. / Street / PIN Code</label>
+                        <input class="input" id="f-street" type="text" placeholder="e.g. 47, Kapashera, 110037" value="{{ submission.street or '' }}" {% if progress.submitted %}disabled{% endif %}>
                     </div>
                 </div>
             </div>
@@ -622,6 +651,7 @@
             </div>
             <button type="button" class="btn btn-primary btn-lg" id="btn-submit-hr" disabled>Send to HR</button>
         </section>
+        {% endif %}
         {% endif %}
     </main>
 
@@ -676,7 +706,7 @@
         }
 
         function checkDetailsComplete() {
-            var ids = ["f-full-name", "f-email", "f-phone", "f-emergency-phone", "f-address"];
+            var ids = ["f-full-name", "f-email", "f-phone", "f-emergency-phone", "f-city", "f-district", "f-state", "f-country"];
             var missing = [];
             ids.forEach(function (id) {
                 var el = document.getElementById(id);
@@ -778,7 +808,7 @@
                         var row = document.querySelector('[data-file-id="' + fid + '"]');
                         if (row) row.remove();
                         if (slot) syncSlotState(slot);
-                        updateUploadCount(data.uploaded_docs.length);
+                        updateUploadCount(data.uploaded_docs.length, data.progress);
                     }
                 });
             }
@@ -841,11 +871,29 @@
             if (lbl) lbl.textContent = hasFiles ? "Upload another" : "Upload file";
         }
 
-        function updateUploadCount(count) {
+        function updateUploadCount(count, progress) {
             var b1 = document.getElementById("upload-count-badge");
             var b2 = document.getElementById("check-uploads");
-            if (b1) b1.textContent = count + " uploaded";
-            if (b2) b2.textContent = "Uploads: " + count;
+            if (progress && typeof progress.required_uploads_total === "number") {
+                if (b1) {
+                    b1.textContent = progress.required_uploads_done + "/" + progress.required_uploads_total + " required";
+                    b1.className = "badge " + (progress.all_uploads_done ? "badge-signed" : "badge-pending");
+                }
+                if (b2) b2.textContent = "Uploads: " + progress.required_uploads_done + "/" + progress.required_uploads_total;
+                var lockBanner = document.getElementById("sign-lock-banner");
+                if (lockBanner) {
+                    lockBanner.style.display = progress.all_uploads_done ? "none" : "block";
+                    lockBanner.textContent = "Upload all " + progress.required_uploads_total + " required documents in Step 1 first to unlock signing (" + progress.required_uploads_done + "/" + progress.required_uploads_total + " uploaded).";
+                }
+                document.querySelectorAll("[data-open-sign]").forEach(function (btn) {
+                    btn.disabled = !progress.all_uploads_done;
+                    btn.style.opacity = progress.all_uploads_done ? "" : ".55";
+                    btn.style.cursor = progress.all_uploads_done ? "" : "not-allowed";
+                });
+            } else {
+                if (b1) b1.textContent = count + " uploaded";
+                if (b2) b2.textContent = "Uploads: " + count;
+            }
         }
 
         document.querySelectorAll("[data-slot-input]").forEach(function (inputEl) {
@@ -889,7 +937,7 @@
                         list.appendChild(chip);
                     }
                     if (slot) syncSlotState(slot);
-                    updateUploadCount(res.data.uploaded_docs.length);
+                    updateUploadCount(res.data.uploaded_docs.length, res.data.progress);
                     if (msgEl) { msgEl.textContent = "Uploaded!"; msgEl.style.color = "#16a34a"; }
                 }).catch(function () {
                     inputEl.value = "";
@@ -905,6 +953,12 @@
         if (submitBtn) {
             submitBtn.addEventListener("click", function () {
                 clearAlert(submitAlert);
+                var streetVal = (document.getElementById("f-street") || {}).value ? document.getElementById("f-street").value.trim() : "";
+                var cityVal = (document.getElementById("f-city") || {}).value ? document.getElementById("f-city").value.trim() : "";
+                var districtVal = (document.getElementById("f-district") || {}).value ? document.getElementById("f-district").value.trim() : "";
+                var stateVal = (document.getElementById("f-state") || {}).value ? document.getElementById("f-state").value.trim() : "";
+                var countryVal = (document.getElementById("f-country") || {}).value ? document.getElementById("f-country").value.trim() : "";
+                var combinedAddress = [streetVal, cityVal, districtVal, stateVal, countryVal].filter(Boolean).join(", ");
                 var payload = {
                     full_name: document.getElementById("f-full-name").value.trim(),
                     email: document.getElementById("f-email").value.trim(),
@@ -913,7 +967,12 @@
                     emergency_name: document.getElementById("f-emergency-name").value.trim(),
                     dob: document.getElementById("f-dob").value.trim(),
                     college: document.getElementById("f-college").value.trim(),
-                    address: document.getElementById("f-address").value.trim()
+                    street: streetVal,
+                    city: cityVal,
+                    district: districtVal,
+                    state: stateVal,
+                    country: countryVal,
+                    address: combinedAddress
                 };
                 submitBtn.disabled = true;
                 submitBtn.textContent = "Sending...";

@@ -51,8 +51,10 @@ from offboarding_portal import (
     create_or_get_offboarding_portal,
     find_offboarding_portal,
     get_offboarding_portal_progress,
+    load_offboarding_certificate_pdf,
     load_offboarding_portal_state,
     refresh_offboarding_docs_with_details,
+    save_offboarding_certificate_pdf,
     save_offboarding_portal_state,
     send_offboarding_signing_email,
 )
@@ -2105,74 +2107,66 @@ def _send_onboarding_email(
 
     sender = settings.smtp_from or settings.smtp_user or settings.gmail_sender_email
     msg = EmailMessage()
-    msg["Subject"] = "Welcome to F13 Technologies — Complete Your Onboarding & Sign Documents"
+    msg["Subject"] = "Welcome to F13 Technologies | Begin Your Onboarding"
     msg["From"] = sender
     msg["To"] = to_email
 
+    first_name = (full_name or "").strip().split()[0] if (full_name or "").strip() else "there"
     lines = [
-        f"Hi {full_name},",
+        f"Dear {first_name},",
         "",
-        "Welcome to F13 Technologies!",
+        "Welcome to F13 Technologies! We are delighted to have you on board and look forward to being part of your professional journey.",
+        "",
+        "To get started, please complete your onboarding process by providing the required information through the link below.",
     ]
     if portal_url:
-        lines.extend([
-            "Please open your personal onboarding portal using the link below to complete your onboarding:",
-            "",
-            portal_url,
-            "",
-            "Instructions to complete your onboarding:",
-            "1. Open the portal link above (no login required).",
-            "2. Review each onboarding document carefully and digitally sign all of them.",
-            "3. Upload your required verification documents (ID proof / Aadhaar, PAN, Resume, Photo, etc.).",
-            "4. Fill in your personal and emergency contact details.",
-            "5. Click 'Send to HR' once everything is complete so our HR team can verify and activate your profile.",
-        ])
-    else:
-        lines.append("Please find your onboarding document(s) below for review and signature.")
+        lines.extend(["", f"Begin Onboarding: {portal_url}"])
     if doc_notes:
         lines.extend(["", f"Note from HR: {doc_notes.strip()}"])
     if doc_url:
         lines.extend(["", f"Extra Attachment ({doc_name or 'Document'}): {doc_url}"])
 
-    docs_items = (documents_json or {}).get("items") if isinstance(documents_json, dict) else {}
-    if isinstance(docs_items, dict) and not portal_url:
-        for doc in docs_items.values():
-            title = doc.get("title") or "Document"
-            body = (doc.get("body") or "").strip()
-            if body:
-                lines.extend(["", "=" * 60, title, "=" * 60, body])
-
     lines.extend([
         "",
-        f"If you have any questions, reply to {sender}.",
+        "Our HR team will guide you through the next steps and ensure a smooth transition into your new role.",
         "",
-        "Best regards,",
-        f"HR Team — F13 Technologies ({sender})",
+        "We look forward to the ideas, energy and perspective you bring to the team.",
+        "",
+        "Welcome to F13!",
+        "",
+        "Warm regards,",
+        "People & Culture Team",
+        "F13 Technologies",
     ])
     msg.set_content("\n".join(lines))
 
-    # Attach each sending copy as a clean .txt file for easy reading/printing
-    if isinstance(docs_items, dict):
-        for key, doc in docs_items.items():
-            body = (doc.get("body") or "").strip()
-            if body:
-                msg.add_attachment(
-                    body.encode("utf-8"),
-                    maintype="text",
-                    subtype="plain",
-                    filename=f"F13_{key}_{full_name.replace(' ', '_')[:30]}.txt",
-                )
-
-    # Attach the "I am Joining" poster if included in the kit
-    if isinstance(documents_json, dict) and documents_json.get("include_poster"):
-        poster_path = STATIC_DIR / "img" / "f13-joining-poster.jpg"
-        if poster_path.exists():
-            msg.add_attachment(
-                poster_path.read_bytes(),
-                maintype="image",
-                subtype="jpeg",
-                filename="I_am_Joining_F13_Technologies.jpg",
-            )
+    html_body = templates.get_template("email_onboarding.html").render(
+        first_name=first_name,
+        portal_url=portal_url or "#",
+        doc_notes=(doc_notes or "").strip(),
+        doc_url=doc_url or "",
+        doc_name=doc_name or "",
+    )
+    msg.add_alternative(html_body, subtype="html")
+    html_part = msg.get_payload()[1]
+    logo_path = STATIC_DIR / "img" / "f13-logo.png"
+    hero_path = STATIC_DIR / "img" / "f13-welcome-hero.png"
+    if logo_path.exists():
+        html_part.add_related(
+            logo_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid="f13-brand-logo",
+        )
+    if hero_path.exists():
+        html_part.add_related(
+            hero_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid="f13-welcome-hero",
+        )
+
+    # Initial onboarding email contains only the welcome message and Begin Onboarding link (no .txt or poster attachments).
 
     if doc_bytes and doc_name:
         mime = mimetypes.guess_type(doc_name)[0] or "application/octet-stream"
@@ -2227,6 +2221,65 @@ def _send_hr_submission_email(
     if dashboard_url:
         lines.extend(["", f"Review in CMS: {dashboard_url}"])
     msg.set_content("\n".join(lines))
+    try:
+        if settings.smtp_port == 465:
+            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+                server.starttls()
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(msg)
+    except Exception:
+        pass
+
+
+def _send_intern_poster_email(*, to_email: str, full_name: str) -> None:
+    """Send the 'Onboarding Complete' HTML email + 'I am Joining F13 Technologies' poster after submission."""
+    if not settings.has_smtp or not to_email:
+        return
+    poster_path = STATIC_DIR / "img" / "f13-joining-poster.jpg"
+    logo_path = STATIC_DIR / "img" / "f13-logo.png"
+    sender = settings.smtp_from or settings.smtp_user or settings.gmail_sender_email
+    first_name = (full_name or "").strip().split()[0] if (full_name or "").strip() else "there"
+    msg = EmailMessage()
+    msg["Subject"] = "Onboarding Complete | F13 Technologies"
+    msg["From"] = sender
+    msg["To"] = to_email
+    msg.set_content(
+        f"Dear {first_name},\n\n"
+        "You're all set! Thank you for completing your onboarding details. Your information has been submitted successfully.\n\n"
+        "We're delighted to welcome you to F13 Technologies. Our People & Culture team will review your submission and guide you through any remaining steps.\n\n"
+        "Please find your \"I'm Joining F13 Technologies\" welcome graphic attached — feel free to share it on LinkedIn or your preferred social platform!\n\n"
+        "Warm regards,\n"
+        "People & Culture Team\n"
+        "F13 Technologies"
+    )
+    html_body = templates.get_template("email_onboarding_complete.html").render(first_name=first_name)
+    msg.add_alternative(html_body, subtype="html")
+    html_part = msg.get_payload()[1]
+    if logo_path.exists():
+        html_part.add_related(
+            logo_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid="f13-brand-logo",
+        )
+    if poster_path.exists():
+        poster_bytes = poster_path.read_bytes()
+        html_part.add_related(
+            poster_bytes,
+            maintype="image",
+            subtype="jpeg",
+            cid="f13-joining-poster",
+        )
+        msg.add_attachment(
+            poster_bytes,
+            maintype="image",
+            subtype="jpeg",
+            filename="I_am_Joining_F13_Technologies.jpg",
+        )
     try:
         if settings.smtp_port == 465:
             with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=10) as server:
@@ -2420,7 +2473,14 @@ def onboarding_page(request: Request) -> Response:
 
     rejected_candidates = [c for c in candidates if (c.get("status") or "") == "rejected"]
     pending_candidates = [c for c in candidates if (c.get("status") or "") == "pending_admin"]
-    processing_candidates = [c for c in candidates if (c.get("status") or "") == "processing"]
+    hr_verification_candidates = [
+        c for c in candidates
+        if (c.get("status") or "") == "processing" and (c.get("portal_progress") or {}).get("submitted")
+    ]
+    processing_candidates = [
+        c for c in candidates
+        if (c.get("status") or "") == "processing" and not (c.get("portal_progress") or {}).get("submitted")
+    ]
     active_candidates = [c for c in candidates if (c.get("status") or "") == "active"]
     active_interns_demo = not active_candidates
     if active_interns_demo:
@@ -2464,6 +2524,7 @@ def onboarding_page(request: Request) -> Response:
             "sidebar_categories": categories,
             "rejected_candidates": rejected_candidates,
             "pending_candidates": pending_candidates,
+            "hr_verification_candidates": hr_verification_candidates,
             "processing_candidates": processing_candidates,
             "active_candidates": active_candidates,
             "active_interns_demo": active_interns_demo,
@@ -2921,6 +2982,19 @@ async def onboarding_portal_sign_doc(request: Request, token: str, doc_key: str)
     if doc_key not in items:
         return JSONResponse({"ok": False, "error": "Document not found."}, status_code=404)
 
+    cur_progress = get_portal_progress(dj)
+    if not cur_progress["all_uploads_done"]:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": (
+                    f"Please upload all {cur_progress['required_uploads_total']} required documents first "
+                    f"({cur_progress['required_uploads_done']}/{cur_progress['required_uploads_total']} uploaded)."
+                ),
+            },
+            status_code=400,
+        )
+
     payload = await request.json()
     signed_name = str(payload.get("signed_name") or "").strip()[:120]
     consent = bool(payload.get("consent"))
@@ -3018,6 +3092,14 @@ async def onboarding_portal_submit(request: Request, token: str) -> JSONResponse
 
     dj = dict(cand.get("documents_json") or {}) if isinstance(cand.get("documents_json"), dict) else {}
     progress = get_portal_progress(dj)
+    if not progress["all_uploads_done"]:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": f"Please upload all {progress['required_uploads_total']} required documents first.",
+            },
+            status_code=400,
+        )
     if not progress["all_signed"]:
         return JSONResponse(
             {
@@ -3046,7 +3128,7 @@ async def onboarding_portal_submit(request: Request, token: str) -> JSONResponse
         full_name=details["full_name"],
         email=details["email"],
         intern_info=intern_info,
-        status="active",
+        status="processing",
     )
 
     hr_email = str(cand.get("added_by") or "")
@@ -3067,6 +3149,83 @@ async def onboarding_portal_submit(request: Request, token: str) -> JSONResponse
         "message": "Your onboarding documents and details have been sent to HR successfully!",
         "submitted_at": now_iso,
     })
+
+
+@app.post("/onboarding/{candidate_id}/verify-activate")
+async def onboarding_verify_and_activate(request: Request, candidate_id: str) -> RedirectResponse:
+    """HR verifies submitted onboarding documents & details, then moves the intern to Active Interns."""
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/", "Only HR or Admin can verify onboarding submissions.", "error", session=session, refreshed=refreshed
+        )
+
+    cand = repo.get_onboarding_candidate(candidate_id)
+    if not cand:
+        return _redirect_with_flash(
+            "/onboarding", "Onboarding candidate not found.", "error", session=session, refreshed=refreshed
+        )
+
+    dj = dict(cand.get("documents_json") or {}) if isinstance(cand.get("documents_json"), dict) else {}
+    tok = str(cand.get("portal_token") or dj.get("portal_token") or "").strip()
+    if tok:
+        local_state = load_portal_state(tok)
+        if local_state and isinstance(local_state.get("documents_json"), dict):
+            dj = dict(local_state["documents_json"])
+            if local_state.get("intern_info"):
+                cand["intern_info"] = local_state["intern_info"]
+            if local_state.get("full_name"):
+                cand["full_name"] = local_state["full_name"]
+            if local_state.get("email"):
+                cand["email"] = local_state["email"]
+
+    progress = get_portal_progress(dj)
+    if not progress["submitted"]:
+        return _redirect_with_flash(
+            "/onboarding",
+            "Intern has not completed and submitted their onboarding portal yet.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+
+    dj["hr_verified"] = True
+    dj["hr_verified_by"] = session.email
+    dj["hr_verified_at"] = datetime.now(timezone.utc).isoformat()
+    try:
+        updated = repo.sync_onboarding_portal_state(
+            candidate_id,
+            documents_json=dj,
+            full_name=str(cand.get("full_name") or ""),
+            email=str(cand.get("email") or ""),
+            intern_info=str(cand.get("intern_info") or ""),
+            status="active",
+        )
+        if tok:
+            updated.setdefault("id", candidate_id)
+            updated.setdefault("full_name", cand.get("full_name", ""))
+            updated.setdefault("email", cand.get("email", ""))
+            updated.setdefault("intern_info", cand.get("intern_info", ""))
+            updated["status"] = "active"
+            updated["documents_json"] = dj
+            save_portal_state(tok, updated)
+    except (CMSValidationError, CMSDatabaseError) as exc:
+        return _redirect_with_flash(
+            "/onboarding", str(exc), "error", session=session, refreshed=refreshed
+        )
+
+    return _redirect_with_flash(
+        "/onboarding",
+        f'"{cand.get("full_name", "Intern")}" verified and added to Active Interns!',
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
 
 
 @app.post("/onboarding/{candidate_id}/resubmit")
@@ -4241,6 +4400,186 @@ async def offboarding_send_signing_link(request: Request, request_id: str) -> Re
         f"/offboarding/{request_id}?compose_url={quote(compose_url, safe='')}&compose_to={quote(to_email, safe='')}",
         f"Offboarding signing link ready! Click 'Send via Gmail ({settings.gmail_sender_email})' to send it to {to_email}.",
         "warning",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/offboarding/{request_id}/verify-and-generate-certificate")
+async def offboarding_verify_and_generate_certificate(request: Request, request_id: str) -> RedirectResponse:
+    """HR verifies the candidate's signed offboarding document and generates their Certificate of Completion."""
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/offboarding", "Only HR or Admin can verify and generate certificates.", "error", session=session, refreshed=refreshed)
+
+    record = repo.get_offboarding_bundle(request_id)
+    if not record:
+        return _redirect_with_flash("/offboarding", "Offboarding request not found.", "error", session=session, refreshed=refreshed)
+
+    snap = dict(record.get("intern_snapshot") or {})
+    snap["last_working_day"] = record.get("last_working_day") or date.today().isoformat()
+    portal_state = create_or_get_offboarding_portal(
+        candidate_id=str(record.get("candidate_id") or ""),
+        request_id=request_id,
+        profile=snap,
+    )
+    progress = get_offboarding_portal_progress(portal_state)
+    if not (progress["submitted"] or progress["all_signed"]):
+        return _redirect_with_flash(
+            f"/offboarding/{request_id}",
+            "Candidate has not signed and submitted the offboarding document yet.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+
+    token = str(portal_state.get("portal_token") or "")
+    candidate_name = str(portal_state.get("full_name") or snap.get("full_name") or "Intern").strip()
+    role_name = str(snap.get("position") or "Intern").strip()
+    issue_date_iso = date.today().isoformat()
+    reference_id = str((portal_state.get("certificate_info") or {}).get("reference_id") or "").strip() or uuid.uuid4().hex[:6]
+
+    cert_data = {
+        "intern_name": candidate_name,
+        "position": role_name,
+        "department": str(snap.get("department") or "").strip(),
+        "start_date": str(snap.get("joining_date") or "").strip(),
+        "completion_date": str(record.get("last_working_day") or issue_date_iso).strip(),
+        "duration": str(snap.get("duration") or "").strip(),
+        "reference_id": reference_id,
+        "issue_date": issue_date_iso,
+        "signatory_name": "Kartik Kharbanda",
+        "signatory_title": "Co-founder & Director",
+    }
+    pdf_bytes = build_completion_certificate(cert_data)
+    save_offboarding_certificate_pdf(token, pdf_bytes)
+
+    portal_state["hr_verified"] = True
+    portal_state["hr_verified_by"] = session.email
+    portal_state["hr_verified_at"] = datetime.now(timezone.utc).isoformat()
+    portal_state["certificate_info"] = cert_data
+    save_offboarding_portal_state(token, portal_state)
+
+    try:
+        repo.add_offboarding_audit(request_id, session.email, "hr_verified_certificate_generated", {"reference_id": reference_id})
+    except Exception:
+        pass
+
+    return _redirect_with_flash(
+        f"/offboarding/{request_id}",
+        f"Signed document verified! Certificate {reference_id} generated for {candidate_name} ({role_name}).",
+        "success",
+        session=session,
+        refreshed=refreshed,
+    )
+
+
+@app.get("/offboarding/{request_id}/portal-certificate/{mode}")
+def offboarding_portal_certificate_file(request: Request, request_id: str, mode: str) -> Response:
+    session, repo, _ = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    portal_state = find_offboarding_portal(request_id=request_id)
+    if not portal_state:
+        record = repo.get_offboarding_bundle(request_id)
+        if record:
+            portal_state = find_offboarding_portal(candidate_id=str(record.get("candidate_id") or ""))
+    if not portal_state or not portal_state.get("portal_token"):
+        raise HTTPException(status_code=404, detail="Certificate not found.")
+    pdf_bytes = load_offboarding_certificate_pdf(str(portal_state["portal_token"]))
+    if not pdf_bytes:
+        raise HTTPException(status_code=404, detail="Certificate PDF has not been generated yet.")
+    cert_info = portal_state.get("certificate_info") or {}
+    ref = str(cert_info.get("reference_id") or "certificate")
+    disposition = "inline" if mode == "preview" else "attachment"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'{disposition}; filename="F13-Certificate-{ref}.pdf"'},
+    )
+
+
+@app.post("/offboarding/{request_id}/send-portal-certificate")
+async def offboarding_send_portal_certificate(request: Request, request_id: str) -> RedirectResponse:
+    """Email the generated Certificate of Completion PDF to the intern."""
+    _require_same_origin(request)
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login("Your session expired. Please sign in again.", "error")
+    role, perms, _ = _get_access(session, repo)
+    if not (role in {"admin", "hr"} or perms.get("can_manage_staff")):
+        return _redirect_with_flash("/offboarding", "Only HR or Admin can send certificates.", "error", session=session, refreshed=refreshed)
+
+    record = repo.get_offboarding_bundle(request_id)
+    portal_state = find_offboarding_portal(request_id=request_id)
+    if not portal_state and record:
+        portal_state = find_offboarding_portal(candidate_id=str(record.get("candidate_id") or ""))
+    if not portal_state or not portal_state.get("portal_token"):
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Generate the certificate first.", "error", session=session, refreshed=refreshed)
+
+    token = str(portal_state["portal_token"])
+    pdf_bytes = load_offboarding_certificate_pdf(token)
+    if not pdf_bytes:
+        return _redirect_with_flash(f"/offboarding/{request_id}", "Certificate PDF not found. Generate it first.", "error", session=session, refreshed=refreshed)
+
+    snap = (record or {}).get("intern_snapshot") or {}
+    cert_info = portal_state.get("certificate_info") or {}
+    to_email = str(portal_state.get("email") or snap.get("email") or "").strip()
+    intern_name = str(cert_info.get("intern_name") or portal_state.get("full_name") or snap.get("full_name") or "Intern").strip()
+    role_name = str(cert_info.get("position") or snap.get("position") or "Intern").strip()
+    ref = str(cert_info.get("reference_id") or "certificate")
+    first_name = intern_name.split()[0] if intern_name else "there"
+
+    if not settings.has_smtp or not to_email:
+        return _redirect_with_flash(f"/offboarding/{request_id}", "SMTP not configured or intern email missing.", "error", session=session, refreshed=refreshed)
+
+    sender = settings.smtp_from or settings.smtp_user or getattr(settings, "gmail_sender_email", "vivekranaoiu@gmail.com")
+    msg = EmailMessage()
+    msg["Subject"] = f"Certificate of Completion | F13 Technologies ({ref})"
+    msg["From"] = sender
+    msg["To"] = to_email
+    msg.set_content(
+        f"Dear {first_name},\n\n"
+        f"Congratulations on completing your tenure as {role_name} at F13 Technologies!\n\n"
+        f"Please find your official Certificate of Completion (Cert No: {ref}) attached to this email.\n\n"
+        "We thank you for your contributions and wish you all the best in your future endeavours.\n\n"
+        "Warm regards,\n"
+        "People & Culture Team\n"
+        "F13 Technologies"
+    )
+    msg.add_attachment(
+        pdf_bytes,
+        maintype="application",
+        subtype="pdf",
+        filename=f"F13-Certificate-{ref}.pdf",
+    )
+    try:
+        if settings.smtp_port == 465:
+            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+                server.starttls()
+                server.login(settings.smtp_user, settings.smtp_pass)
+                server.send_message(msg)
+    except Exception as exc:
+        return _redirect_with_flash(f"/offboarding/{request_id}", f"Failed to send certificate email: {exc}", "error", session=session, refreshed=refreshed)
+
+    portal_state["certificate_sent"] = True
+    portal_state["certificate_sent_at"] = datetime.now(timezone.utc).isoformat()
+    save_offboarding_portal_state(token, portal_state)
+    return _redirect_with_flash(
+        f"/offboarding/{request_id}",
+        f"Certificate {ref} emailed from {sender} to {to_email}!",
+        "success",
         session=session,
         refreshed=refreshed,
     )

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Welcome to F13 Technologies | Begin Your Onboarding</title>
+<style>
+  body,table,td,a { -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
+  table,td { mso-table-lspace:0pt; mso-table-rspace:0pt; }
+  table { border-collapse:collapse; }
+  img { border:0; outline:none; text-decoration:none; -ms-interpolation-mode:bicubic; }
+  @media only screen and (max-width:620px) {
+    .shell { width:100% !important; }
+    .pad { padding-left:24px!important; padding-right:24px!important; }
+    .heading { font-size:34px!important; line-height:40px!important; }
+    .hero { width:100%!important; max-width:340px!important; height:auto!important; }
+    .cta { width:100%!important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#edf4f3;font-family:Helvetica,Arial,sans-serif;color:#0f242b;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#edf4f3;">Welcome to F13. Your onboarding journey begins here.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#edf4f3" style="background:#edf4f3;">
+<tr><td align="center" style="padding:24px 12px 36px;">
+<!--[if mso]><table role="presentation" width="600" align="center"><tr><td><![endif]-->
+<table role="presentation" class="shell" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#ffffff;border:1px solid #dbe9e7;border-radius:18px;overflow:hidden;">
+<tr><td height="5" bgcolor="#179a9d" style="height:5px;background:#179a9d;font-size:0;line-height:0;">&nbsp;</td></tr>
+<tr><td class="pad" align="left" style="padding:20px 36px 0;">
+<img src="cid:f13-brand-logo" width="140" alt="F13 Technologies" style="display:block;width:140px;height:auto;max-width:100%;">
+</td></tr>
+<tr><td class="pad" align="center" style="padding:14px 36px 0;">
+<p style="margin:0 0 8px;color:#11777a;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:2.4px;text-transform:uppercase;">A new beginning</p>
+<h1 class="heading" style="margin:0;color:#0f242b;font-size:42px;line-height:47px;font-weight:700;letter-spacing:-1.8px;">Welcome to the team!</h1>
+<p style="margin:12px 0 0;color:#536a69;font-size:16px;line-height:23px;">Your journey at F13 starts here.</p>
+</td></tr>
+<tr><td align="center" style="padding:12px 18px;">
+<img class="hero" src="cid:f13-welcome-hero" width="320" alt="Welcome to F13 Technologies" style="display:block;width:320px;height:auto;max-width:100%;margin:0 auto;">
+</td></tr>
+<tr><td class="pad" style="padding:0 36px 30px;text-align:left;color:#263f43;font-size:15px;line-height:24px;">
+<p style="margin:0 0 15px;font-size:17px;font-weight:bold;color:#0f242b;">Dear {{ first_name }},</p>
+<p style="margin:0 0 15px;">We're delighted to welcome you to F13 Technologies. We look forward to the ideas, energy and perspective you bring to our team.</p>
+<p style="margin:0 0 18px;">Your first step is to complete your onboarding. Please provide the required information through the link below so our HR team can guide you through the next steps.</p>
+<table role="presentation" class="cta" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#eff9f8;border:1px solid #d4ebe7;border-radius:12px;">
+<tr><td align="center" style="padding:22px 16px;">
+<p style="margin:0 0 4px;font-size:14px;font-weight:bold;color:#0f242b;">Ready to get started?</p>
+<p style="font-size:13px;line-height:19px;color:#536a69;margin:0 0 15px;">Complete your onboarding details.</p>
+<!--[if mso]><v:roundrect href="{{ portal_url }}" style="height:48px;v-text-anchor:middle;width:240px;" arcsize="14%" stroke="f" fillcolor="#179a9d"><w:anchorlock/><center style="color:#ffffff;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;">Begin Onboarding &rarr;</center></v:roundrect><![endif]-->
+<!--[if !mso]><!--><a href="{{ portal_url }}" style="display:inline-block;min-width:185px;text-align:center;background:#179a9d;border:1px solid #179a9d;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;line-height:22px;padding:13px 23px;border-radius:9px;mso-hide:all;">Begin Onboarding &rarr;</a><!--<![endif]-->
+</td></tr>
+</table>
+{% if doc_notes %}
+<p style="margin:18px 0 0;color:#263f43;"><strong>Note from HR:</strong> {{ doc_notes }}</p>
+{% endif %}
+{% if doc_url %}
+<p style="margin:12px 0 0;color:#263f43;"><strong>Extra Attachment:</strong> <a href="{{ doc_url }}" style="color:#11777a;">{{ doc_name or 'Document' }}</a></p>
+{% endif %}
+<p style="margin:20px 0 0;">If you need any assistance, please reach out to your HR representative.</p>
+<p style="margin:20px 0 0;">Warm regards,<br><strong style="color:#0f242b;">People &amp; Culture Team</strong><br>F13 Technologies</p>
+</td></tr>
+<tr><td class="pad" style="padding:20px 36px;background:#f7faf9;border-top:1px solid #dfeae7;text-align:center;">
+<p style="margin:0;color:#536a69;font-size:12px;line-height:18px;">F13 Technologies &nbsp;&bull;&nbsp; People &amp; Culture</p>
+<p style="margin:6px 0 0;font-size:11px;line-height:17px;color:#586f6e;">This email is intended for the recipient as part of the onboarding process.</p>
+</td></tr></table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table>
+</body></html>
