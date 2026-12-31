@@ -21,29 +21,38 @@
     </a>
 </div>
 {% endif %}
+<style>
+.offboard-stats-pills{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.offboard-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3;white-space:nowrap}
+.offboard-pill:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.offboard-pill.done{background:#dcfce7;color:#166534}
+.offboard-pill.warn{background:#fef3c7;color:#92400e}
+.offboard-pill.neutral{background:#f1f5f9;color:#475569}
+.offboard-progress{display:inline-block;width:86px;height:7px;border-radius:8px;background:#e2e8f0;overflow:hidden;vertical-align:middle;margin-right:6px}
+.offboard-progress span{display:block;height:100%;background:#3b82f6}
+</style>
 <div class="offboard-hero card">
     <div>
-        <h2 class="card-title">Employee &amp; Intern Offboarding</h2>
+        <h2 class="card-title">Employee Offboarding</h2>
         <p class="card-subtitle">Track approvals, department clearance and certificate delivery from one place.</p>
     </div>
-    <div class="offboard-hero-mark" aria-hidden="true">F13</div>
+    <div class="offboard-stats-pills">
+        <span class="offboard-pill warn">{{ offboarding_requests | length }} in progress</span>
+        <span class="offboard-pill done">{{ former_requests | length }} offboarded</span>
+    </div>
 </div>
 
-<div class="offboard-kpis">
+<div class="offboard-kpis" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr));">
     <div class="card offboard-kpi"><span>Total requests</span><strong>{{ dashboard_counts.total }}</strong></div>
-    <div class="card offboard-kpi"><span>Pending approval</span><strong>{{ dashboard_counts.pending_admin }}</strong></div>
-    <div class="card offboard-kpi"><span>Approved requests</span><strong>{{ dashboard_counts.approved }}</strong></div>
-    <div class="card offboard-kpi"><span>Clearance in progress</span><strong>{{ dashboard_counts.clearance }}</strong></div>
-    <div class="card offboard-kpi"><span>Department clearance pending</span><strong>{{ dashboard_counts.departments_pending }}</strong></div>
-    <div class="card offboard-kpi"><span>Certificates generated</span><strong>{{ dashboard_counts.certificates }}</strong></div>
-    <div class="card offboard-kpi"><span>Certificates awaiting review</span><strong>{{ dashboard_counts.awaiting_review }}</strong></div>
-    <div class="card offboard-kpi"><span>Certificates sent</span><strong>{{ dashboard_counts.sent }}</strong></div>
-    <div class="card offboard-kpi"><span>Former interns</span><strong>{{ dashboard_counts.completed }}</strong></div>
+    <div class="card offboard-kpi"><span>Awaiting signing</span><strong>{{ dashboard_counts.awaiting_signing }}</strong></div>
+    <div class="card offboard-kpi"><span>Handover / verify</span><strong>{{ dashboard_counts.handover_or_verify }}</strong></div>
+    <div class="card offboard-kpi"><span>Certificates issued</span><strong>{{ dashboard_counts.certificates }}</strong></div>
+    <div class="card offboard-kpi"><span>Offboarded</span><strong>{{ dashboard_counts.completed }}</strong></div>
 </div>
 
 <div class="offboard-tabs">
     <a href="/offboarding?view=active" class="pill-tab {% if view != 'former' %}active{% endif %}">Offboarding requests</a>
-    <a href="/offboarding?view=former" class="pill-tab {% if view == 'former' %}active{% endif %}">Former interns ({{ dashboard_counts.completed }})</a>
+    <a href="/offboarding?view=former" class="pill-tab {% if view == 'former' %}active{% endif %}">Former employees ({{ dashboard_counts.completed }})</a>
 </div>
 
 <form class="offboard-filter card" method="get" action="/offboarding">
@@ -61,9 +70,9 @@
 
 {% if view == 'former' %}
 <div class="card">
-    <div class="card-header"><div><h2 class="card-title">Former Intern Records</h2><p class="card-subtitle">Completed offboarding records remain available for authorized HR and Admin users.</p></div></div>
+    <div class="card-header"><div><h2 class="card-title">Former Employee Records</h2><p class="card-subtitle">Completed offboarding records remain available for authorized HR and Admin users.</p></div></div>
     {% if former_requests %}
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Former intern</th><th>Department / role</th><th>Last working day</th><th>Certificate</th><th></th></tr></thead><tbody>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Former employee</th><th>Department / role</th><th>Last working day</th><th>Certificate</th><th></th></tr></thead><tbody>
     {% for item in former_requests %}{% set profile = item.intern_snapshot or {} %}{% set cert = item.get('certificate') or {} %}
     <tr><td><strong>{{ profile.get('full_name','Intern') }}</strong><div class="post-slug">{{ profile.get('email','') }}</div></td><td>{{ profile.get('department','—') }}<div class="post-slug">{{ profile.get('position','') }}</div></td><td>{{ item.last_working_day or '—' }}</td><td>{% if cert.reference_id %}<span class="badge badge-published">{{ cert.reference_id }}</span>{% else %}—{% endif %}</td><td><a class="btn btn-secondary btn-sm" href="/offboarding/{{ item.id }}">View record</a></td></tr>
     {% endfor %}</tbody></table></div>
@@ -73,20 +82,20 @@
 <div class="card">
     <div class="card-header"><div><h2 class="card-title">Offboarding requests</h2><p class="card-subtitle">HR drafts, Admin decisions, clearance and certificate status.</p></div></div>
     {% if offboarding_requests %}
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Intern</th><th>Department / role</th><th>Last working day</th><th>Signing Docs</th><th>Status</th><th></th></tr></thead><tbody>
-    {% for item in offboarding_requests %}{% set profile = item.intern_snapshot or {} %}{% set prog = item.portal_progress or {} %}
-    <tr><td><strong>{{ profile.get('full_name','Intern') }}</strong><div class="post-slug">{{ profile.get('email','') }}</div></td><td>{{ profile.get('department','—') }}<div class="post-slug">{{ profile.get('position','') }}</div></td><td>{{ item.last_working_day or '—' }}</td><td>{% if item.portal_url %}<span class="badge {% if prog.submitted %}badge-published{% elif prog.all_signed %}badge-type-button{% else %}badge-draft{% endif %}">{{ prog.signed_count or 0 }}/{{ prog.total_docs or 4 }} Signed{% if prog.submitted %} · Submitted{% endif %}</span>{% else %}<span class="text-muted" style="font-size:12px;">Not sent</span>{% endif %}</td><td><span class="badge {% if item.status == 'completed' or item.status in ('certificate_sent','certificate_approved') %}badge-published{% elif item.status in ('needs_hr_revision','certificate_correction_requested') %}badge-draft{% else %}badge-type-button{% endif %}">{{ item.status | replace('_',' ') | title }}</span></td><td style="white-space:nowrap;display:flex;gap:6px;justify-content:flex-end;">{% if item.portal_url %}<button type="button" class="btn btn-secondary btn-sm" data-copy-offboard-link="{{ item.portal_url }}">Copy Link</button>{% endif %}<a class="btn btn-secondary btn-sm" href="/offboarding/{{ item.id }}">Open</a></td></tr>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Employee</th><th>Department / role</th><th>Last working day</th><th>Signing Docs</th><th>Status</th><th></th></tr></thead><tbody>
+    {% for item in offboarding_requests %}{% set profile = item.intern_snapshot or {} %}{% set prog = item.portal_progress or {} %}{% set pct = ((prog.signed_count or 0) * 100 // (prog.total_docs or 1)) if prog.total_docs else 0 %}
+    <tr><td><strong>{{ profile.get('full_name','Intern') }}</strong><div class="post-slug">{{ profile.get('email','') }}</div></td><td>{{ profile.get('department','—') }}<div class="post-slug">{{ profile.get('position','') }}</div></td><td>{{ item.last_working_day or '—' }}</td><td>{% if item.portal_url %}<span class="offboard-progress"><span style="width:{{ pct }}%"></span></span><span class="badge {% if prog.submitted %}badge-published{% elif prog.all_signed %}badge-type-button{% else %}badge-draft{% endif %}">{{ prog.signed_count or 0 }}/{{ prog.total_docs or 1 }} Signed{% if prog.submitted %} · Submitted{% endif %}</span>{% else %}<span class="text-muted" style="font-size:12px;">Not sent</span>{% endif %}</td><td><span class="offboard-pill {% if item.status == 'completed' or item.status in ('certificate_sent','certificate_approved') %}done{% elif item.status in ('needs_hr_revision','certificate_correction_requested') %}warn{% else %}neutral{% endif %}">{{ item.status | replace('_',' ') | title }}</span></td>    <td style="white-space:nowrap;text-align:right;"><a class="btn btn-secondary btn-sm" href="/offboarding/{{ item.id }}">Open</a></td></tr>
     {% endfor %}</tbody></table></div>
     {% else %}<div class="empty-state"><h3>No offboarding requests yet</h3><p>Start a request for an active intern when their internship is ending.</p></div>{% endif %}
 </div>
 
 {% if former_requests %}
 <div class="card" style="margin-top:18px;">
-    <div class="card-header"><div><h2 class="card-title">Offboarded</h2><p class="card-subtitle">Interns whose offboarding is complete and certificate has been generated.</p></div></div>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Intern</th><th>Department / role</th><th>Last working day</th><th>Certificate</th><th>Status</th><th></th></tr></thead><tbody>
+    <div class="card-header"><div><h2 class="card-title">Offboarded</h2><p class="card-subtitle">Employees whose offboarding is complete and certificate has been generated.</p></div></div>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Employee</th><th>Department / role</th><th>Last working day</th><th>Certificate</th><th>Status</th><th></th></tr></thead><tbody>
     {% for item in former_requests %}{% set profile = item.intern_snapshot or {} %}{% set cert = item.get('certificate') or {} %}{% set pcert = (item.portal_progress or {}).get('certificate_info') or {} %}
     {% set ref_id = cert.get('reference_id') or pcert.get('reference_id') %}
-    <tr><td><strong>{{ profile.get('full_name','Intern') }}</strong><div class="post-slug">{{ profile.get('email','') }}</div></td><td>{{ profile.get('department','—') }}<div class="post-slug">{{ profile.get('position','') }}</div></td><td>{{ item.last_working_day or '—' }}</td><td>{% if ref_id %}<span class="badge badge-published">{{ ref_id }}</span>{% else %}—{% endif %}</td><td><span class="badge badge-published">Offboarded</span></td><td style="white-space:nowrap;text-align:right;"><a class="btn btn-secondary btn-sm" href="/offboarding/{{ item.id }}">View record</a></td></tr>
+    <tr><td><strong>{{ profile.get('full_name','Intern') }}</strong><div class="post-slug">{{ profile.get('email','') }}</div></td><td>{{ profile.get('department','—') }}<div class="post-slug">{{ profile.get('position','') }}</div></td><td>{{ item.last_working_day or '—' }}</td><td>{% if ref_id %}<span class="badge badge-published">{{ ref_id }}</span>{% else %}—{% endif %}</td><td><span class="offboard-pill done">Offboarded</span></td><td style="white-space:nowrap;text-align:right;"><a class="btn btn-secondary btn-sm" href="/offboarding/{{ item.id }}">View record</a></td></tr>
     {% endfor %}</tbody></table></div>
 </div>
 {% endif %}
@@ -97,16 +106,16 @@
     <form class="modal offboard-modal" method="post" action="/offboarding/create">
         <div class="modal-header">
             <div>
-                <h3 id="offboarding-create-title" style="margin:0;">New Intern Offboarding Kit</h3>
-                <p class="text-muted" style="font-size:12px;margin:3px 0 0;">A direct offboarding signing link will be created &amp; sent to the intern so they can view and digitally sign the exit documents.</p>
+                <h3 id="offboarding-create-title" style="margin:0;">New Offboarding Kit</h3>
+                <p class="text-muted" style="font-size:12px;margin:3px 0 0;">A direct offboarding signing link will be created &amp; sent to the employee so they can view and digitally sign the exit documents.</p>
             </div>
             <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
         </div>
         <div class="modal-body offboard-modal-body">
             <div {% if selected_candidate_id %}style="display:none;"{% endif %}>
-                <label class="label" for="offboard-candidate">Active intern</label>
+                <label class="label" for="offboard-candidate">Active employee</label>
                 <select class="input" id="offboard-candidate" name="candidate_id" required>
-                    <option value="">Select an active intern</option>
+                    <option value="">Select an active employee</option>
                     {% for candidate in active_candidates %}{% set p = candidate.offboarding_profile %}
                     <option value="{{ candidate.id }}" data-name="{{ p.full_name }}" data-email="{{ p.email }}" {% if candidate.id == selected_candidate_id %}selected{% endif %}>{{ p.full_name }} — {{ p.email }}</option>
                     {% endfor %}
@@ -114,12 +123,12 @@
             </div>
             <div class="offboard-form-grid">
                 <div>
-                    <label class="label" for="offboard-name">Intern Name</label>
-                    <input class="input" id="offboard-name" name="full_name" placeholder="Intern full name" required>
+                    <label class="label" for="offboard-name">Employee Name</label>
+                    <input class="input" id="offboard-name" name="full_name" placeholder="Employee full name" required>
                 </div>
                 <div>
-                    <label class="label" for="offboard-email">Intern Email</label>
-                    <input class="input" id="offboard-email" name="email" type="email" placeholder="intern@example.com" required>
+                    <label class="label" for="offboard-email">Employee Email</label>
+                    <input class="input" id="offboard-email" name="email" type="email" placeholder="employee@example.com" required>
                 </div>
             </div>
             <div>
@@ -149,7 +158,7 @@
         </div>
         <div class="modal-footer" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
             <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
-            <button class="btn btn-primary" type="submit" name="submit_mode" value="send_link" style="padding:10px 22px;">Create &amp; Send Link to Intern</button>
+            <button class="btn btn-primary" type="submit" name="submit_mode" value="send_link" style="padding:10px 22px;">Create &amp; Send Link to Employee</button>
         </div>
     </form>
 </div>

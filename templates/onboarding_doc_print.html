@@ -7,10 +7,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/png" href="/static/img/f13-logo.png">
     <style>
         :root {
-            --f13-teal: #009c8f;
-            --f13-dark: #0f252c;
+            --f13-teal: #408d93;
+            --f13-dark: #0f242b;
             --ink: #1e293b;
             --muted: #64748b;
             --line: #cbd5e1;
@@ -375,15 +376,68 @@
                     <strong>Authorised Signatory</strong>
                     <span>FXIII ENHANCE PVT LTD</span>
                 </div>
-                <div class="sig-block" style="text-align:right;">
-                    {% if signature and signature.signed_name %}
-                    <div style="font-family:'Brush Script MT','Segoe Script',Georgia,serif;font-size:22px;color:#1e293b;margin-bottom:-4px;">{{ signature.signed_name }}</div>
+                <div class="sig-block" style="text-align:right;min-width:250px;">
+                    {% if signature and signature.signature_data %}
+                    <img id="doc-sig-img" src="{{ signature.signature_data }}" alt="Digital Signature" style="width:210px;height:72px;object-fit:contain;object-position:center bottom;margin-left:auto;margin-bottom:2px;display:block;">
+                    <script>
+                    (function () {
+                        var img = document.getElementById("doc-sig-img");
+                        if (!img) return;
+                        function trimSig() {
+                            if (img.dataset.trimmed) return;
+                            try {
+                                var c = document.createElement("canvas");
+                                c.width = img.naturalWidth;
+                                c.height = img.naturalHeight;
+                                if (!c.width || !c.height) return;
+                                var cx = c.getContext("2d");
+                                cx.drawImage(img, 0, 0);
+                                var d = cx.getImageData(0, 0, c.width, c.height).data;
+                                var minX = c.width, minY = c.height, maxX = -1, maxY = -1;
+                                for (var y = 0; y < c.height; y++) {
+                                    for (var x = 0; x < c.width; x++) {
+                                        if (d[(y * c.width + x) * 4 + 3] > 10) {
+                                            if (x < minX) minX = x;
+                                            if (x > maxX) maxX = x;
+                                            if (y < minY) minY = y;
+                                            if (y > maxY) maxY = y;
+                                        }
+                                    }
+                                }
+                                if (maxX >= minX && maxY >= minY) {
+                                    var pad = 8;
+                                    minX = Math.max(0, minX - pad);
+                                    minY = Math.max(0, minY - pad);
+                                    maxX = Math.min(c.width - 1, maxX + pad);
+                                    maxY = Math.min(c.height - 1, maxY + pad);
+                                    var tw = maxX - minX + 1, th = maxY - minY + 1;
+                                    var out = document.createElement("canvas");
+                                    out.width = tw;
+                                    out.height = th;
+                                    out.getContext("2d").drawImage(c, minX, minY, tw, th, 0, 0, tw, th);
+                                    img.dataset.trimmed = "1";
+                                    img.src = out.toDataURL("image/png");
+                                }
+                            } catch (e) {}
+                        }
+                        if (img.complete) trimSig();
+                        else img.addEventListener("load", trimSig);
+                    })();
+                    </script>
+                    {% elif signature and signature.signed_name %}
+                    <div style="width:210px;margin-left:auto;text-align:center;font-family:'Brush Script MT','Segoe Script',Georgia,serif;font-size:32px;color:#172554;margin-bottom:-2px;">{{ signature.signed_name }}</div>
                     {% endif %}
-                    <div class="sig-line" style="margin-left:auto;{% if signature and signature.signed_name %}height:8px;{% endif %}"></div>
-                    <strong>Candidate's / Intern's Signature</strong>
+                    <div class="sig-line" style="width:210px;margin-left:auto;{% if signature and (signature.signed_name or signature.signature_data) %}height:4px;{% endif %}"></div>
+                    <strong>Candidate's / Employee's Signature</strong>
                     <span>{{ intern_name }}</span>
                     {% if signature and signature.signed_at %}
-                    <div style="font-size:10.5px;color:#16a34a;font-weight:600;margin-top:2px;">Electronically signed on {{ signature.signed_at[:10] }}</div>
+                    <div style="margin-top:8px;padding:7px 9px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;text-align:left;font-size:9.5px;color:#334155;line-height:1.5;word-break:break-word;">
+                        <div style="color:#15803d;font-weight:700;margin-bottom:2px;">Electronically Signed</div>
+                        <div><strong>Signed by:</strong> {{ signature.signed_name }}</div>
+                        <div><strong>Signed on:</strong> {{ signature.signed_at[:19] | replace('T', ' ') }} UTC</div>
+                        {% if signature.device_id %}<div><strong>Device ID:</strong> <span style="font-family:monospace;font-size:8.5px;">{{ signature.device_id }}</span></div>{% endif %}
+                        {% if signature.signer_ip %}<div><strong>Signer IP:</strong> {{ signature.signer_ip }}{% if signature.ip_coordinates %} ({{ signature.ip_coordinates }}){% endif %}</div>{% endif %}
+                    </div>
                     {% endif %}
                 </div>
             </div>

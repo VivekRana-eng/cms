@@ -432,10 +432,10 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
         assert "Onboarding" in r_hr_users.text
         r_onboard = client.get("/onboarding")
         assert r_onboard.status_code == 200
-        assert "New Intern Onboarding Kit" in r_onboard.text
+        assert "New Onboarding Kit" in r_onboard.text
         assert "Terms of Internship" in r_onboard.text
         assert '<h2 class="card-title">Pending Admin Approval</h2>' not in r_onboard.text
-        assert '<h2 class="card-title">Processing (Sent to Intern)</h2>' not in r_onboard.text
+        assert '<h2 class="card-title">Processing (Sent to Employee)</h2>' not in r_onboard.text
         r_create_ob = client.post(
             "/onboarding",
             data={
@@ -453,7 +453,7 @@ def test_rbac_admin_hr_staff_and_approvals() -> None:
         portal_token = onboarding_store[0]["documents_json"]["portal_token"]
         assert portal_token
         r_onboard_proc = client.get("/onboarding")
-        assert "Processing (Sent to Intern)" in r_onboard_proc.text
+        assert "Processing (Sent to Employee)" in r_onboard_proc.text
         assert "data-edit-active-profile" in r_onboard_proc.text
         assert "data-view-active-profile" in r_onboard_proc.text
         doc_items = onboarding_store[0]["documents_json"]["items"]

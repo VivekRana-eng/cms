@@ -4,15 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Onboarding Portal — {{ candidate.full_name }} | F13 Technologies</title>
+    <link rel="icon" type="image/png" href="/static/img/f13-logo.png">
     <style>
         :root {
-            --bg: #f1f5f9;
+            --bg: #f3f7f8;
             --surface: #ffffff;
-            --border: #e2e8f0;
-            --text: #0f172a;
-            --muted: #64748b;
-            --primary: #4f46e5;
-            --primary-hover: #4338ca;
+            --border: #dfe8ea;
+            --text: #0f242b;
+            --muted: #647b82;
+            --primary: #408d93;
+            --primary-hover: #317277;
             --success: #16a34a;
             --success-bg: #f0fdf4;
             --success-border: #bbf7d0;
@@ -135,7 +136,7 @@
             width: 24px;
             height: 24px;
             border-radius: 999px;
-            background: #eef2ff;
+            background: #e8f4f5;
             color: var(--primary);
             font-size: 12px;
             font-weight: 700;
@@ -253,9 +254,9 @@
             transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
         }
         .upload-slot:hover {
-            border-color: #818cf8;
-            background: #eef2ff55;
-            box-shadow: 0 2px 8px rgba(79, 70, 229, .06);
+            border-color: #408d93;
+            background: #e8f4f577;
+            box-shadow: 0 2px 8px rgba(64, 141, 147, .08);
         }
         .upload-slot.is-uploaded {
             border: 1.5px solid var(--success-border);
@@ -286,13 +287,13 @@
         .upload-slot-actions .btn {
             width: 100%;
             justify-content: center;
-            background: #eef2ff;
-            border-color: #c7d2fe;
-            color: #4338ca;
+            background: #e8f4f5;
+            border-color: #b8dce0;
+            color: #317277;
         }
         .upload-slot-actions .btn:hover {
-            background: #e0e7ff;
-            border-color: #a5b4fc;
+            background: #d6ecef;
+            border-color: #93cad0;
         }
         .upload-slot.is-uploaded .upload-slot-actions .btn {
             background: #dcfce7;
@@ -413,7 +414,7 @@
     <header class="topbar">
         <div class="topbar-inner">
             <div class="brand">
-                <span class="brand-mark">F13</span>
+                <img src="/static/img/f13-logo.png" alt="F13 Technologies" style="height: 36px; width: auto; display: block; object-fit: contain;">
                 <div>
                     <h1>Onboarding Portal — {{ candidate.full_name }}</h1>
                     <p>F13 Technologies (FXIII Enhance Pvt. Ltd.) &middot; {{ candidate.email }}</p>
@@ -431,8 +432,8 @@
     <main class="container">
         {% if progress.submitted %}
         <section style="max-width:660px;width:100%;margin:8px auto 0;background:#ffffff;border:1px solid #dbe9e7;border-radius:24px;overflow:hidden;box-shadow:0 10px 35px rgba(15,36,43,.07);">
-            <div style="border-top:6px solid #179a9d;padding:18px 32px 0;">
-                <img src="/static/img/f13-logo.png" alt="F13 Technologies" style="display:block;width:150px;height:auto;">
+            <div style="border-top:6px solid #179a9d;padding:22px 32px 6px;text-align:center;">
+                <img src="/static/img/f13-logo.png" alt="F13 Technologies" style="display:block;margin:0 auto;width:150px;height:auto;">
             </div>
             <div style="text-align:center;padding:14px 36px 36px;">
                 <span style="display:inline-block;border-radius:999px;padding:7px 14px;background:#e8f7f3;color:#116766;font-weight:bold;font-size:12px;letter-spacing:1px;text-transform:uppercase;">Onboarding submitted</span>
@@ -461,8 +462,8 @@
 
         {% if candidate.doc_notes %}
         <div class="card">
-            <div class="card-body" style="padding:14px 22px;background:#eef2ff;border-color:#c7d2fe;">
-                <strong style="font-size:12.5px;color:#3730a3;display:block;margin-bottom:4px;">Note from HR</strong>
+            <div class="card-body" style="padding:14px 22px;background:#e8f4f5;border-color:#b8dce0;">
+                <strong style="font-size:12.5px;color:#0f242b;display:block;margin-bottom:4px;">Note from HR</strong>
                 <div style="font-size:13.5px;color:#1e293b;white-space:pre-wrap;">{{ candidate.doc_notes }}</div>
             </div>
         </div>
@@ -857,9 +858,11 @@
                 if (!name) { if (signInput) signInput.focus(); return; }
                 sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
                 sigCtx.fillStyle = "#172554";
-                sigCtx.font = 'italic 58px "Brush Script MT", "Segoe Script", cursive';
+                sigCtx.font = 'italic 140px "Brush Script MT", "Segoe Script", cursive';
+                sigCtx.textAlign = "center";
                 sigCtx.textBaseline = "middle";
-                sigCtx.fillText(name, 28, sigCanvas.height / 2, sigCanvas.width - 56);
+                sigCtx.fillText(name, sigCanvas.width / 2, sigCanvas.height / 2, sigCanvas.width - 40);
+                sigCtx.textAlign = "left";
                 hasSignature = true;
             });
         }
@@ -936,7 +939,40 @@
                 if (!hasSignature) return showAlert(signAlert, "Draw, type ('Use typed name'), or upload your signature before submitting.", "error");
                 if (!consent) return showAlert(signAlert, "Please check the consent box to sign.", "error");
 
-                var sigDataUrl = (sigCanvas && hasSignature) ? sigCanvas.toDataURL("image/png") : "";
+                var sigDataUrl = "";
+                if (sigCanvas && hasSignature) {
+                    sigDataUrl = (function (c) {
+                        try {
+                            var cx = c.getContext("2d");
+                            var imgData = cx.getImageData(0, 0, c.width, c.height);
+                            var d = imgData.data, minX = c.width, minY = c.height, maxX = -1, maxY = -1;
+                            for (var y = 0; y < c.height; y++) {
+                                for (var x = 0; x < c.width; x++) {
+                                    if (d[(y * c.width + x) * 4 + 3] > 10) {
+                                        if (x < minX) minX = x;
+                                        if (x > maxX) maxX = x;
+                                        if (y < minY) minY = y;
+                                        if (y > maxY) maxY = y;
+                                    }
+                                }
+                            }
+                            if (maxX >= minX && maxY >= minY) {
+                                var pad = 12;
+                                minX = Math.max(0, minX - pad);
+                                minY = Math.max(0, minY - pad);
+                                maxX = Math.min(c.width - 1, maxX + pad);
+                                maxY = Math.min(c.height - 1, maxY + pad);
+                                var tw = maxX - minX + 1, th = maxY - minY + 1;
+                                var tmp = document.createElement("canvas");
+                                tmp.width = tw;
+                                tmp.height = th;
+                                tmp.getContext("2d").drawImage(c, minX, minY, tw, th, 0, 0, tw, th);
+                                return tmp.toDataURL("image/png");
+                            }
+                        } catch (e) {}
+                        return c.toDataURL("image/png");
+                    })(sigCanvas);
+                }
                 var devIdVal = deviceIdField ? deviceIdField.value : "";
 
                 signConfirm.disabled = true;

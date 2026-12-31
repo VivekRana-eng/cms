@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import html
+import ipaddress
 import json
 import mimetypes
 import re
 import smtplib
 import time
 import uuid
+import httpx
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from email.message import EmailMessage
@@ -30,6 +32,7 @@ from onboarding_docs import (
     ONBOARDING_DOC_TEMPLATES,
     build_sending_documents,
     get_master_templates_for_ui,
+    upgrade_legacy_doc_body,
 )
 from onboarding_portal import (
     ALLOWED_PORTAL_UPLOAD_EXTS,
@@ -2658,7 +2661,7 @@ def onboarding_doc_view(request: Request, candidate_id: str, doc_key: str) -> Re
 
     doc_title = str(doc.get("title") or doc_key)
     short_title = str(doc.get("short_title") or doc_title)
-    is_letterhead = doc_key in {"offer_letter", "notice", "checklist"}
+    is_letterhead = doc_key in {"offer_letter", "terms", "nda", "notice", "checklist"}
     banner_map = {
         "offer_letter": "STRICTLY PRIVATE AND CONFIDENTIAL",
         "terms": "TERMS OF INTERNSHIP",
@@ -2666,7 +2669,10 @@ def onboarding_doc_view(request: Request, candidate_id: str, doc_key: str) -> Re
         "notice": "NOTICE",
         "checklist": "DOCUMENTS TO BE SUBMITTED BY YOU",
     }
-    parsed_blocks = _parse_doc_blocks_for_print(str(doc.get("body") or ""), doc_title)
+    raw_body, keep_edited = upgrade_legacy_doc_body(
+        doc_key, str(doc.get("body") or ""), str(cand.get("full_name") or "")
+    )
+    parsed_blocks = _parse_doc_blocks_for_print(raw_body, doc_title)
 
     return templates.TemplateResponse(
         request=request,
@@ -2677,7 +2683,7 @@ def onboarding_doc_view(request: Request, candidate_id: str, doc_key: str) -> Re
             "banner_title": banner_map.get(doc_key, doc_title),
             "intern_name": str(cand.get("full_name") or ""),
             "intern_email": str(cand.get("email") or ""),
-            "is_edited": bool(doc.get("edited")),
+            "is_edited": bool(doc.get("edited")) if keep_edited else False,
             "is_letterhead": is_letterhead,
             "parsed_blocks": parsed_blocks,
         },
@@ -2940,7 +2946,7 @@ def onboarding_portal_doc_view(request: Request, token: str, doc_key: str) -> Re
 
     doc_title = str(doc.get("title") or doc_key)
     short_title = str(doc.get("short_title") or doc_title)
-    is_letterhead = doc_key in {"offer_letter", "notice", "checklist"}
+    is_letterhead = doc_key in {"offer_letter", "terms", "nda", "notice", "checklist"}
     banner_map = {
         "offer_letter": "STRICTLY PRIVATE AND CONFIDENTIAL",
         "terms": "TERMS OF INTERNSHIP",
@@ -2948,7 +2954,10 @@ def onboarding_portal_doc_view(request: Request, token: str, doc_key: str) -> Re
         "notice": "NOTICE",
         "checklist": "DOCUMENTS TO BE SUBMITTED BY YOU",
     }
-    parsed_blocks = _parse_doc_blocks_for_print(str(doc.get("body") or ""), doc_title)
+    raw_body, keep_edited = upgrade_legacy_doc_body(
+        doc_key, str(doc.get("body") or ""), str(cand.get("full_name") or "")
+    )
+    parsed_blocks = _parse_doc_blocks_for_print(raw_body, doc_title)
 
     return templates.TemplateResponse(
         request=request,
@@ -2959,7 +2968,7 @@ def onboarding_portal_doc_view(request: Request, token: str, doc_key: str) -> Re
             "banner_title": banner_map.get(doc_key, doc_title),
             "intern_name": str(cand.get("full_name") or ""),
             "intern_email": str(cand.get("email") or ""),
-            "is_edited": bool(doc.get("edited")),
+            "is_edited": bool(doc.get("edited")) if keep_edited else False,
             "is_letterhead": is_letterhead,
             "parsed_blocks": parsed_blocks,
             "signature": sig,
@@ -2986,6 +2995,36 @@ def onboarding_portal_file_view(token: str, stored_name: str) -> Response:
         media_type=mime,
         headers={"Content-Disposition": f'inline; filename="{path.name}"'},
     )
+
+
+async def _capture_signer_audit_network(request: Request) -> tuple[str, str]:
+    """Extract client IP and optional approximate coordinates for signature audit metadata."""
+    forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    raw_ip = forwarded or (request.client.host if request.client else "")
+    raw_ip = raw_ip.strip()
+    if not raw_ip:
+        return "", ""
+    try:
+        parsed_ip = ipaddress.ip_address(raw_ip)
+    except ValueError:
+        return raw_ip[:64], ""
+    if not parsed_ip.is_global:
+        return parsed_ip.compressed, ""
+    try:
+        async with httpx.AsyncClient(timeout=2.5) as client:
+            resp = await client.get(
+                f"https://ipwho.is/{parsed_ip.compressed}",
+                params={"fields": "success,latitude,longitude"},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        lat = float(data["latitude"])
+        lon = float(data["longitude"])
+        if data.get("success") is True and -90 <= lat <= 90 and -180 <= lon <= 180:
+            return parsed_ip.compressed, f"{lat:.6f}, {lon:.6f}"
+    except Exception:
+        pass
+    return parsed_ip.compressed, ""
 
 
 @app.post("/onboarding/portal/{token}/sign/{doc_key}")
@@ -3026,10 +3065,13 @@ async def onboarding_portal_sign_doc(request: Request, token: str, doc_key: str)
 
     signatures = dict(dj.get("signatures") or {}) if isinstance(dj.get("signatures"), dict) else {}
     now_iso = datetime.now(timezone.utc).isoformat()
+    signer_ip, ip_coords = await _capture_signer_audit_network(request)
     signatures[doc_key] = {
         "signed_name": signed_name,
         "signature_data": sig_data[:250000] if sig_data else "",
         "device_id": device_id,
+        "signer_ip": signer_ip,
+        "ip_coordinates": ip_coords,
         "signed_at": now_iso,
         "consent": True,
     }
@@ -3707,7 +3749,7 @@ def offboarding_page(request: Request, q: str = "", status: str = "", view: str 
             selected_candidate_id = candidate_id
 
     base_url = str(request.base_url).rstrip("/")
-    for item in filtered_requests:
+    for item in requests:
         portal = find_offboarding_portal(
             candidate_id=str(item.get("candidate_id") or ""),
             request_id=str(item.get("id") or ""),
@@ -3741,14 +3783,30 @@ def offboarding_page(request: Request, q: str = "", status: str = "", view: str 
 
     counts = {
         "total": len(requests),
+        "awaiting_signing": sum(
+            not _is_offboarded(item) and not (item.get("portal_progress") or {}).get("submitted")
+            for item in requests
+        ),
+        "handover_or_verify": sum(
+            not _is_offboarded(item) and bool((item.get("portal_progress") or {}).get("submitted"))
+            for item in requests
+        ),
         "pending_admin": sum(item.get("status") == "pending_admin" for item in requests),
         "approved": sum(item.get("status") in {"clearance_in_progress", "final_verification"} for item in requests),
         "clearance": sum(item.get("status") == "clearance_in_progress" for item in requests),
         "departments_pending": sum(clearance.get("status") != "complete" for item in requests for clearance in item.get("clearances", [])),
-        "certificates": sum(item.get("status") in {"certificate_awaiting_review", "certificate_correction_requested", "certificate_approved", "certificate_sent", "completed"} for item in requests),
+        "certificates": sum(
+            bool((item.get("portal_progress") or {}).get("certificate_generated"))
+            or item.get("status") in {"certificate_awaiting_review", "certificate_correction_requested", "certificate_approved", "certificate_sent", "completed"}
+            for item in requests
+        ),
         "awaiting_review": sum(item.get("status") == "certificate_awaiting_review" for item in requests),
-        "sent": sum(item.get("status") in {"certificate_sent", "completed"} for item in requests),
-        "completed": len(former_requests),
+        "sent": sum(
+            bool((item.get("portal_progress") or {}).get("certificate_sent"))
+            or item.get("status") in {"certificate_sent", "completed"}
+            for item in requests
+        ),
+        "completed": sum(_is_offboarded(item) for item in requests),
     }
     return _render(request, "offboarding.html", {
         "page_title": "Offboarding",
@@ -5008,10 +5066,13 @@ async def offboarding_portal_sign_doc(
     if sig_data and not sig_data.startswith("data:image/png;base64,"):
         sig_data = ""
     signatures = dict(dj.get("signatures") or {})
+    signer_ip, ip_coords = await _capture_signer_audit_network(request)
     signatures[doc_key] = {
         "signed_name": clean_name[:120],
         "signature_data": sig_data[:250000] if sig_data else "",
         "device_id": (device_id or "").strip()[:64],
+        "signer_ip": signer_ip,
+        "ip_coordinates": ip_coords,
         "signed_at": datetime.now(timezone.utc).isoformat(),
     }
     dj["signatures"] = signatures

@@ -26,19 +26,40 @@
 </div>
 {% endif %}
 
-<!-- Action Bar -->
-<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
+<!-- Header Summary Card (Lifecycle Design) -->
+<style>
+.ob-summary-card{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:18px 20px;margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.ob-summary-stats{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.onboard-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3;white-space:nowrap}
+.onboard-pill:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.onboard-pill.done{background:#dcfce7;color:#166534}
+.onboard-pill.warn{background:#fef3c7;color:#92400e}
+.onboard-pill.danger{background:#fee2e2;color:#b91c1c}
+.onboard-progress{display:inline-block;width:90px;height:7px;border-radius:8px;background:#e2e8f0;overflow:hidden;vertical-align:middle;margin-right:7px}
+.onboard-progress span{display:block;height:100%;background:#3b82f6}
+</style>
+<section class="ob-summary-card">
     <div>
-        <h2 style="margin:0;font-size:18px;font-weight:700;">Intern Onboarding</h2>
-        <p class="text-muted" style="margin:2px 0 0;font-size:13px;">Create a new onboarding kit to send a direct self-service signing link to the intern.</p>
+        <h2 style="margin:0;font-size:18px;font-weight:700;">Employee Onboarding</h2>
+        <p class="text-muted" style="margin:3px 0 0;font-size:13px;">Create a new onboarding kit to send a direct self-service signing link to the employee.</p>
     </div>
-    <button type="button" class="btn btn-primary" data-open-new-onboarding style="padding:10px 18px;">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-        </svg>
-        New Intern Onboarding
-    </button>
-</div>
+    <div class="ob-summary-stats">
+        <span class="onboard-pill warn">{{ processing_candidates | length }} in progress</span>
+        {% if hr_verification_candidates %}
+        <span class="onboard-pill">{{ hr_verification_candidates | length }} awaiting verify</span>
+        {% endif %}
+        <span class="onboard-pill done">{{ active_candidates | length }} active</span>
+        {% if rejected_candidates %}
+        <span class="onboard-pill danger">{{ rejected_candidates | length }} rejected</span>
+        {% endif %}
+        <button type="button" class="btn btn-primary" data-open-new-onboarding style="padding:9px 16px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            New Onboarding
+        </button>
+    </div>
+</section>
 
 <!-- Status Tables -->
 {% macro intern_cell(c, tone='') %}
@@ -71,7 +92,7 @@
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Intern</th>
+                        <th>Employee</th>
                         <th>Admin Feedback</th>
                         <th>Sending Copy</th>
                         <th class="text-right">Actions</th>
@@ -143,7 +164,7 @@
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Intern</th>
+                        <th>Employee</th>
                         <th>Documents (Sending Copy)</th>
                         <th>Status</th>
                         <th class="text-right">Actions</th>
@@ -196,14 +217,14 @@
         <div class="card-header" style="background:#fffbeb;">
             <div>
                 <h2 class="card-title" style="color:#92400e;">Pending HR Verification</h2>
-                <p class="card-subtitle">{{ hr_verification_candidates | length }} intern(s) submitted documents &amp; details — verify to add to Active Interns</p>
+                <p class="card-subtitle">{{ hr_verification_candidates | length }} employee(s) submitted documents &amp; details — verify to add to Active Employees</p>
             </div>
         </div>
         <div class="table-wrap">
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Intern</th>
+                        <th>Employee</th>
                         <th>Submitted</th>
                         <th>Status</th>
                         <th class="text-right">Actions</th>
@@ -241,15 +262,15 @@
     <div class="card">
         <div class="card-header">
             <div>
-                <h2 class="card-title">Processing (Sent to Intern)</h2>
-                <p class="card-subtitle">{{ processing_candidates | length }} waiting for signed documents &amp; intern info</p>
+                <h2 class="card-title">Processing (Sent to Employee)</h2>
+                <p class="card-subtitle">{{ processing_candidates | length }} waiting for signed documents &amp; employee info</p>
             </div>
         </div>
         <div class="table-wrap">
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Intern</th>
+                        <th>Employee</th>
                         <th>Sent Documents</th>
                         <th>Status</th>
                         <th class="text-right">Actions</th>
@@ -274,9 +295,15 @@
                         </td>
                         <td>
                             {% set prog = c.portal_progress or {} %}
-                            <span class="badge badge-draft">
-                                {% if prog.total_docs %}{{ prog.signed_count }}/{{ prog.total_docs }} Signed{% else %}Processing{% endif %}
-                            </span>
+                            {% set pct = ((prog.signed_count or 0) * 100 // prog.total_docs) if prog.total_docs else 0 %}
+                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                                {% if prog.total_docs %}
+                                <span class="onboard-progress"><span style="width:{{ pct }}%"></span></span>
+                                {% endif %}
+                                <span class="badge badge-draft">
+                                    {% if prog.total_docs %}{{ prog.signed_count }}/{{ prog.total_docs }} Signed{% else %}Processing{% endif %}
+                                </span>
+                            </div>
                             {% if prog.uploaded_count %}
                             <div class="text-muted" style="font-size:11.5px;margin-top:3px;">{{ prog.uploaded_count }} doc(s) uploaded</div>
                             {% endif %}
@@ -303,8 +330,8 @@
     <div class="card">
         <div class="card-header">
             <div>
-                <h2 class="card-title">Active Interns</h2>
-                <p class="card-subtitle">{{ active_candidates | length }} {% if active_interns_demo %}sample interns{% else %}completed onboarding{% endif %}</p>
+                <h2 class="card-title">Active Employees</h2>
+                <p class="card-subtitle">{{ active_candidates | length }} {% if active_interns_demo %}sample employees{% else %}completed onboarding{% endif %}</p>
             </div>
             {% if active_interns_demo %}<span class="badge badge-draft">Demo data</span>{% endif %}
         </div>
@@ -313,8 +340,8 @@
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Intern</th>
-                        <th>Internship &amp; Info</th>
+                        <th>Employee</th>
+                        <th>Role &amp; Info</th>
                         <th>Status</th>
                         <th class="text-right">Actions</th>
                     </tr>
@@ -379,8 +406,8 @@
     <div class="modal" style="max-width:860px;width:94%;max-height:90vh;display:flex;flex-direction:column;">
         <div class="modal-header">
             <div>
-                <h3 id="new-onboarding-modal-title" style="margin:0;">New Intern Onboarding Kit</h3>
-                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">A direct onboarding portal link will be created &amp; sent to the intern so they can view, sign all documents, upload required files, and submit details to HR. Editing a document only updates <strong>this intern's sending copy</strong>.</p>
+                <h3 id="new-onboarding-modal-title" style="margin:0;">New Onboarding Kit</h3>
+                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">A direct onboarding portal link will be created &amp; sent to the employee so they can view, sign all documents, upload required files, and submit details to HR. Editing a document only updates <strong>this employee's sending copy</strong>.</p>
             </div>
             <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
         </div>
@@ -388,12 +415,12 @@
             <div class="modal-body" style="overflow-y:auto;">
                 <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:16px;margin-bottom:18px;">
                     <div class="form-group" style="margin-bottom:0;">
-                        <label class="label" for="cand-name">Intern Name</label>
+                        <label class="label" for="cand-name">Employee Name</label>
                         <input id="cand-name" name="full_name" type="text" class="input" placeholder="e.g. Rahul Sharma" required>
                     </div>
                     <div class="form-group" style="margin-bottom:0;">
-                        <label class="label" for="cand-email">Intern Email</label>
-                        <input id="cand-email" name="email" type="email" class="input" placeholder="intern@example.com" required>
+                        <label class="label" for="cand-email">Employee Email</label>
+                        <input id="cand-email" name="email" type="email" class="input" placeholder="employee@example.com" required>
                     </div>
                     <div class="form-group" style="margin-bottom:0;">
                         <label class="label" for="cand-doc">
@@ -408,7 +435,7 @@
                 <div style="margin-bottom:18px;">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
                         <span class="label" style="margin:0;">Documents Included in This Onboarding Kit</span>
-                        <span class="text-muted" style="font-size:12px;">Click <strong>Edit Sending Copy</strong> on any document to customize it for this intern only.</span>
+                        <span class="text-muted" style="font-size:12px;">Click <strong>Edit Sending Copy</strong> on any document to customize it for this employee only.</span>
                     </div>
 
                     <div style="display:flex;flex-direction:column;gap:10px;">
@@ -441,19 +468,6 @@
                             >{{ tmpl.default_body }}</textarea>
                         </div>
                         {% endfor %}
-
-                        <!-- Joining Poster Card -->
-                        <div style="border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                            <label style="display:flex;align-items:center;gap:12px;cursor:pointer;">
-                                <input type="checkbox" name="include_poster" value="1" checked style="width:16px;height:16px;">
-                                <img src="{{ joining_poster_url }}" alt="I am Joining F13 Technologies" style="width:46px;height:46px;object-fit:cover;border-radius:6px;border:1px solid var(--border);">
-                                <span>
-                                    <strong style="display:block;font-size:13.5px;">&ldquo;I am Joining F13 Technologies&rdquo; Poster</strong>
-                                    <span class="text-muted" style="font-size:12px;">Welcome image attached to the intern's onboarding email</span>
-                                </span>
-                            </label>
-                            <a href="{{ joining_poster_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Preview</a>
-                        </div>
                     </div>
                 </div>
 
