@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import date
+import base64
 import html
 from io import BytesIO
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -17,8 +19,11 @@ from reportlab.graphics.barcode.qr import QrCodeWidget
 from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
+from reportlab.platypus import Paragraph
 
 BASE_DIR = Path(__file__).resolve().parent
 LOGO_PATH = BASE_DIR / "static" / "img" / "f13-logo.png"
@@ -307,156 +312,263 @@ def build_completion_certificate(data: dict[str, Any]) -> bytes:
     return _build_completion_certificate_reportlab(data)
 
 
+_CACHED_TEMPLATE_PNGS: list[bytes] | None = None
+
+
+def _load_template_pngs() -> list[bytes]:
+    """Extract embedded seal and signature PNGs from certificate_completion.html."""
+    global _CACHED_TEMPLATE_PNGS
+    if _CACHED_TEMPLATE_PNGS is not None:
+        return _CACHED_TEMPLATE_PNGS
+    result: list[bytes] = []
+    try:
+        if CERTIFICATE_TEMPLATE_PATH.exists():
+            txt = CERTIFICATE_TEMPLATE_PATH.read_text(encoding="utf-8")
+            for b64 in re.findall(r"data:image/png;base64,([A-Za-z0-9+/=]+)", txt):
+                result.append(base64.b64decode(b64))
+    except Exception:
+        result = []
+    _CACHED_TEMPLATE_PNGS = result
+    return result
+
+
 def _build_completion_certificate_reportlab(data: dict[str, Any]) -> bytes:
-    """Fallback ReportLab A4 landscape certificate."""
+    """Pure-Python ReportLab A4 landscape certificate matching the F13 HTML template."""
     width, height = landscape(A4)
-    right_width = 232
-    split_x = width - right_width
     buffer = BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=(width, height), pageCompression=1)
-    pdf.setTitle(f"Internship Completion Certificate - {_clean(data.get('intern_name'))}")
-    pdf.setAuthor("F13 Technologies")
-    pdf.setSubject(f"Certificate {_clean(data.get('reference_id'))}")
-
-    pdf.setFillColor(colors.white)
-    pdf.rect(0, 0, width, height, stroke=0, fill=1)
-    pdf.setStrokeColor(colors.HexColor("#dce6e8"))
-    pdf.setLineWidth(0.8)
-    pdf.rect(1.2, 1.2, width - 2.4, height - 2.4, stroke=1, fill=0)
-
-    # Teal/navy vertical panel on the right
-    strips = 72
-    for i in range(strips):
-        ratio = i / max(1, strips - 1)
-        if ratio < 0.5:
-            color = _blend(PANEL_TOP, PANEL_MID, ratio * 2)
-        else:
-            color = _blend(PANEL_MID, PANEL_BOTTOM, (ratio - 0.5) * 2)
-        y = i * height / strips
-        pdf.setFillColor(color)
-        pdf.rect(split_x, y, right_width + 1, height / strips + 1, stroke=0, fill=1)
-
-    left_x = 42
-    content_width = split_x - left_x - 32
-
-    pdf.setFillColor(TEAL)
-    pdf.setFont("Helvetica-Bold", 24)
-    pdf.drawString(left_x, height - 72, "CERTIFICATE")
-    pdf.setFont("Helvetica", 22)
-    pdf.drawString(left_x, height - 98, "OF COMPLETION")
-
-    pdf.setFillColor(MUTED)
-    pdf.setFont("Helvetica-Bold", 9.5)
-    pdf.drawString(left_x, height - 140, "PROUDLY PRESENTED TO")
-
     intern_name = _clean(data.get("intern_name"), "Intern")
-    name_size = 34
-    while name_size > 22 and pdf.stringWidth(intern_name, "Helvetica-Bold", name_size) > content_width:
-        name_size -= 1
-    pdf.setFillColor(NAVY)
-    pdf.setFont("Helvetica-Bold", name_size)
-    pdf.drawString(left_x, height - 178, intern_name)
-
     position = _clean(data.get("position"), "Intern")
-    department = _clean(data.get("department"), "")
+    reference_id = _clean(data.get("reference_id"), "F13-INT")
     start_date = _date_text(data.get("start_date"))
     completion_date = _date_text(data.get("completion_date"))
+    duration = _clean(data.get("duration")) or _duration(data.get("start_date"), data.get("completion_date")) or "Completed"
+    issue_date_str = _date_text(data.get("issue_date") or date.today().isoformat())
+    verification_url = _clean(data.get("verification_url"), f"https://www.f13.tech/verify/{reference_id}")
 
-    pdf.setFillColor(MUTED)
-    pdf.setFont("Helvetica", 11.5)
-    pdf.drawString(left_x, height - 218, "On Successful Completion of tenure as")
+    pdf.setTitle(f"Internship Completion Certificate - {intern_name}")
+    pdf.setAuthor("F13 Technologies")
+    pdf.setSubject(f"Certificate {reference_id}")
+    pdf.setKeywords("F13-CERT-V2")
 
-    role_size = 24
-    while role_size > 16 and pdf.stringWidth(position, "Helvetica-Bold", role_size) > content_width:
-        role_size -= 1
-    pdf.setFillColor(NAVY)
-    pdf.setFont("Helvetica-Bold", role_size)
-    pdf.drawString(left_x, height - 248, position)
+    ink = colors.HexColor("#13242a")
+    teal = colors.HexColor("#4c979a")
+    mid_teal = colors.HexColor("#31777b")
+    sub = colors.HexColor("#52676d")
+    line_col = colors.HexColor("#d5e4e3")
+    ring_col = colors.HexColor("#edf6f5")
+    body_col = colors.HexColor("#344b51")
+    link_col = colors.HexColor("#286b70")
 
-    certificate_text = (
-        f"This is to certify that {intern_name} has successfully completed an internship "
-        f"at F13 Technologies as a {position}"
-    )
-    if department:
-        certificate_text += f" in the {department} department"
-    certificate_text += (
-        f" from {start_date} to {completion_date}. "
-        "We at F13 Technologies have been delighted to have them as our Intern. "
-        "We thank them for helping us make changes happen and wish them all the best for future endeavours."
-    )
-    y = _draw_wrapped(
-        pdf,
-        certificate_text,
-        left_x,
-        height - 288,
-        content_width - 2,
-        font="Helvetica",
-        size=12,
-        leading=18.5,
-        color=MUTED,
-    )
+    # White background
+    pdf.setFillColor(colors.white)
+    pdf.rect(0, 0, width, height, stroke=0, fill=1)
 
-    duration = _clean(data.get("duration")) or _duration(data.get("start_date"), data.get("completion_date"))
-    if duration:
-        y -= 2
-        pdf.setFillColor(NAVY)
-        pdf.setFont("Helvetica-Bold", 10)
-        pdf.drawString(left_x, y, f"Internship duration: {duration}")
+    # Top-right decorative pale ring
+    pdf.saveState()
+    pdf.setStrokeColor(ring_col)
+    pdf.setLineWidth(17 * mm)
+    pdf.circle(width - 20 * mm, height - 17 * mm, 38.5 * mm, stroke=1, fill=0)
+    pdf.restoreState()
 
-    _draw_seal(pdf, left_x + 48, 76, radius=38)
-    _draw_signature(
-        pdf,
-        split_x - 135,
-        56,
-        _clean(data.get("signatory_name"), "Kartik Kharbanda"),
-        _clean(data.get("signatory_title"), "Co-founder & Director"),
-    )
+    # Left 5mm vertical gradient bar
+    bar_w = 5 * mm
+    strips = 72
+    for i in range(strips):
+        ratio_from_top = i / max(1, strips - 1)
+        if ratio_from_top < 0.57:
+            c = _blend(ink, mid_teal, ratio_from_top / 0.57)
+        else:
+            c = _blend(mid_teal, teal, (ratio_from_top - 0.57) / 0.43)
+        y = height - ((i + 1) * height / strips)
+        pdf.setFillColor(c)
+        pdf.rect(0, y, bar_w, height / strips + 0.8, stroke=0, fill=1)
 
-    # Right teal/navy panel content
-    panel_center = split_x + right_width / 2
+    left_x = 20 * mm
+    right_x = width - 17 * mm
+
+    # Header left
+    pdf.setFillColor(teal)
+    pdf.setFont("Helvetica-Bold", 8.5)
+    pdf.drawString(left_x, height - 16 * mm, "RECOGNITION OF ACHIEVEMENT")
+    pdf.setFillColor(ink)
+    pdf.setFont("Helvetica-Bold", 28)
+    pdf.drawString(left_x, height - 26.5 * mm, "Certificate")
+    pdf.setFillColor(teal)
+    pdf.setFont("Helvetica", 23.5)
+    pdf.drawString(left_x, height - 35.5 * mm, "of Completion")
+
+    # Header right (logo + legal entity)
     if LOGO_PATH.exists():
         pdf.drawImage(
             ImageReader(str(LOGO_PATH)),
-            panel_center - 68,
-            height - 104,
-            width=136,
-            height=58,
+            right_x - 33 * mm,
+            height - 30 * mm,
+            width=33 * mm,
+            height=18 * mm,
+            preserveAspectRatio=True,
+            mask="auto",
+            anchor="e",
+        )
+    pdf.setFillColor(teal)
+    pdf.setFont("Helvetica-Bold", 8.5)
+    pdf.drawRightString(right_x, height - 34.5 * mm, "FXIII ENHANCE PRIVATE LIMITED")
+    pdf.setFillColor(sub)
+    pdf.setFont("Helvetica", 7.2)
+    pdf.drawRightString(right_x, height - 38.8 * mm, "Regd. Add: 47, Rao Harnath Marg, Kapashera, New Delhi-110037")
+    pdf.drawRightString(right_x, height - 42.5 * mm, "CIN: U72900DL2018PTC337917  |  GSTIN: 07AADCF4775B1ZS")
+    pdf.drawRightString(right_x, height - 46.2 * mm, "www.f13.tech  |  info@f13.tech")
+
+    # Recipient block
+    pdf.setFillColor(sub)
+    pdf.setFont("Helvetica-Bold", 7.8)
+    pdf.drawString(left_x, height - 58 * mm, "PROUDLY PRESENTED TO")
+
+    max_w = right_x - left_x
+    name_size = 38.0
+    while name_size > 20 and pdf.stringWidth(intern_name, "Helvetica-Bold", name_size) > max_w:
+        name_size -= 1.0
+    pdf.setFillColor(ink)
+    pdf.setFont("Helvetica-Bold", name_size)
+    pdf.drawString(left_x, height - 71.5 * mm, intern_name)
+
+    role_size = 17.0
+    while role_size > 11 and pdf.stringWidth(position, "Helvetica-Bold", role_size) > max_w:
+        role_size -= 0.5
+    pdf.setFillColor(teal)
+    pdf.setFont("Helvetica-Bold", role_size)
+    pdf.drawString(left_x, height - 80.5 * mm, position)
+
+    # Body paragraph
+    copy_style = ParagraphStyle(
+        "CertCopy",
+        fontName="Helvetica",
+        fontSize=11.5,
+        leading=18.0,
+        textColor=body_col,
+    )
+    copy_html = (
+        f"This is to certify that <b><font color='#13242a'>{html.escape(intern_name)}</font></b> "
+        f"has successfully completed their tenure as <b><font color='#13242a'>{html.escape(position)}</font></b> "
+        f"at F13 Technologies from <b><font color='#13242a'>{html.escape(start_date)}</font></b> "
+        f"to <b><font color='#13242a'>{html.escape(completion_date)}</font></b>. "
+        "We appreciate their contributions and wish them continued success in their journey to greater heights."
+    )
+    para = Paragraph(copy_html, copy_style)
+    _, para_h = para.wrap(245 * mm, 60 * mm)
+    para.drawOn(pdf, left_x, height - 88 * mm - para_h)
+
+    # Authorisation row (seal + 2 signatures)
+    pngs = _load_template_pngs()
+    auth_base_y = 33 * mm
+
+    # Seal on left
+    if len(pngs) >= 1:
+        pdf.drawImage(
+            ImageReader(BytesIO(pngs[0])),
+            left_x + 1.5 * mm,
+            auth_base_y + 4 * mm,
+            width=35 * mm,
+            height=35 * mm,
             preserveAspectRatio=True,
             mask="auto",
             anchor="c",
         )
-    pdf.setFillColor(colors.white)
-    pdf.setFont("Helvetica-Bold", 8.5)
-    pdf.drawCentredString(panel_center, height - 118, "FXIII ENHANCE PRIVATE LIMITED")
+    else:
+        _draw_seal(pdf, left_x + 19 * mm, auth_base_y + 21 * mm, radius=36)
+    pdf.setFillColor(sub)
+    pdf.setFont("Helvetica-Bold", 7.2)
+    pdf.drawCentredString(left_x + 19 * mm, auth_base_y, "COMPANY SEAL")
 
-    reference_id = _clean(data.get("reference_id"), "F13-INT")
-    issue_date_str = _date_text(data.get("issue_date"))
+    # Signatures on right
+    sig2_w = 59 * mm
+    sig1_w = 73 * mm
+    sig_gap = 11 * mm
+    sig2_x = right_x - sig2_w
+    sig1_x = sig2_x - sig_gap - sig1_w
 
-    pdf.setFillColor(colors.white)
-    pdf.setFont("Helvetica", 9)
-    pdf.drawCentredString(panel_center, height - 246, "SCAN TO VALIDATE")
+    # Signatory 1: Amanpreet Singh
+    if len(pngs) >= 2:
+        pdf.drawImage(
+            ImageReader(BytesIO(pngs[1])),
+            sig1_x + 1.5 * mm,
+            auth_base_y + 11.5 * mm,
+            width=70 * mm,
+            height=24 * mm,
+            preserveAspectRatio=True,
+            mask="auto",
+            anchor="s",
+        )
+    pdf.setStrokeColor(line_col)
+    pdf.setLineWidth(0.85)
+    pdf.line(sig1_x, auth_base_y + 9.5 * mm, sig1_x + sig1_w, auth_base_y + 9.5 * mm)
+    pdf.setFillColor(ink)
+    pdf.setFont("Helvetica-Bold", 10.3)
+    pdf.drawCentredString(sig1_x + sig1_w / 2, auth_base_y + 4.5 * mm, "Amanpreet Singh")
+    pdf.setFillColor(sub)
+    pdf.setFont("Helvetica", 8.5)
+    pdf.drawCentredString(sig1_x + sig1_w / 2, auth_base_y + 0.5 * mm, "Founder & Director")
 
-    qr_size = 112
-    qr_x = panel_center - qr_size / 2
-    qr_y = height - 366
-    pdf.setFillColor(colors.white)
-    pdf.roundRect(qr_x - 6, qr_y - 6, qr_size + 12, qr_size + 12, 4, stroke=0, fill=1)
-    qr_payload = f"F13 Technologies | {reference_id} | {intern_name} | {position} | {issue_date_str}"
-    qr_widget = QrCodeWidget(qr_payload, barFillColor=PANEL_MID, barBorder=0)
-    bounds = qr_widget.getBounds()
-    w = bounds[2] - bounds[0]
-    h = bounds[3] - bounds[1]
-    d = Drawing(qr_size, qr_size, transform=[qr_size / w, 0, 0, qr_size / h, 0, 0])
-    d.add(qr_widget)
-    renderPDF.draw(d, pdf, qr_x, qr_y)
+    # Signatory 2: Kartik Kharbanda
+    if len(pngs) >= 3:
+        pdf.drawImage(
+            ImageReader(BytesIO(pngs[2])),
+            sig2_x + 2.5 * mm,
+            auth_base_y + 11.5 * mm,
+            width=54 * mm,
+            height=21 * mm,
+            preserveAspectRatio=True,
+            mask="auto",
+            anchor="s",
+        )
+    pdf.setStrokeColor(line_col)
+    pdf.setLineWidth(0.85)
+    pdf.line(sig2_x, auth_base_y + 9.5 * mm, sig2_x + sig2_w, auth_base_y + 9.5 * mm)
+    pdf.setFillColor(ink)
+    pdf.setFont("Helvetica-Bold", 10.3)
+    pdf.drawCentredString(sig2_x + sig2_w / 2, auth_base_y + 4.5 * mm, "Kartik Kharbanda")
+    pdf.setFillColor(sub)
+    pdf.setFont("Helvetica", 8.5)
+    pdf.drawCentredString(sig2_x + sig2_w / 2, auth_base_y + 0.5 * mm, "Co-Founder & Director")
 
-    pdf.setFillColor(colors.white)
-    pdf.setFont("Helvetica", 10.5)
-    pdf.drawCentredString(panel_center, qr_y - 28, f"Cert no: {reference_id}")
-    pdf.setFont("Helvetica-Bold", 15)
-    pdf.drawCentredString(panel_center, qr_y - 54, issue_date_str)
-    pdf.setFont("Helvetica", 12)
-    pdf.drawCentredString(panel_center, 40, "New Delhi - IN")
+    # Footer
+    footer_line_y = 26 * mm
+    pdf.setStrokeColor(line_col)
+    pdf.setLineWidth(1.0)
+    pdf.line(left_x, footer_line_y, right_x, footer_line_y)
+
+    pdf.setFillColor(teal)
+    pdf.setFont("Helvetica-Bold", 7.5)
+    pdf.drawString(left_x, footer_line_y - 5.2 * mm, "PERIOD OF ASSOCIATION")
+    pdf.setFillColor(ink)
+    pdf.setFont("Helvetica-Bold", 11.5)
+    pdf.drawString(left_x, footer_line_y - 10.2 * mm, f"{start_date} \u2014 {completion_date}")
+    pdf.setFillColor(sub)
+    pdf.setFont("Helvetica", 8.5)
+    pdf.drawString(left_x, footer_line_y - 14.5 * mm, f"Total duration: {duration}")
+
+    pdf.setFillColor(teal)
+    pdf.setFont("Helvetica-Bold", 7.5)
+    pdf.drawRightString(right_x, footer_line_y - 5.2 * mm, "CERTIFICATE ID")
+    pdf.setFillColor(ink)
+    pdf.setFont("Helvetica-Bold", 10)
+    pdf.drawRightString(right_x, footer_line_y - 9.8 * mm, reference_id)
+
+    pdf.setFillColor(link_col)
+    pdf.setFont("Helvetica", 7.5)
+    pdf.drawRightString(right_x, footer_line_y - 13.8 * mm, verification_url)
+    url_w = pdf.stringWidth(verification_url, "Helvetica", 7.5)
+    pdf.setStrokeColor(teal)
+    pdf.setLineWidth(0.55)
+    pdf.line(right_x - url_w, footer_line_y - 14.4 * mm, right_x, footer_line_y - 14.4 * mm)
+
+    pdf.setFillColor(sub)
+    pdf.setFont("Helvetica", 7.2)
+    pdf.drawRightString(
+        right_x,
+        footer_line_y - 18.0 * mm,
+        f"Verify certificate online  \u00b7  Issued {issue_date_str}  \u00b7  New Delhi, India",
+    )
 
     pdf.save()
     return buffer.getvalue()

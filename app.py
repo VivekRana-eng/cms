@@ -5133,7 +5133,7 @@ def verify_certificate_download(certificate_id: str) -> Response:
         if str(info.get("reference_id") or "").strip().upper() == target:
             tok = str(item.get("portal_token") or "")
             pdf_bytes = load_offboarding_certificate_pdf(tok) if tok else None
-            if not pdf_bytes or b"ReportLab" in pdf_bytes:
+            if not pdf_bytes or (b"ReportLab" in pdf_bytes and b"F13-CERT-V2" not in pdf_bytes):
                 regenerated = build_completion_certificate(info)
                 if regenerated:
                     pdf_bytes = regenerated
@@ -5173,7 +5173,7 @@ async def offboarding_send_portal_certificate(request: Request, request_id: str)
     token = str(portal_state["portal_token"])
     cert_info = portal_state.get("certificate_info") or {}
     pdf_bytes = load_offboarding_certificate_pdf(token)
-    if (not pdf_bytes or b"ReportLab" in pdf_bytes) and cert_info:
+    if (not pdf_bytes or (b"ReportLab" in pdf_bytes and b"F13-CERT-V2" not in pdf_bytes)) and cert_info:
         regenerated = build_completion_certificate(cert_info)
         if regenerated:
             pdf_bytes = regenerated
@@ -5213,26 +5213,6 @@ async def offboarding_send_portal_certificate(request: Request, request_id: str)
         "People & Culture Team\n"
         "F13 Technologies"
     )
-    html_body = templates.get_template("email_certificate_completion.html").render(
-        first_name=first_name,
-        full_name=intern_name,
-        role=role_name,
-        certificate_id=ref,
-        period=period_str,
-        issue_date=issue_str,
-        verification_url=verify_url,
-        download_url=download_url,
-    )
-    msg.add_alternative(html_body, subtype="html")
-    html_part = msg.get_payload()[1]
-    logo_path = STATIC_DIR / "img" / "f13-logo.png"
-    if logo_path.exists():
-        html_part.add_related(
-            logo_path.read_bytes(),
-            maintype="image",
-            subtype="png",
-            cid="f13-brand-logo",
-        )
     preview_png = render_certificate_preview_png(
         {
             "intern_name": intern_name,
@@ -5244,6 +5224,27 @@ async def offboarding_send_portal_certificate(request: Request, request_id: str)
             "verification_url": verify_url,
         }
     )
+    html_body = templates.get_template("email_certificate_completion.html").render(
+        first_name=first_name,
+        full_name=intern_name,
+        role=role_name,
+        certificate_id=ref,
+        period=period_str,
+        issue_date=issue_str,
+        verification_url=verify_url,
+        download_url=download_url,
+        has_preview_png=bool(preview_png),
+    )
+    msg.add_alternative(html_body, subtype="html")
+    html_part = msg.get_payload()[1]
+    logo_path = STATIC_DIR / "img" / "f13-logo.png"
+    if logo_path.exists():
+        html_part.add_related(
+            logo_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid="f13-brand-logo",
+        )
     if preview_png:
         html_part.add_related(
             preview_png,

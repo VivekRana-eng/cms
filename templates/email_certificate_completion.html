@@ -36,7 +36,44 @@
 <p style="margin:0 auto 18px;color:#52696b;font-size:16px;line-height:25px;max-width:520px;">Congratulations on completing your tenure as <strong style="color:#0f242b;">{{role}}</strong> at F13 Technologies. Your official Certificate of Completion is attached to this email as a PDF.</p>
 </td></tr>
 <tr><td class="pad" align="center" style="padding:6px 32px 20px;">
+{% if has_preview_png %}
 <img src="cid:f13-certificate-preview" width="580" alt="Certificate of Completion - {{ full_name }}" style="display:block;width:100%;max-width:580px;height:auto;margin:0 auto;border:1px solid #dbe9e7;border-radius:12px;">
+{% else %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;width:100%;margin:0 auto;background:#ffffff;border:1px solid #d5e4e3;border-left:5px solid #31777b;border-radius:12px;overflow:hidden;text-align:left;">
+<tr><td style="padding:22px 24px 18px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td valign="top" style="padding-right:12px;">
+      <p style="margin:0 0 4px;font-size:10px;letter-spacing:1.2px;font-weight:700;color:#4c979a;text-transform:uppercase;">Recognition of Achievement</p>
+      <p style="margin:0;font-size:22px;line-height:26px;font-weight:700;color:#13242a;">Certificate</p>
+      <p style="margin:0;font-size:18px;line-height:22px;color:#4c979a;">of Completion</p>
+    </td>
+    <td align="right" valign="top">
+      <img src="cid:f13-brand-logo" width="84" alt="F13 Technologies" style="display:block;width:84px;height:auto;margin:0 0 4px auto;">
+      <p style="margin:0;font-size:9px;font-weight:700;color:#4c979a;letter-spacing:0.4px;">FXIII ENHANCE PRIVATE LIMITED</p>
+    </td>
+  </tr>
+  </table>
+  <p style="margin:18px 0 4px;font-size:10px;letter-spacing:1px;font-weight:700;color:#52676d;text-transform:uppercase;">Proudly Presented To</p>
+  <p style="margin:0 0 4px;font-size:28px;line-height:32px;font-weight:700;color:#13242a;">{{ full_name }}</p>
+  <p style="margin:0 0 12px;font-size:14px;font-weight:600;color:#4c979a;">{{ role }}</p>
+  <p style="margin:0 0 18px;font-size:13px;line-height:20px;color:#344b51;">This is to certify that <strong style="color:#13242a;">{{ full_name }}</strong> has successfully completed their tenure as <strong style="color:#13242a;">{{ role }}</strong> at F13 Technologies ({{ period }}).</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #d5e4e3;padding-top:12px;">
+  <tr>
+    <td valign="top" style="padding-top:10px;">
+      <p style="margin:0 0 2px;font-size:9px;font-weight:700;letter-spacing:0.6px;color:#4c979a;text-transform:uppercase;">Period of Association</p>
+      <p style="margin:0;font-size:12px;font-weight:700;color:#13242a;">{{ period }}</p>
+    </td>
+    <td align="right" valign="top" style="padding-top:10px;">
+      <p style="margin:0 0 2px;font-size:9px;font-weight:700;letter-spacing:0.6px;color:#4c979a;text-transform:uppercase;">Certificate ID</p>
+      <p style="margin:0;font-size:12px;font-weight:700;color:#13242a;">{{ certificate_id }}</p>
+      <p style="margin:2px 0 0;font-size:10px;color:#52676d;">Issued {{ issue_date }}</p>
+    </td>
+  </tr>
+  </table>
+</td></tr>
+</table>
+{% endif %}
 </td></tr>
 <tr><td class="pad" align="center" style="padding:6px 38px 28px;">
 <p style="margin:0 0 18px;color:#52696b;font-size:15px;line-height:24px;max-width:500px;">We thank you for your contributions and wish you continued success in your journey to greater heights.</p>
