@@ -85,41 +85,87 @@ def sanitize_upload_filename(filename: str) -> tuple[str, str]:
     return stored_name, display_name
 
 
-def save_portal_state(token: str, candidate: dict[str, Any]) -> None:
+def _storage_client() -> Any:
     try:
-        path = _state_path(token)
-        if path is None:
-            return
-        docs_json = candidate.get("documents_json") if isinstance(candidate.get("documents_json"), dict) else {}
-        record = {
-            "id": str(candidate.get("id") or ""),
-            "full_name": str(candidate.get("full_name") or ""),
-            "email": str(candidate.get("email") or ""),
-            "status": str(candidate.get("status") or "processing"),
-            "doc_notes": str(candidate.get("doc_notes") or ""),
-            "sent_doc_name": str(candidate.get("sent_doc_name") or ""),
-            "sent_doc_url": str(candidate.get("sent_doc_url") or ""),
-            "intern_info": str(candidate.get("intern_info") or ""),
-            "added_by": str(candidate.get("added_by") or ""),
-            "documents_json": docs_json,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        }
-        tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(record, indent=2), encoding="utf-8")
-        tmp.replace(path)
-    except OSError:
+        from config import settings
+        if not settings.is_configured:
+            return None
+        from supabase import create_client
+        key = settings.supabase_service_role_key or settings.supabase_key
+        return create_client(settings.supabase_url, key)
+    except Exception:
+        return None
+
+
+def save_portal_state(token: str, candidate: dict[str, Any], *, storage_client: Any = None) -> None:
+    safe = _safe_token(token)
+    if not safe:
         return
+    docs_json = candidate.get("documents_json") if isinstance(candidate.get("documents_json"), dict) else {}
+    record = {
+        "id": str(candidate.get("id") or ""),
+        "full_name": str(candidate.get("full_name") or ""),
+        "email": str(candidate.get("email") or ""),
+        "status": str(candidate.get("status") or "processing"),
+        "doc_notes": str(candidate.get("doc_notes") or ""),
+        "sent_doc_name": str(candidate.get("sent_doc_name") or ""),
+        "sent_doc_url": str(candidate.get("sent_doc_url") or ""),
+        "intern_info": str(candidate.get("intern_info") or ""),
+        "added_by": str(candidate.get("added_by") or ""),
+        "documents_json": docs_json,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        path = _state_path(safe)
+        if path is not None:
+            tmp = path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(record, indent=2), encoding="utf-8")
+            tmp.replace(path)
+    except OSError:
+        pass
+    try:
+        from config import settings
+        client = storage_client or _storage_client()
+        if client is not None:
+            client.storage.from_(settings.storage_bucket).upload(
+                f"onboarding-portals/{safe}.json",
+                json.dumps(record).encode("utf-8"),
+                {"content-type": "application/json", "upsert": "true"},
+            )
+    except Exception:
+        pass
 
 
 def load_portal_state(token: str) -> dict[str, Any] | None:
-    try:
-        path = _state_path(token)
-        if path is None or not path.exists():
-            return None
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else None
-    except (OSError, ValueError):
+    safe = _safe_token(token)
+    if not safe:
         return None
+    try:
+        path = _state_path(safe)
+        if path is not None and path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+    except (OSError, ValueError):
+        pass
+    try:
+        from config import settings
+        client = _storage_client()
+        if client is not None:
+            raw = client.storage.from_(settings.storage_bucket).download(f"onboarding-portals/{safe}.json")
+            if raw:
+                data = json.loads(raw.decode("utf-8"))
+                if isinstance(data, dict):
+                    try:
+                        path = _state_path(safe)
+                        if path is not None:
+                            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+                    except OSError:
+                        pass
+                    return data
+    except Exception:
+        pass
+    return None
 
 
 def delete_portal_state(token: str) -> None:

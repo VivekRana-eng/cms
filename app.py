@@ -3061,7 +3061,7 @@ async def onboarding_create_submit(
             added_by=session.email,
             status="processing",
         )
-        save_portal_state(portal_token, created)
+        save_portal_state(portal_token, created, storage_client=getattr(repo, "client", None))
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
             "/onboarding", str(exc), "error", session=session, refreshed=refreshed
@@ -3154,7 +3154,7 @@ async def onboarding_send_portal_link(request: Request, candidate_id: str) -> Re
         updated.setdefault("email", cand.get("email", ""))
         updated.setdefault("doc_notes", cand.get("doc_notes", ""))
         updated.setdefault("added_by", cand.get("added_by", ""))
-        save_portal_state(token, updated)
+        save_portal_state(token, updated, storage_client=getattr(repo, "client", None))
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
             "/onboarding", str(exc), "error", session=session, refreshed=refreshed
@@ -3572,7 +3572,7 @@ async def onboarding_verify_and_activate(request: Request, candidate_id: str) ->
             updated.setdefault("intern_info", cand.get("intern_info", ""))
             updated["status"] = "active"
             updated["documents_json"] = dj
-            save_portal_state(tok, updated)
+            save_portal_state(tok, updated, storage_client=getattr(repo, "client", None))
     except (CMSValidationError, CMSDatabaseError) as exc:
         return _redirect_with_flash(
             "/onboarding", str(exc), "error", session=session, refreshed=refreshed
