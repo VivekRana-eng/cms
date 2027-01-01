@@ -6,118 +6,251 @@
     <title>Sign In · {{ app_name }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="icon" type="image/png" href="/static/img/f13-logo.png">
-    <link rel="stylesheet" href="/static/css/style.css?v=4">
+    <link rel="stylesheet" href="/static/css/style.css?v=11">
 </head>
 <body class="auth-page">
-    <div class="auth-card">
-        <div class="auth-brand">
-            <img class="auth-logo" src="/static/img/f13-logo.png" alt="F13 Technologies">
-        </div>
+    <div class="auth-showcase-grid" aria-hidden="true"></div>
+    <div class="auth-orb auth-orb-1" aria-hidden="true"></div>
+    <div class="auth-orb auth-orb-2" aria-hidden="true"></div>
 
-        <h1>Sign In</h1>
+    <main class="auth-split">
+        <!-- Left Column: NEXUS Showcase Panel -->
+        <aside class="auth-showcase" aria-label="NEXUS Platform Overview">
+            <div class="auth-showcase-card" id="nexus-showcase-card">
+                <div class="auth-showcase-top">
+                    <span class="auth-nexus-badge">
+                        <span class="auth-nexus-pulse" aria-hidden="true"></span>
+                        F13 Technologies · Workspace
+                    </span>
+                    <span class="auth-version-tag">CMS v2.0</span>
+                </div>
 
-        {% if not is_configured %}
-        <div class="alert alert-warning" role="alert">
-            <span>
-                <strong>Setup required:</strong> Copy <code>.env.example</code> to <code>.env</code> and set
-                <code>SUPABASE_URL</code> and <code>SUPABASE_KEY</code>, then restart the server.
-            </span>
-        </div>
-        {% endif %}
+                <!-- Interactive Visual Stage -->
+                <div class="auth-visual-stage" aria-hidden="true">
+                    <div class="nexus-orbit">
+                        <div class="nexus-ring nexus-ring-outer"></div>
+                        <div class="nexus-ring nexus-ring-inner"></div>
+                        <div class="nexus-core">
+                            <img src="/static/img/f13-logo.png" alt="F13 Technologies" class="nexus-core-logo" style="width:54px;height:auto;max-width:100%;display:block;object-fit:contain;">
+                        </div>
+                    </div>
 
-        {% if flash %}
-        <div class="alert alert-{{ flash.category }}" role="status">
-            <span>{{ flash.message }}</span>
-        </div>
-        {% endif %}
+                    <div class="auth-float-chip auth-float-chip-1">
+                        <div class="auth-chip-icon">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                                <rect x="14" y="14" width="7" height="7" rx="1"/>
+                                <rect x="3" y="14" width="7" height="7" rx="1"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="auth-chip-label">Content Engine</div>
+                            <div class="auth-chip-value">Live Sync</div>
+                        </div>
+                    </div>
 
-        {% if error %}
-        <div class="alert alert-error" role="alert">
-            <span>{{ error }}</span>
-        </div>
-        {% endif %}
+                    <div class="auth-float-chip auth-float-chip-2">
+                        <div class="auth-chip-icon">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                                <circle cx="9" cy="7" r="4"/>
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="auth-chip-label">Team Workflows</div>
+                            <div class="auth-chip-value">Automated</div>
+                        </div>
+                    </div>
 
-        <form action="/login" method="post" novalidate>
-            <div class="form-group">
-                <label class="label" for="email">Email address</label>
-                <input
-                    class="input"
-                    type="email"
-                    id="email"
-                    name="email"
-                    value="{{ email }}"
-                    placeholder="admin@yourdomain.com"
-                    autocomplete="email"
-                    required
-                    autofocus
-                >
-            </div>
+                    <div class="auth-float-chip auth-float-chip-3">
+                        <div class="auth-chip-icon">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                                <polyline points="9 12 11 14 15 10"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="auth-chip-label">Access Control</div>
+                            <div class="auth-chip-value">Verified</div>
+                        </div>
+                    </div>
+                </div>
 
-            <div class="form-group">
-                <label class="label" for="password">Password</label>
-                <div class="password-field">
-                    <input
-                        class="input"
-                        type="password"
-                        id="password"
-                        name="password"
-                        placeholder="Enter your password"
-                        autocomplete="current-password"
-                        required
-                    >
-                    <button
-                        type="button"
-                        class="password-toggle"
-                        id="toggle-password"
-                        aria-label="Show password"
-                        aria-pressed="false"
-                    >
-                        <svg id="eye-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                            <circle cx="12" cy="12" r="3"/>
-                        </svg>
-                        <svg id="eye-off-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
-                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
-                            <line x1="1" y1="1" x2="23" y2="23"/>
-                        </svg>
-                    </button>
+                <!-- NEXUS Brand -->
+                <div class="auth-nexus-brand" style="margin-bottom: 0;">
+                    <h2 class="auth-nexus-title">NEXUS</h2>
+                    <p class="auth-nexus-tagline">-where possibilities become progress</p>
                 </div>
             </div>
+        </aside>
 
-            <button type="submit" class="btn btn-primary w-full mt-4" style="padding:10px 16px;">
-                Sign In to Dashboard
-            </button>
-        </form>
-        <p style="margin:20px 0 0;padding-top:12px;border-top:1px solid var(--border);text-align:center;font-size:10.5px;color:var(--text-muted);display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;">
-            <span>©F13 Technologies | All Rights Reserved | Developed with ❤️ in</span>
-            <svg viewBox="0 0 24 16" width="16" height="11" aria-label="India" role="img" style="display:inline-block;vertical-align:middle;border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,0.12);">
-                <rect width="24" height="5.33" y="0" fill="#FF9933"/>
-                <rect width="24" height="5.34" y="5.33" fill="#FFFFFF"/>
-                <rect width="24" height="5.33" y="10.67" fill="#138808"/>
-                <circle cx="12" cy="8" r="2" fill="none" stroke="#000080" stroke-width="0.6"/>
-                <circle cx="12" cy="8" r="0.45" fill="#000080"/>
-            </svg>
-        </p>
-    </div>
+        <!-- Right Column: Sign In Form -->
+        <section class="auth-form-panel" aria-label="Sign In Form">
+            <div class="auth-form-inner">
+                <div class="auth-brand">
+                    <img class="auth-logo" src="/static/img/f13-logo.png" alt="F13 Technologies">
+                    <span class="auth-brand-pill">
+                        <span class="auth-brand-pill-dot" aria-hidden="true"></span>
+                        CMS Portal
+                    </span>
+                </div>
+
+                <h1 class="auth-heading">Welcome Back !</h1>
+                <p class="auth-subtitle">Please enter your details to access your workspace.</p>
+
+                {% if not is_configured %}
+                <div class="alert alert-warning" role="alert">
+                    <span>
+                        <strong>Setup required:</strong> Copy <code>.env.example</code> to <code>.env</code> and set
+                        <code>SUPABASE_URL</code> and <code>SUPABASE_KEY</code>, then restart the server.
+                    </span>
+                </div>
+                {% endif %}
+
+                {% if flash %}
+                <div class="alert alert-{{ flash.category }}" role="status">
+                    <span>{{ flash.message }}</span>
+                </div>
+                {% endif %}
+
+                {% if error %}
+                <div class="alert alert-error" role="alert">
+                    <span>{{ error }}</span>
+                </div>
+                {% endif %}
+
+                <form action="/login" method="post" novalidate>
+                    <div class="form-group">
+                        <label class="label" for="email">Email address</label>
+                        <input
+                            class="input"
+                            type="email"
+                            id="email"
+                            name="email"
+                            value="{{ email }}"
+                            placeholder="admin@yourdomain.com"
+                            autocomplete="email"
+                            required
+                            autofocus
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label class="label" for="password">Password</label>
+                        <div class="password-field">
+                            <input
+                                class="input"
+                                type="password"
+                                id="password"
+                                name="password"
+                                placeholder="Enter your password"
+                                autocomplete="current-password"
+                                required
+                            >
+                            <button
+                                type="button"
+                                class="password-toggle"
+                                id="toggle-password"
+                                aria-label="Show password"
+                                aria-pressed="false"
+                            >
+                                <svg id="eye-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+                                <svg id="eye-off-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                                    <line x1="1" y1="1" x2="23" y2="23"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="auth-options-row">
+                        <label class="auth-remember" for="remember-email">
+                            <input type="checkbox" id="remember-email">
+                            <span>Remember email</span>
+                        </label>
+                        <span class="auth-security-badge">
+                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                            </svg>
+                            Encrypted Session
+                        </span>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary auth-submit-btn">
+                        <span>Sign In to Dashboard</span>
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="5" y1="12" x2="19" y2="12"/>
+                            <polyline points="12 5 19 12 12 19"/>
+                        </svg>
+                    </button>
+                </form>
+            </div>
+
+            <footer class="auth-footer">
+                <span>©F13 Technologies | All Rights Reserved | Developed with ❤️ in</span>
+                <svg viewBox="0 0 24 16" width="16" height="11" aria-label="India" role="img" style="display:inline-block;vertical-align:middle;border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,0.12);">
+                    <rect width="24" height="5.33" y="0" fill="#FF9933"/>
+                    <rect width="24" height="5.34" y="5.33" fill="#FFFFFF"/>
+                    <rect width="24" height="5.33" y="10.67" fill="#138808"/>
+                    <circle cx="12" cy="8" r="2" fill="none" stroke="#000080" stroke-width="0.6"/>
+                    <circle cx="12" cy="8" r="0.45" fill="#000080"/>
+                </svg>
+            </footer>
+        </section>
+    </main>
+
     <script>
         (function () {
+            // Password visibility toggle
             var toggle = document.getElementById("toggle-password");
-            var input = document.getElementById("password");
+            var passwordInput = document.getElementById("password");
             var eye = document.getElementById("eye-icon");
             var eyeOff = document.getElementById("eye-off-icon");
-            if (!toggle || !input) return;
-            toggle.addEventListener("click", function () {
-                var show = input.type === "password";
-                input.type = show ? "text" : "password";
-                toggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
-                toggle.setAttribute("aria-pressed", show ? "true" : "false");
-                if (eye && eyeOff) {
-                    eye.style.display = show ? "none" : "block";
-                    eyeOff.style.display = show ? "block" : "none";
-                }
-            });
+            if (toggle && passwordInput) {
+                toggle.addEventListener("click", function () {
+                    var show = passwordInput.type === "password";
+                    passwordInput.type = show ? "text" : "password";
+                    toggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+                    toggle.setAttribute("aria-pressed", show ? "true" : "false");
+                    if (eye && eyeOff) {
+                        eye.style.display = show ? "none" : "block";
+                        eyeOff.style.display = show ? "block" : "none";
+                    }
+                });
+            }
+
+            // Remember email convenience
+            var emailInput = document.getElementById("email");
+            var rememberBox = document.getElementById("remember-email");
+            var form = document.querySelector("form[action='/login']");
+            if (emailInput && rememberBox) {
+                try {
+                    var savedEmail = localStorage.getItem("nexus_remembered_email");
+                    if (savedEmail && !emailInput.value) {
+                        emailInput.value = savedEmail;
+                        rememberBox.checked = true;
+                    }
+                    if (form) {
+                        form.addEventListener("submit", function () {
+                            if (rememberBox.checked && emailInput.value.trim()) {
+                                localStorage.setItem("nexus_remembered_email", emailInput.value.trim());
+                            } else {
+                                localStorage.removeItem("nexus_remembered_email");
+                            }
+                        });
+                    }
+                } catch (e) { /* ignore storage errors */ }
+            }
+
         })();
     </script>
 </body>
