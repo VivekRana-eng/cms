@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% if cert_info %}Verified Certificate {{ cert_info.reference_id }}{% else %}Certificate Verification{% endif %} · F13 Technologies</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/png" href="/static/img/f13-logo.png">
+    <style>
+        :root {
+            --bg: #eef5f6;
+            --surface: #ffffff;
+            --subtle: #f6fafb;
+            --border: #d7e5e7;
+            --text: #0f242b;
+            --muted: #5a727a;
+            --primary: #179a9d;
+            --primary-dark: #0f766e;
+            --primary-hover: #127d80;
+            --primary-soft: #e6f6f6;
+            --success-bg: #ecfdf5;
+            --success-border: #a7f3d0;
+            --success-text: #065f46;
+            --danger-bg: #fef2f2;
+            --danger-border: #fecaca;
+            --danger-text: #991b1b;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background:
+                radial-gradient(ellipse 70% 50% at 15% 10%, rgba(23, 154, 157, 0.14), transparent 65%),
+                radial-gradient(ellipse 65% 50% at 88% 90%, rgba(15, 118, 110, 0.12), transparent 65%),
+                var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 32px 16px 48px;
+        }
+        .wrap {
+            width: 100%;
+            max-width: 620px;
+            display: grid;
+            gap: 18px;
+        }
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 0 4px;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .brand img {
+            height: 34px;
+            width: auto;
+            display: block;
+        }
+        .brand-divider {
+            width: 1px;
+            height: 22px;
+            background: var(--border);
+        }
+        .brand-sub {
+            font-size: 11.5px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--primary-dark);
+        }
+        .step-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--muted);
+            box-shadow: 0 2px 6px rgba(15, 36, 43, 0.04);
+        }
+        .step-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--primary);
+        }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            box-shadow:
+                0 20px 50px rgba(15, 36, 43, 0.08),
+                0 2px 8px rgba(15, 36, 43, 0.04);
+            overflow: hidden;
+        }
+        .card-accent {
+            height: 5px;
+            background: linear-gradient(90deg, var(--primary-dark), var(--primary), #4ecdc4);
+        }
+        .card-accent.error {
+            background: linear-gradient(90deg, #dc2626, #f87171);
+        }
+        .search-body {
+            padding: 32px 28px 28px;
+        }
+        .icon-box {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: var(--primary-soft);
+            color: var(--primary-dark);
+            display: grid;
+            place-items: center;
+            margin-bottom: 16px;
+        }
+        .icon-box.success {
+            background: var(--success-bg);
+            color: var(--success-text);
+        }
+        .icon-box.error {
+            background: var(--danger-bg);
+            color: var(--danger-text);
+        }
+        .search-body h1 {
+            margin: 0 0 8px;
+            font-size: 23px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+        .search-body p {
+            margin: 0 0 22px;
+            font-size: 14px;
+            line-height: 1.55;
+            color: var(--muted);
+        }
+        .search-form {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .input-wrap {
+            position: relative;
+            flex: 1;
+            min-width: 220px;
+        }
+        .input-wrap svg {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--muted);
+            pointer-events: none;
+        }
+        .search-input {
+            width: 100%;
+            height: 48px;
+            padding: 0 14px 0 42px;
+            border: 1.5px solid var(--border);
+            border-radius: 12px;
+            background: var(--subtle);
+            font-size: 14.5px;
+            font-weight: 600;
+            font-family: "JetBrains Mono", ui-monospace, monospace;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text);
+            outline: none;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+        }
+        .search-input:focus {
+            background: #ffffff;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 4px rgba(23, 154, 157, 0.15);
+        }
+        .hint-row {
+            margin-top: 14px;
+            font-size: 12.5px;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .hint-row code {
+            font-family: "JetBrains Mono", ui-monospace, monospace;
+            font-size: 12px;
+            background: var(--subtle);
+            border: 1px solid var(--border);
+            padding: 2px 7px;
+            border-radius: 6px;
+            color: var(--text);
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            height: 48px;
+            padding: 0 20px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            border: 1px solid transparent;
+            cursor: pointer;
+            text-decoration: none;
+            transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn:active { transform: translateY(1px); }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+            color: #ffffff;
+            box-shadow: 0 6px 16px rgba(23, 154, 157, 0.25);
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #0d655e, var(--primary-hover));
+            box-shadow: 0 8px 20px rgba(23, 154, 157, 0.32);
+        }
+        .btn-outline {
+            background: #ffffff;
+            border-color: var(--border);
+            color: var(--text);
+        }
+        .btn-outline:hover { background: var(--subtle); }
+        .result-body {
+            padding: 28px;
+        }
+        .verified-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 13px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            background: var(--success-bg);
+            border: 1px solid var(--success-border);
+            color: var(--success-text);
+            margin-bottom: 18px;
+        }
+        .holder-head {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 22px;
+        }
+        .holder-avatar {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+            color: #ffffff;
+            font-size: 20px;
+            font-weight: 800;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            text-transform: uppercase;
+        }
+        .holder-name {
+            margin: 0 0 3px;
+            font-size: 23px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+        .holder-role {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--primary-dark);
+        }
+        .details-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+        .detail-item {
+            min-width: 0;
+            padding: 13px 15px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--subtle);
+        }
+        .detail-label {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--muted);
+            margin-bottom: 4px;
+        }
+        .detail-value {
+            font-size: 14px;
+            font-weight: 650;
+            color: var(--text);
+            word-break: break-word;
+        }
+        .detail-value.mono {
+            font-family: "JetBrains Mono", ui-monospace, monospace;
+            font-size: 13.5px;
+        }
+        .actions {
+            margin-top: 22px;
+            padding-top: 18px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .error-body {
+            padding: 32px 28px;
+            text-align: center;
+        }
+        .error-body .icon-box {
+            margin: 0 auto 14px;
+        }
+        .error-body h2 {
+            margin: 0 0 8px;
+            font-size: 21px;
+            font-weight: 800;
+        }
+        .error-body p {
+            margin: 0 0 22px;
+            font-size: 14px;
+            color: var(--muted);
+            line-height: 1.55;
+        }
+        .footer {
+            text-align: center;
+            font-size: 12px;
+            color: var(--muted);
+        }
+        @media (max-width: 540px) {
+            .details-grid { grid-template-columns: 1fr; }
+            .search-body, .result-body, .error-body { padding: 22px 18px; }
+            .actions .btn { width: 100%; }
+            .search-form .btn { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <main class="wrap">
+        <div class="topbar">
+            <div class="brand">
+                <img src="/static/img/f13-logo.png" alt="F13 Technologies">
+                <span class="brand-divider"></span>
+                <span class="brand-sub">Verification Portal</span>
+            </div>
+            <span class="step-pill">
+                <span class="step-dot"></span>
+                {% if step == 1 %}Step 1 of 2 · Enter ID{% else %}Step 2 of 2 · Verification Result{% endif %}
+            </span>
+        </div>
+
+        {% if step == 1 %}
+        <section class="card">
+            <div class="card-accent"></div>
+            <div class="search-body">
+                <div class="icon-box" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                        <polyline points="9 12 11 14 15 10"/>
+                    </svg>
+                </div>
+                <h1>Verify an F13 Certificate</h1>
+                <p>Enter the Certificate ID printed on the document to check its authenticity and view the holder's verified details.</p>
+                <form class="search-form" id="verify-search-form" method="get" action="/verify">
+                    <div class="input-wrap">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        </svg>
+                        <input
+                            class="search-input"
+                            id="verify-id-input"
+                            name="id"
+                            value="{{ searched_id }}"
+                            placeholder="F13-YYYY-XXXXXXXX"
+                            autocomplete="off"
+                            autofocus
+                            required
+                        >
+                    </div>
+                    <button type="submit" class="btn btn-primary">Verify Certificate</button>
+                </form>
+            </div>
+        </section>
+        {% elif cert_info %}
+        <section class="card">
+            <div class="card-accent"></div>
+            <div class="result-body">
+                <span class="verified-bar">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12"/>
+                    </svg>
+                    Verified F13 Technologies Certificate
+                </span>
+
+                <div class="holder-head">
+                    <div class="holder-avatar" aria-hidden="true">{{ (cert_info.intern_name or 'F')[:1] }}</div>
+                    <div>
+                        <h2 class="holder-name">{{ cert_info.intern_name }}</h2>
+                        <p class="holder-role">{{ cert_info.position or 'Intern' }}</p>
+                    </div>
+                </div>
+
+                <div class="details-grid">
+                    <div class="detail-item">
+                        <div class="detail-label">Certificate ID</div>
+                        <div class="detail-value mono">{{ cert_info.reference_id }}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Role / Designation</div>
+                        <div class="detail-value">{{ cert_info.position or 'Intern' }}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Start Date</div>
+                        <div class="detail-value">{{ cert_info.start_date or '—' }}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Completion Date</div>
+                        <div class="detail-value">{{ cert_info.completion_date or '—' }}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Issue Date</div>
+                        <div class="detail-value">{{ cert_info.issue_date or '—' }}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Issuing Entity</div>
+                        <div class="detail-value">FXIII Enhance Private Limited</div>
+                    </div>
+                </div>
+
+                <div class="actions">
+                    <a href="/verify" class="btn btn-outline">Verify Another Certificate</a>
+                    <a href="{{ download_url }}" class="btn btn-primary">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        Download Certificate PDF
+                    </a>
+                </div>
+            </div>
+        </section>
+        {% else %}
+        <section class="card">
+            <div class="card-accent error"></div>
+            <div class="error-body">
+                <div class="icon-box error" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
+                    </svg>
+                </div>
+                <h2>No ID Found</h2>
+                <p>
+                    No verified F13 Technologies certificate matched ID <code>{{ searched_id }}</code>.<br>
+                    Please check the Certificate ID and try again.
+                </p>
+                <a href="/verify" class="btn btn-primary">Try Another ID</a>
+            </div>
+        </section>
+        {% endif %}
+
+        <footer class="footer">
+            F13 Technologies &bull; FXIII Enhance Private Limited &bull; New Delhi, India
+        </footer>
+    </main>
+
+    <script>
+        (function () {
+            var form = document.getElementById("verify-search-form");
+            var input = document.getElementById("verify-id-input");
+            if (form && input) {
+                form.addEventListener("submit", function (e) {
+                    var val = input.value.trim().toUpperCase();
+                    if (!val) {
+                        e.preventDefault();
+                        input.focus();
+                        return;
+                    }
+                    input.value = val;
+                });
+            }
+        })();
+    </script>
+</body>
+</html>

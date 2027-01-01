@@ -5016,6 +5016,7 @@ async def offboarding_verify_and_generate_certificate(
     }
     pdf_bytes = build_completion_certificate(cert_data)
     save_offboarding_certificate_pdf(token, pdf_bytes)
+    _save_cert_metadata_to_storage(repo, reference_id, cert_data)
 
     portal_state["full_name"] = candidate_name
     portal_state["hr_verified"] = True
@@ -5170,40 +5171,52 @@ def _resolve_certificate_for_public(certificate_id: str, c: str = "") -> tuple[d
     return cert_info, pdf_bytes
 
 
-@app.get("/verify/{certificate_id}", response_class=HTMLResponse)
-def verify_certificate_page(certificate_id: str, c: str = "") -> HTMLResponse:
-    """Public verification endpoint for F13 completion certificates."""
-    target = certificate_id.strip().upper()
-    cert_info, _ = _resolve_certificate_for_public(target, c)
-    if not cert_info:
-        return HTMLResponse(
-            f"""<!doctype html><html><head><meta charset="utf-8"><title>Certificate Verification | F13 Technologies</title>
-            <style>body{{font-family:Helvetica,Arial,sans-serif;background:#f4f8f8;color:#13242a;display:flex;justify-content:center;padding:48px 16px}}
-            .card{{max-width:520px;width:100%;background:#fff;border:1px solid #d5e4e3;border-radius:16px;padding:32px;text-align:center;box-shadow:0 12px 32px rgba(19,36,42,.08)}}</style></head>
-            <body><div class="card"><h2 style="margin:0 0 8px">Certificate Not Found</h2>
-            <p style="color:#52676d;margin:0">No verified F13 Technologies certificate matched ID <strong>{html.escape(target)}</strong>.</p></div></body></html>""",
-            status_code=404,
+@app.get("/verify", response_class=HTMLResponse)
+def verify_certificate_portal(request: Request, id: str = "") -> Response:
+    """Public Certificate Verification Portal (Step 1: enter ID, Step 2: show result)."""
+    clean_id = (id or "").strip().upper()
+    if not clean_id:
+        return templates.TemplateResponse(
+            request=request,
+            name="verify_certificate.html",
+            context={
+                "step": 1,
+                "searched_id": "",
+                "cert_info": None,
+                "download_url": "",
+            },
         )
-    name = html.escape(str(cert_info.get("intern_name") or ""))
-    role_name = html.escape(str(cert_info.get("position") or ""))
-    start_s = html.escape(str(cert_info.get("start_date") or ""))
-    end_s = html.escape(str(cert_info.get("completion_date") or ""))
-    issued_s = html.escape(str(cert_info.get("issue_date") or ""))
-    ref_s = html.escape(str(cert_info.get("reference_id") or target))
-    return HTMLResponse(
-        f"""<!doctype html><html><head><meta charset="utf-8"><title>Verified Certificate {ref_s} | F13 Technologies</title>
-        <style>body{{font-family:Helvetica,Arial,sans-serif;background:#eef6f5;color:#13242a;display:flex;justify-content:center;padding:48px 16px}}
-        .card{{max-width:560px;width:100%;background:#fff;border:1px solid #d5e4e3;border-top:5px solid #4c979a;border-radius:16px;padding:32px;box-shadow:0 12px 32px rgba(19,36,42,.08)}}
-        .badge{{display:inline-block;background:#dcfce7;color:#166534;font-weight:700;font-size:12px;padding:4px 10px;border-radius:999px;margin-bottom:14px}}
-        .row{{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eef6f5;font-size:14px}}
-        .lbl{{color:#52676d}}.val{{font-weight:700;text-align:right}}</style></head>
-        <body><div class="card"><span class="badge">VERIFIED F13 TECHNOLOGIES CERTIFICATE</span>
-        <h2 style="margin:0 0 6px">{name}</h2><p style="margin:0 0 20px;color:#4c979a;font-weight:600">{role_name}</p>
-        <div class="row"><span class="lbl">Certificate ID</span><span class="val">{ref_s}</span></div>
-        <div class="row"><span class="lbl">Period of Association</span><span class="val">{start_s} to {end_s}</span></div>
-        <div class="row"><span class="lbl">Issue Date</span><span class="val">{issued_s}</span></div>
-        <div class="row" style="border-bottom:none"><span class="lbl">Issuing Entity</span><span class="val">FXIII Enhance Private Limited</span></div>
-        </div></body></html>"""
+    cert_info, _ = _resolve_certificate_for_public(clean_id)
+    download_url = ""
+    if cert_info:
+        ref = str(cert_info.get("reference_id") or clean_id)
+        tok = _encode_cert_token(cert_info)
+        download_url = f"/verify/{quote(ref)}/download?c={quote(tok)}"
+    return templates.TemplateResponse(
+        request=request,
+        name="verify_certificate.html",
+        context={
+            "step": 2,
+            "searched_id": clean_id,
+            "cert_info": cert_info,
+            "download_url": download_url,
+        },
+        status_code=200 if cert_info else 404,
+    )
+
+
+@app.get("/verify/{certificate_id}", response_class=HTMLResponse)
+def verify_certificate_page(request: Request, certificate_id: str, c: str = "") -> HTMLResponse:
+    """Open the Certificate Verification Portal at Step 1 (enter Certificate ID)."""
+    return templates.TemplateResponse(
+        request=request,
+        name="verify_certificate.html",
+        context={
+            "step": 1,
+            "searched_id": "",
+            "cert_info": None,
+            "download_url": "",
+        },
     )
 
 
