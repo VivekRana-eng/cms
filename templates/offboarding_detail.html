@@ -313,6 +313,21 @@
 .offdetail-audit { padding:14px 18px;margin-top:16px; }.offdetail-audit summary { cursor:pointer;font-weight:650; }
 @media (max-width:1100px) { .offdetail-grid { grid-template-columns:1fr; } }
 @media (max-width:700px) { .offdetail-task-fields { grid-template-columns:1fr 1fr; }.offdetail-task-fields input:nth-of-type(2) { grid-column:1/-1; }.offdetail-header { align-items:flex-start;flex-direction:column; }.offdetail-edit-facts,.offdetail-facts { grid-template-columns:1fr; }.offdetail-facts .wide { grid-column:auto; } }
+[data-theme="dark"] .offdetail-facts strong { color: var(--text-primary); }
+[data-theme="dark"] .offdetail-facts span,
+[data-theme="dark"] .offdetail-id,
+[data-theme="dark"] .offdetail-history span,
+[data-theme="dark"] .offdetail-cert-review p { color: var(--text-muted); }
+[data-theme="dark"] .offdetail-history p { color: var(--text-secondary); }
+[data-theme="dark"] .offdetail-department,
+[data-theme="dark"] .offdetail-check,
+[data-theme="dark"] .offdetail-history > div,
+[data-theme="dark"] .offdetail-history > a { border-color: var(--border); }
+[data-theme="dark"] .offdetail-dept-head,
+[data-theme="dark"] .offdetail-cert-review { background: var(--bg-subtle); border-color: var(--border); }
+[data-theme="dark"] .offdetail-callout { background: var(--success-bg); border-color: var(--success-border); color: var(--text-primary); }
+[data-theme="dark"] .offdetail-callout p { color: var(--success); }
+[data-theme="dark"] .offdetail-stage i { background: var(--border-strong); }
 </style>
 {% else %}<div class="empty-state"><h2>Offboarding record unavailable</h2></div>{% endif %}
 <script>

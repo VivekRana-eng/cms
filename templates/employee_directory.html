@@ -59,6 +59,72 @@
 .offboarding-step.current{color:#a87929;font-weight:700}.offboarding-step.current .step-dot{background:#fff0cf;color:#a87929;border:1px solid #e8c77f}
 @media(max-width:650px){.offboarding-steps{grid-template-columns:1fr;gap:10px}.offboarding-step{flex-direction:row;text-align:left}.offboarding-step:before{display:none}}
 
+[data-theme="dark"] .group-search-input,
+[data-theme="dark"] .group-icon-btn {
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+    color: var(--text-secondary);
+}
+[data-theme="dark"] .group-icon-btn:hover,
+[data-theme="dark"] .group-icon-btn.active {
+    background: var(--bg-sidebar-hover, rgba(78, 205, 196, 0.08));
+    border-color: var(--primary);
+    color: #8ee0e6;
+}
+[data-theme="dark"] .group-filter-popover,
+[data-theme="dark"] .offboarding-timeline {
+    background: var(--bg-surface);
+    border-color: var(--border);
+}
+[data-theme="dark"] .filter-col,
+[data-theme="dark"] .india-state,
+[data-theme="dark"] #indiaEmployeeMap {
+    background: var(--bg-subtle);
+    border-color: var(--border);
+}
+[data-theme="dark"] .filter-col-title,
+[data-theme="dark"] .filter-popover-head strong,
+[data-theme="dark"] .gender-empty strong {
+    color: var(--text-primary);
+}
+[data-theme="dark"] .filter-option:hover,
+[data-theme="dark"] .state-employee-link:hover,
+[data-theme="dark"] .state-employee-link:focus,
+[data-theme="dark"] .india-state:hover,
+[data-theme="dark"] .india-state.selected {
+    background: var(--bg-sidebar-hover, rgba(78, 205, 196, 0.08));
+    border-color: var(--primary);
+}
+[data-theme="dark"] .directory-avatar {
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+}
+[data-theme="dark"] .directory-status {
+    background: var(--success-bg);
+    color: var(--success);
+}
+[data-theme="dark"] .directory-status.exit {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+}
+[data-theme="dark"] .directory-status.pending {
+    background: var(--warning-bg);
+    color: var(--warning);
+}
+[data-theme="dark"] .employee-detail-row td {
+    background: var(--bg-app);
+}
+[data-theme="dark"] .employee-row-highlight {
+    background: var(--bg-sidebar-hover, rgba(78, 205, 196, 0.12)) !important;
+}
+[data-theme="dark"] .counter-meter {
+    background: var(--bg-subtle);
+}
+[data-theme="dark"] .offboard-form input {
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
 </style>
 <div class="directory-wrap">
  <div class="directory-head" style="align-items:center;"><div><h1 class="directory-title">Employee Directory</h1><p class="directory-muted">Search and manage employee records across their employment lifecycle.</p></div><div style="display:flex;align-items:center;gap:10px;"><span class="live-pill" title="Auto-refreshes every 30s"><span class="live-dot"></span>Live Directory</span><button type="button" class="btn btn-secondary" onclick="window.location.reload()">Refresh</button></div></div>

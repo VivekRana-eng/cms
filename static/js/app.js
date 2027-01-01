@@ -822,6 +822,7 @@
     syncIcons();
     if (btn) {
         btn.addEventListener("click", () => {
+            document.documentElement.classList.add("theme-transition");
             const isDark = document.documentElement.getAttribute("data-theme") === "dark";
             if (isDark) {
                 document.documentElement.removeAttribute("data-theme");
@@ -831,6 +832,9 @@
                 try { localStorage.setItem("f13_theme", "dark"); } catch (e) {}
             }
             syncIcons();
+            window.setTimeout(() => {
+                document.documentElement.classList.remove("theme-transition");
+            }, 300);
         });
     }
 })();

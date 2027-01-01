@@ -157,6 +157,6 @@ def build_offboarding_documents(profile: dict[str, Any]) -> dict[str, Any]:
     return {
         "items": items,
         "signatures": {},
-        "checklist_confirmed": list(range(len(EXIT_CHECKLIST_ITEMS))),
+        "checklist_confirmed": [],
         "details": values,
     }

@@ -23,7 +23,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+from itsdangerous import BadSignature, SignatureExpired, URLSafeSerializer, URLSafeTimedSerializer
 
 from config import settings
 from gmail_service import build_gmail_compose_url
@@ -5082,16 +5082,99 @@ def offboarding_portal_certificate_file(request: Request, request_id: str, mode:
     )
 
 
-@app.get("/verify/{certificate_id}", response_class=HTMLResponse)
-def verify_certificate_page(certificate_id: str) -> HTMLResponse:
-    """Public verification endpoint for F13 completion certificates."""
+def _cert_token_serializer() -> URLSafeSerializer:
+    return URLSafeSerializer(settings.session_secret, salt="f13-cert-v1")
+
+
+def _encode_cert_token(cert_info: dict[str, Any]) -> str:
+    payload = {
+        "intern_name": str(cert_info.get("intern_name") or ""),
+        "position": str(cert_info.get("position") or ""),
+        "start_date": str(cert_info.get("start_date") or ""),
+        "completion_date": str(cert_info.get("completion_date") or ""),
+        "reference_id": str(cert_info.get("reference_id") or ""),
+        "issue_date": str(cert_info.get("issue_date") or ""),
+    }
+    return _cert_token_serializer().dumps(payload)
+
+
+def _decode_cert_token(token_str: str, expected_ref: str) -> dict[str, Any] | None:
+    raw = (token_str or "").strip()
+    if not raw:
+        return None
+    try:
+        data = _cert_token_serializer().loads(raw)
+    except BadSignature:
+        return None
+    if not isinstance(data, dict):
+        return None
+    ref = str(data.get("reference_id") or "").strip().upper()
+    if expected_ref and ref != expected_ref:
+        return None
+    return data
+
+
+def _save_cert_metadata_to_storage(repo: Any, ref: str, cert_info: dict[str, Any]) -> None:
+    """Persist certificate metadata JSON in Supabase Storage so public links survive ephemeral /tmp resets."""
+    clean_ref = (ref or "").strip().upper()
+    if not clean_ref or not repo:
+        return
+    try:
+        storage_path = f"offboarding-certificates/{clean_ref}.json"
+        body = json.dumps(cert_info).encode("utf-8")
+        repo.client.storage.from_(settings.storage_bucket).upload(
+            storage_path,
+            body,
+            {"content-type": "application/json", "upsert": "true"},
+        )
+    except Exception:
+        pass
+
+
+def _load_cert_metadata_from_storage(ref: str) -> dict[str, Any] | None:
+    clean_ref = (ref or "").strip().upper()
+    if not clean_ref or not settings.is_configured:
+        return None
+    try:
+        from supabase import create_client
+        client = create_client(settings.supabase_url, settings.supabase_key)
+        raw = client.storage.from_(settings.storage_bucket).download(f"offboarding-certificates/{clean_ref}.json")
+        if raw:
+            data = json.loads(raw.decode("utf-8"))
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return None
+
+
+def _resolve_certificate_for_public(certificate_id: str, c: str = "") -> tuple[dict[str, Any] | None, bytes | None]:
     target = certificate_id.strip().upper()
-    cert_info: dict[str, Any] | None = None
     for item in list_all_offboarding_portals():
         info = item.get("certificate_info") or {}
         if str(info.get("reference_id") or "").strip().upper() == target:
-            cert_info = info
-            break
+            tok = str(item.get("portal_token") or "")
+            pdf_bytes = load_offboarding_certificate_pdf(tok) if tok else None
+            if not pdf_bytes or (b"ReportLab" in pdf_bytes and b"F13-CERT-V2" not in pdf_bytes):
+                regenerated = build_completion_certificate(info)
+                if regenerated:
+                    pdf_bytes = regenerated
+                    if tok:
+                        save_offboarding_certificate_pdf(tok, pdf_bytes)
+            return info, pdf_bytes
+
+    cert_info = _decode_cert_token(c, target) or _load_cert_metadata_from_storage(target)
+    if not cert_info:
+        return None, None
+    pdf_bytes = build_completion_certificate(cert_info)
+    return cert_info, pdf_bytes
+
+
+@app.get("/verify/{certificate_id}", response_class=HTMLResponse)
+def verify_certificate_page(certificate_id: str, c: str = "") -> HTMLResponse:
+    """Public verification endpoint for F13 completion certificates."""
+    target = certificate_id.strip().upper()
+    cert_info, _ = _resolve_certificate_for_public(target, c)
     if not cert_info:
         return HTMLResponse(
             f"""<!doctype html><html><head><meta charset="utf-8"><title>Certificate Verification | F13 Technologies</title>
@@ -5125,30 +5208,20 @@ def verify_certificate_page(certificate_id: str) -> HTMLResponse:
 
 
 @app.get("/verify/{certificate_id}/download")
-def verify_certificate_download(certificate_id: str) -> Response:
+def verify_certificate_download(certificate_id: str, c: str = "") -> Response:
     """Public download endpoint for an issued F13 completion certificate PDF."""
     target = certificate_id.strip().upper()
-    for item in list_all_offboarding_portals():
-        info = item.get("certificate_info") or {}
-        if str(info.get("reference_id") or "").strip().upper() == target:
-            tok = str(item.get("portal_token") or "")
-            pdf_bytes = load_offboarding_certificate_pdf(tok) if tok else None
-            if not pdf_bytes or (b"ReportLab" in pdf_bytes and b"F13-CERT-V2" not in pdf_bytes):
-                regenerated = build_completion_certificate(info)
-                if regenerated:
-                    pdf_bytes = regenerated
-                    if tok:
-                        save_offboarding_certificate_pdf(tok, pdf_bytes)
-            if pdf_bytes:
-                ref = str(info.get("reference_id") or target)
-                return Response(
-                    content=pdf_bytes,
-                    media_type="application/pdf",
-                    headers={
-                        "Content-Disposition": f'attachment; filename="F13-Certificate-{ref}.pdf"',
-                        "Cache-Control": "no-store, max-age=0",
-                    },
-                )
+    info, pdf_bytes = _resolve_certificate_for_public(target, c)
+    if info and pdf_bytes:
+        ref = str(info.get("reference_id") or target)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="F13-Certificate-{ref}.pdf"',
+                "Cache-Control": "no-store, max-age=0",
+            },
+        )
     raise HTTPException(status_code=404, detail="Certificate PDF not found.")
 
 
@@ -5200,13 +5273,23 @@ async def offboarding_send_portal_certificate(request: Request, request_id: str)
     end_raw = str(cert_info.get("completion_date") or (record or {}).get("last_working_day") or "").strip()
     period_str = f"{start_raw} to {end_raw}" if start_raw and end_raw else (end_raw or start_raw or "Completed")
     issue_str = str(cert_info.get("issue_date") or date.today().isoformat()).strip()
+    cert_payload = {
+        "intern_name": intern_name,
+        "position": role_name,
+        "start_date": start_raw,
+        "completion_date": end_raw,
+        "reference_id": ref,
+        "issue_date": issue_str,
+    }
+    _save_cert_metadata_to_storage(repo, ref, cert_payload)
+    cert_token = _encode_cert_token(cert_payload)
     verify_url = str(cert_info.get("verification_url") or f"{str(request.base_url).rstrip('/')}/verify/{ref}").strip()
-    download_url = f"{str(request.base_url).rstrip('/')}/verify/{ref}/download"
+    download_url = f"{str(request.base_url).rstrip('/')}/verify/{ref}/download?c={quote(cert_token)}"
 
     msg.set_content(
         f"Dear {first_name},\n\n"
         f"Congratulations on completing your tenure as {role_name} at F13 Technologies!\n\n"
-        f"Please find your official Certificate of Completion (Cert No: {ref}) attached to this email.\n\n"
+        f"Your official Certificate of Completion (Cert No: {ref}) is ready.\n\n"
         f"Download certificate: {download_url}\n\n"
         "We thank you for your contributions and wish you all the best in your future endeavours.\n\n"
         "Warm regards,\n"
@@ -5252,12 +5335,6 @@ async def offboarding_send_portal_certificate(request: Request, request_id: str)
             subtype="png",
             cid="f13-certificate-preview",
         )
-    msg.add_attachment(
-        pdf_bytes,
-        maintype="application",
-        subtype="pdf",
-        filename=f"F13-Certificate-{ref}.pdf",
-    )
     try:
         if settings.smtp_port == 465:
             with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15) as server:
@@ -5306,7 +5383,7 @@ def offboarding_portal_page(request: Request, token: str) -> Response:
             "signatures": dj.get("signatures") or {},
             "details": dj.get("details") or {},
             "checklist_items": EXIT_CHECKLIST_ITEMS,
-            "checklist_confirmed": dj.get("checklist_confirmed") if isinstance(dj.get("checklist_confirmed"), list) else list(range(len(EXIT_CHECKLIST_ITEMS))),
+            "checklist_confirmed": dj.get("checklist_confirmed") if isinstance(dj.get("checklist_confirmed"), list) else [],
             "progress": get_offboarding_portal_progress(state),
             "gmail_sender_email": settings.gmail_sender_email,
             "flash_msg": (request.query_params.get("msg") or "").strip(),
@@ -5355,6 +5432,12 @@ async def offboarding_portal_sign_doc(
     signed_name: str = Form(""),
     signature_data: str = Form(""),
     device_id: str = Form(""),
+    draft_full_name: str = Form(""),
+    draft_phone: str = Form(""),
+    draft_dob: str = Form(""),
+    draft_address: str = Form(""),
+    draft_checklist: str = Form(""),
+    draft_present: str = Form(""),
 ) -> RedirectResponse:
     state = load_offboarding_portal_state(token)
     if not state:
@@ -5371,6 +5454,33 @@ async def offboarding_portal_sign_doc(
     sig_data = (signature_data or "").strip()
     if sig_data and not sig_data.startswith("data:image/png;base64,"):
         sig_data = ""
+
+    # Preserve Step 1 declaration details & exit checklist across document signing reloads
+    if draft_present == "1":
+        existing_details = dj.get("details") if isinstance(dj.get("details"), dict) else {}
+        cand_name = (draft_full_name or "").strip() or str(existing_details.get("full_name") or state.get("full_name") or "")
+        if cand_name:
+            state["full_name"] = cand_name
+        confirmed_indices: list[int] = []
+        for raw_idx in (draft_checklist or "").split(","):
+            raw_idx = raw_idx.strip()
+            if raw_idx.isdigit():
+                idx = int(raw_idx)
+                if 0 <= idx < len(EXIT_CHECKLIST_ITEMS) and idx not in confirmed_indices:
+                    confirmed_indices.append(idx)
+        dj["checklist_confirmed"] = confirmed_indices
+        refresh_offboarding_docs_with_details(
+            dj,
+            {
+                "full_name": cand_name,
+                "parent_name": str(existing_details.get("parent_name") or ""),
+                "phone": (draft_phone or "").strip(),
+                "dob": (draft_dob or "").strip(),
+                "address": (draft_address or "").strip(),
+                "signed_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            },
+        )
+
     signatures = dict(dj.get("signatures") or {})
     signer_ip, ip_coords = await _capture_signer_audit_network(request)
     signatures[doc_key] = {
@@ -5479,6 +5589,11 @@ async def offboarding_portal_submit(request: Request, token: str) -> RedirectRes
             status_code=303,
         )
     confirmed = [idx for idx in range(len(EXIT_CHECKLIST_ITEMS)) if form.get(f"checklist_{idx}")]
+    if len(confirmed) < len(EXIT_CHECKLIST_ITEMS):
+        return RedirectResponse(
+            url=f"/offboarding/portal/{token}?msg=Please+confirm+all+exit+checklist+items+before+submitting&cat=error",
+            status_code=303,
+        )
     dj["checklist_confirmed"] = confirmed
     state["full_name"] = candidate_name
     refresh_offboarding_docs_with_details(
@@ -5502,10 +5617,6 @@ async def offboarding_portal_submit(request: Request, token: str) -> RedirectRes
         f"Offboarding Documents Signed — {state.get('full_name', 'Intern')}",
         f"{state.get('full_name', 'An intern')} ({state.get('email', '')}) has signed and submitted all 4 offboarding documents.\n"
         f"Contact: {phone}\nAddress: {address}\nDOB: {dob}",
-    )
-    _send_offboarding_submitted_email(
-        state.get("email", ""),
-        state.get("full_name", ""),
     )
     return RedirectResponse(url=f"/offboarding/portal/{token}", status_code=303)
 

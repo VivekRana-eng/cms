@@ -110,7 +110,7 @@
                         <td>
                             <div style="display:flex;flex-wrap:wrap;gap:4px;">
                                 {% for dk, dv in doc_items.items() %}
-                                <a href="/onboarding/{{ c.id }}/doc/{{ dk }}" target="_blank" class="badge {% if dv.edited %}badge-info-blue{% else %}badge-category{% endif %}" style="text-decoration:none;">
+                                <a href="/onboarding/{{ c.id }}/doc/{{ dk }}" target="_blank" class="badge badge-category" style="text-decoration:none;">
                                     {{ dv.short_title or dk }}{% if dv.edited %} (edited){% endif %}
                                 </a>
                                 {% endfor %}
@@ -179,7 +179,7 @@
                         <td>
                             <div style="display:flex;flex-wrap:wrap;gap:4px;">
                                 {% for dk, dv in doc_items.items() %}
-                                <a href="/onboarding/{{ c.id }}/doc/{{ dk }}" target="_blank" class="badge {% if dv.edited %}badge-info-blue{% else %}badge-category{% endif %}" style="text-decoration:none;">
+                                <a href="/onboarding/{{ c.id }}/doc/{{ dk }}" target="_blank" class="badge badge-category" style="text-decoration:none;">
                                     {{ dv.short_title or dk }}{% if dv.edited %} *{% endif %}
                                 </a>
                                 {% endfor %}
@@ -285,7 +285,7 @@
                         <td>
                             <div style="display:flex;flex-wrap:wrap;gap:4px;">
                                 {% for dk, dv in doc_items.items() %}
-                                <a href="/onboarding/{{ c.id }}/doc/{{ dk }}" target="_blank" class="badge {% if dv.edited %}badge-info-blue{% else %}badge-category{% endif %}" style="text-decoration:none;">
+                                <a href="/onboarding/{{ c.id }}/doc/{{ dk }}" target="_blank" class="badge badge-category" style="text-decoration:none;">
                                     {{ dv.short_title or dk }}{% if dv.edited %} *{% endif %}
                                 </a>
                                 {% endfor %}
@@ -718,10 +718,10 @@
                 <span class="ai-avatar" id="ai-avatar" aria-hidden="true">I</span>
                 <div style="min-width:0;">
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                        <h3 id="active-intern-title" style="margin:0;font-size:18px;font-weight:700;color:#172033;">Candidate Information</h3>
+                        <h3 id="active-intern-title" class="ai-modal-title" style="margin:0;font-size:18px;font-weight:700;">Candidate Information</h3>
                         <span class="badge badge-published">Active</span>
                     </div>
-                    <p id="ai-role-sub" style="margin:2px 0 0;font-size:12.5px;color:#475569;display:none;"></p>
+                    <p id="ai-role-sub" class="ai-role-sub" style="margin:2px 0 0;font-size:12.5px;display:none;"></p>
                     <p class="post-slug" id="ai-email-sub" style="margin:2px 0 0;"></p>
                 </div>
             </div>
@@ -782,6 +782,15 @@
                 <div><label class="label" for="edit-active-joining-date">Joining date</label><input class="input" id="edit-active-joining-date" name="joining_date" type="date"></div>
                 <div><label class="label" for="edit-active-city">City</label><input class="input" id="edit-active-city"></div>
                 <div><label class="label" for="edit-active-state">State</label><input class="input" id="edit-active-state"></div>
+                <div><label class="label" for="edit-active-district">District</label><input class="input" id="edit-active-district"></div>
+                <div><label class="label" for="edit-active-pin">PIN</label><input class="input" id="edit-active-pin"></div>
+                <div><label class="label" for="edit-active-category">Category</label><input class="input" id="edit-active-category"></div>
+                <div><label class="label" for="edit-active-college">College</label><input class="input" id="edit-active-college"></div>
+                <div><label class="label" for="edit-active-course">Course</label><input class="input" id="edit-active-course"></div>
+                <div><label class="label" for="edit-active-skills">Skills</label><input class="input" id="edit-active-skills"></div>
+                <div style="grid-column:1/-1;"><label class="label" for="edit-active-emergency">Emergency Contact</label><input class="input" id="edit-active-emergency"></div>
+                <div style="grid-column:1/-1;"><label class="label" for="edit-active-address">Address</label><input class="input" id="edit-active-address"></div>
+                <div style="grid-column:1/-1;"><label class="label" for="edit-active-certifications">Certifications</label><input class="input" id="edit-active-certifications"></div>
             </div>
             <div><label class="label" for="edit-active-notes">Additional notes</label><textarea class="textarea" id="edit-active-notes" name="intern_notes" rows="2" maxlength="4000" placeholder="Optional HR notes..."></textarea></div>
         </div>
@@ -825,6 +834,14 @@
 .usm-dropzone:hover {
     border-color: #2563eb;
     background: #f0f6ff;
+}
+[data-theme="dark"] .usm-dropzone {
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+}
+[data-theme="dark"] .usm-dropzone:hover {
+    border-color: var(--primary);
+    background: var(--bg-sidebar-hover, rgba(78, 205, 196, 0.08));
 }
 .usm-dropzone.has-file {
     border-style: solid;
@@ -1034,6 +1051,12 @@
 .ob-clickable-row:hover strong {
     color: #2563eb;
 }
+[data-theme="dark"] .ob-clickable-row:hover {
+    background: var(--bg-sidebar-hover, rgba(78, 205, 196, 0.08)) !important;
+}
+[data-theme="dark"] .ob-clickable-row:hover strong {
+    color: #7cd0d6;
+}
 .obp-avatar {
     width: 40px;
     height: 40px;
@@ -1206,6 +1229,73 @@
     background: #fef2f2;
     border-color: #fecaca;
     color: #991b1b;
+}
+.ai-modal-title { color: #172033; }
+.ai-role-sub { color: #475569; }
+[data-theme="dark"] .ai-modal-title,
+[data-theme="dark"] .obp-info-value,
+[data-theme="dark"] .obp-banner-title {
+    color: var(--text-primary);
+}
+[data-theme="dark"] .ai-role-sub,
+[data-theme="dark"] .ai-panel-title,
+[data-theme="dark"] .obp-docs-title,
+[data-theme="dark"] .obp-banner-desc,
+[data-theme="dark"] .obp-note-box {
+    color: var(--text-secondary);
+}
+[data-theme="dark"] .obp-info-label,
+[data-theme="dark"] .obp-info-value.is-muted,
+[data-theme="dark"] .obp-sub {
+    color: var(--text-muted);
+}
+[data-theme="dark"] .ai-modal-header,
+[data-theme="dark"] .ai-modal-footer {
+    background: var(--bg-subtle);
+    border-color: var(--border);
+}
+[data-theme="dark"] .ai-panel,
+[data-theme="dark"] .obp-card {
+    background: var(--bg-surface);
+    border-color: var(--border);
+}
+[data-theme="dark"] .ai-panel-subtle,
+[data-theme="dark"] .obp-docs-box,
+[data-theme="dark"] .obp-note-box {
+    background: var(--bg-subtle);
+    border-color: var(--border);
+}
+[data-theme="dark"] .obp-note-box.red {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger);
+}
+[data-theme="dark"] .obp-circle {
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+    color: var(--text-muted);
+}
+[data-theme="dark"] .obp-step::before {
+    background: var(--border);
+}
+[data-theme="dark"] .obp-label {
+    color: var(--text-secondary);
+}
+[data-theme="dark"] .obp-banner {
+    background: var(--bg-subtle);
+    border-color: var(--border);
+}
+[data-theme="dark"] .obp-banner.blue {
+    background: rgba(59, 130, 246, 0.14);
+    border-color: rgba(96, 165, 250, 0.30);
+}
+[data-theme="dark"] .obp-banner.green {
+    background: var(--success-bg);
+    border-color: var(--success-border);
+}
+[data-theme="dark"] .obp-banner.red {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
 }
 @media (max-width: 720px) {
     .obp-stepper {
@@ -1675,7 +1765,7 @@
                 nTitle.className = "ai-panel-title";
                 nTitle.textContent = "HR Onboarding Notes";
                 var nBody = document.createElement("div");
-                nBody.style.cssText = "font-size:13px;color:#334155;white-space:pre-wrap;line-height:1.5;";
+                nBody.style.cssText = "font-size:13px;color:var(--text-primary,#334155);white-space:pre-wrap;line-height:1.5;";
                 nBody.textContent = c.doc_notes;
                 nPanel.appendChild(nTitle);
                 nPanel.appendChild(nBody);
@@ -1694,11 +1784,48 @@
                 var iTitle = document.createElement("div");
                 iTitle.className = "ai-panel-title";
                 iTitle.textContent = "Additional Information";
-                var iBody = document.createElement("div");
-                iBody.style.cssText = "font-size:13px;color:#334155;white-space:pre-wrap;line-height:1.5;";
-                iBody.textContent = internNotes;
                 iPanel.appendChild(iTitle);
-                iPanel.appendChild(iBody);
+
+                var parsedPairs = [];
+                var plainLines = [];
+                internNotes.split("\n").forEach(function (rawLine) {
+                    var line = rawLine.trim();
+                    if (!line) return;
+                    var kv = line.match(/^([^:]{1,40}):\s*(.+)$/);
+                    if (kv) {
+                        parsedPairs.push({ label: kv[1].trim(), value: kv[2].trim() });
+                    } else {
+                        plainLines.push(line);
+                    }
+                });
+
+                if (parsedPairs.length) {
+                    var iGrid = document.createElement("div");
+                    iGrid.className = "obp-info-grid";
+                    parsedPairs.forEach(function (pair, idx) {
+                        var item = document.createElement("div");
+                        var isLong = pair.value.length > 48 || /^(address|skills|certifications)$/i.test(pair.label);
+                        var isLastOrphan = !isLong && (idx === parsedPairs.length - 1) && (parsedPairs.filter(function (p, j) { return j < idx && !(p.value.length > 48 || /^(address|skills|certifications)$/i.test(p.label)); }).length % 2 === 0);
+                        item.className = "obp-info-item" + ((isLong || isLastOrphan) ? " is-full" : "");
+                        var lbl = document.createElement("div");
+                        lbl.className = "obp-info-label";
+                        lbl.textContent = pair.label;
+                        var val = document.createElement("div");
+                        val.className = "obp-info-value";
+                        val.textContent = pair.value;
+                        item.appendChild(lbl);
+                        item.appendChild(val);
+                        iGrid.appendChild(item);
+                    });
+                    iPanel.appendChild(iGrid);
+                }
+
+                if (plainLines.length) {
+                    var iBody = document.createElement("div");
+                    iBody.style.cssText = "font-size:13px;color:var(--text-primary,#334155);white-space:pre-wrap;line-height:1.5;" + (parsedPairs.length ? "margin-top:12px;" : "");
+                    iBody.textContent = plainLines.join("\n");
+                    iPanel.appendChild(iBody);
+                }
                 extra.appendChild(iPanel);
             }
             extra.style.display = hasExtra ? "block" : "none";
@@ -1822,11 +1949,17 @@
         document.getElementById("edit-active-joining-date").value = toDateInputValue(extractField(infoText, [/(?:joined|joining\s*date|start\s*date)\s*[:\-]\s*([^\n,;]+)/i]));
         document.getElementById("edit-active-city").value = extractField(infoText, [/city\s*[:\-]\s*([^\n,;]+)/i]);
         document.getElementById("edit-active-state").value = extractField(infoText, [/state\s*[:\-]\s*([^\n,;]+)/i]);
+        document.getElementById("edit-active-district").value = extractField(infoText, [/district\s*[:\-]\s*([^\n,;]+)/i]);
+        document.getElementById("edit-active-pin").value = extractField(infoText, [/pin\s*[:\-]\s*([^\n,;]+)/i]);
+        document.getElementById("edit-active-category").value = extractField(infoText, [/category\s*[:\-]\s*([^\n,;]+)/i]);
+        document.getElementById("edit-active-college").value = extractField(infoText, [/college\s*[:\-]\s*([^\n]+)/i]);
+        document.getElementById("edit-active-course").value = extractField(infoText, [/course\s*[:\-]\s*([^\n]+)/i]);
+        document.getElementById("edit-active-skills").value = extractField(infoText, [/skills\s*[:\-]\s*([^\n]+)/i]);
+        document.getElementById("edit-active-emergency").value = extractField(infoText, [/emergency\s*contact\s*[:\-]\s*([^\n]+)/i]);
+        document.getElementById("edit-active-address").value = extractField(infoText, [/address\s*[:\-]\s*([^\n]+)/i]);
+        document.getElementById("edit-active-certifications").value = extractField(infoText, [/certifications\s*[:\-]\s*([^\n]+)/i]);
         var notesOnlyMatch = infoText.match(/(?:^|\n)Additional Notes\s*[:\-]\s*([\s\S]*)/i);
         document.getElementById("edit-active-notes").value = notesOnlyMatch ? notesOnlyMatch[1].trim() : "";
-        editForm.dataset.extraLines = infoText.split("\n").filter(function (line) {
-            return /^(district|pin|category|college|course|skills|emergency\s*contact|address|certifications)\s*[:\-]/i.test(line.trim());
-        }).join("\n");
         if (activeModal) activeModal.classList.remove("open");
         editModal.classList.add("open");
     }
@@ -1842,12 +1975,29 @@
             var dp = document.getElementById("edit-active-dept").value.trim();
             var ct = document.getElementById("edit-active-city").value.trim();
             var st = document.getElementById("edit-active-state").value.trim();
+            var dist = document.getElementById("edit-active-district").value.trim();
+            var pin = document.getElementById("edit-active-pin").value.trim();
+            var cat = document.getElementById("edit-active-category").value.trim();
+            var col = document.getElementById("edit-active-college").value.trim();
+            var crs = document.getElementById("edit-active-course").value.trim();
+            var skl = document.getElementById("edit-active-skills").value.trim();
+            var emg = document.getElementById("edit-active-emergency").value.trim();
+            var addr = document.getElementById("edit-active-address").value.trim();
+            var cert = document.getElementById("edit-active-certifications").value.trim();
             if (g) structured.push("Gender: " + g);
             if (d) structured.push("DOB: " + d);
             if (dp) structured.push("Department: " + dp);
             if (ct) structured.push("City: " + ct);
             if (st) structured.push("State: " + st);
-            if (editFormEl.dataset.extraLines) structured.push(editFormEl.dataset.extraLines);
+            if (dist) structured.push("District: " + dist);
+            if (pin) structured.push("PIN: " + pin);
+            if (cat) structured.push("Category: " + cat);
+            if (col) structured.push("College: " + col);
+            if (crs) structured.push("Course: " + crs);
+            if (skl) structured.push("Skills: " + skl);
+            if (emg) structured.push("Emergency Contact: " + emg);
+            if (addr) structured.push("Address: " + addr);
+            if (cert) structured.push("Certifications: " + cert);
             var rawNotes = notesEl.value.trim();
             if (rawNotes) structured.push("Additional Notes: " + rawNotes);
             notesEl.value = structured.join("\n");

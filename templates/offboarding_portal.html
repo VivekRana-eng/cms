@@ -272,21 +272,6 @@
                         {% endfor %}
                     </div>
                 </div>
-
-                {% if not progress.submitted %}
-                <div style="margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                    <span style="font-size:12.5px;color:var(--muted);">
-                        {% if progress.all_signed %}
-                        Document signed! Click submit to send it to HR.
-                        {% else %}
-                        Please sign the Offboarding PDF document below before clicking Submit.
-                        {% endif %}
-                    </span>
-                    <button type="submit" class="btn btn-success" {% if not progress.all_signed %}disabled style="opacity:.6;cursor:not-allowed;"{% endif %}>
-                        Submit
-                    </button>
-                </div>
-                {% endif %}
             </form>
         </div>
     </section>
@@ -331,6 +316,19 @@
             {% endfor %}
         </div>
     </section>
+
+    {% if not progress.submitted %}
+    <section class="card">
+        <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <span id="obp-submit-hint" style="font-size:13px;color:var(--muted);">
+                Please fill in all details, confirm the entire exit checklist, and sign the document to enable Submit.
+            </span>
+            <button type="submit" form="offboarding-portal-submit-form" id="obp-submit-btn" class="btn btn-primary" disabled style="opacity:.55;cursor:not-allowed;">
+                Submit
+            </button>
+        </div>
+    </section>
+    {% endif %}
 </main>
 
 <!-- Digital Signature Modal -->
@@ -344,6 +342,12 @@
             <div class="modal-body">
                 <input type="hidden" name="signature_data" id="sig-data-input">
                 <input type="hidden" name="device_id" id="sig-device-id">
+                <input type="hidden" name="draft_present" value="1">
+                <input type="hidden" name="draft_full_name" id="draft-full-name">
+                <input type="hidden" name="draft_phone" id="draft-phone">
+                <input type="hidden" name="draft_dob" id="draft-dob">
+                <input type="hidden" name="draft_address" id="draft-address">
+                <input type="hidden" name="draft_checklist" id="draft-checklist">
                 <div style="margin-bottom:12px;">
                     <label class="label" for="sig-name-input">Full Legal Name (Type &amp; Click Use Typed Name) *</label>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -481,12 +485,126 @@
     var clearBtn = document.getElementById("clear-sig-btn");
     if (clearBtn) clearBtn.addEventListener("click", clearPad);
 
+    // Persist Step 1 declaration details & checklist in localStorage and sync with sign-form
+    var submitForm = document.getElementById("offboarding-portal-submit-form");
+    var obpName = document.getElementById("obp-name");
+    var obpPhone = document.getElementById("obp-phone");
+    var obpDob = document.getElementById("obp-dob");
+    var obpAddress = document.getElementById("obp-address");
+    var checklistBoxes = Array.prototype.slice.call(document.querySelectorAll('#offboarding-portal-submit-form input[type="checkbox"][name^="checklist_"]'));
+    var draftStorageKey = "f13_offboarding_draft_{{ token }}";
+
+    function saveDraftToStorage() {
+        try {
+            var checked = [];
+            checklistBoxes.forEach(function (cb) {
+                if (cb.checked) checked.push(cb.name.replace("checklist_", ""));
+            });
+            localStorage.setItem(draftStorageKey, JSON.stringify({
+                full_name: obpName ? obpName.value : "",
+                phone: obpPhone ? obpPhone.value : "",
+                dob: obpDob ? obpDob.value : "",
+                address: obpAddress ? obpAddress.value : "",
+                checklist: checked
+            }));
+        } catch (e) {}
+    }
+
+    function restoreDraftFromStorage() {
+        try {
+            var raw = localStorage.getItem(draftStorageKey);
+            if (!raw) return;
+            var d = JSON.parse(raw);
+            if (!d || typeof d !== "object") return;
+            if (obpName && d.full_name && !obpName.value.trim()) obpName.value = d.full_name;
+            if (obpPhone && d.phone && !obpPhone.value.trim()) obpPhone.value = d.phone;
+            if (obpDob && d.dob && !obpDob.value.trim()) obpDob.value = d.dob;
+            if (obpAddress && d.address && !obpAddress.value.trim()) obpAddress.value = d.address;
+            if (Array.isArray(d.checklist)) {
+                var anyCheckedOnServer = checklistBoxes.some(function (cb) { return cb.checked; });
+                if (!anyCheckedOnServer) {
+                    checklistBoxes.forEach(function (cb) {
+                        var idx = cb.name.replace("checklist_", "");
+                        if (d.checklist.indexOf(idx) !== -1) cb.checked = true;
+                    });
+                }
+            }
+        } catch (e) {}
+    }
+
+    var submitBtn = document.getElementById("obp-submit-btn");
+    var submitHint = document.getElementById("obp-submit-hint");
+    var allSigned = {{ 'true' if progress.all_signed else 'false' }};
+
+    function updateSubmitButtonState() {
+        if (!submitBtn) return;
+        var detailsFilled = Boolean(
+            obpName && obpName.value.trim() &&
+            obpPhone && obpPhone.value.trim() &&
+            obpDob && obpDob.value.trim() &&
+            obpAddress && obpAddress.value.trim()
+        );
+        var allChecked = checklistBoxes.length > 0 && checklistBoxes.every(function (cb) { return cb.checked; });
+        var ready = detailsFilled && allChecked && allSigned;
+        submitBtn.disabled = !ready;
+        submitBtn.style.opacity = ready ? "1" : ".55";
+        submitBtn.style.cursor = ready ? "pointer" : "not-allowed";
+        if (submitHint) {
+            if (ready) {
+                submitHint.textContent = "All details filled, checklist confirmed, and document signed! Click Submit to send to HR.";
+            } else {
+                var missing = [];
+                if (!detailsFilled) missing.push("fill in all declaration details");
+                if (!allChecked) missing.push("select all exit checklist items");
+                if (!allSigned) missing.push("sign the document");
+                submitHint.textContent = "Please " + missing.join(", ") + " before clicking Submit.";
+            }
+        }
+    }
+
+    restoreDraftFromStorage();
+    updateSubmitButtonState();
+    [obpName, obpPhone, obpDob, obpAddress].forEach(function (inp) {
+        if (inp) inp.addEventListener("input", function () {
+            saveDraftToStorage();
+            updateSubmitButtonState();
+        });
+    });
+    checklistBoxes.forEach(function (cb) {
+        cb.addEventListener("change", function () {
+            saveDraftToStorage();
+            updateSubmitButtonState();
+        });
+    });
+    if (submitForm) {
+        submitForm.addEventListener("submit", function () {
+            try { localStorage.removeItem(draftStorageKey); } catch (e) {}
+        });
+    }
+
     if (signForm) {
         signForm.addEventListener("submit", function (e) {
             if (!hasDrawn) {
                 e.preventDefault();
                 window.alert("Add your signature (draw, type, or upload) before saving.");
                 return;
+            }
+            saveDraftToStorage();
+            var dfName = document.getElementById("draft-full-name");
+            var dfPhone = document.getElementById("draft-phone");
+            var dfDob = document.getElementById("draft-dob");
+            var dfAddress = document.getElementById("draft-address");
+            var dfChecklist = document.getElementById("draft-checklist");
+            if (dfName && obpName) dfName.value = obpName.value;
+            if (dfPhone && obpPhone) dfPhone.value = obpPhone.value;
+            if (dfDob && obpDob) dfDob.value = obpDob.value;
+            if (dfAddress && obpAddress) dfAddress.value = obpAddress.value;
+            if (dfChecklist) {
+                var checkedIdx = [];
+                checklistBoxes.forEach(function (cb) {
+                    if (cb.checked) checkedIdx.push(cb.name.replace("checklist_", ""));
+                });
+                dfChecklist.value = checkedIdx.join(",");
             }
             if (canvas && sigDataInput) {
                 sigDataInput.value = (function (c) {

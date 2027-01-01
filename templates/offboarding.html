@@ -209,6 +209,13 @@
 .offboard-form-grid > div { min-width:0; }
 @media (max-width:1000px) { .offboard-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width:680px) { .offboard-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .offboard-filter { align-items:stretch;flex-direction:column; } .offboard-filter .input,.offboard-filter select { max-width:none;width:100%; } .offboard-form-grid { grid-template-columns:1fr; } .offboard-hero { align-items:flex-start; } }
+[data-theme="dark"] .offboard-kpi span { color: var(--text-muted); }
+[data-theme="dark"] .offboard-kpi strong { color: var(--text-primary); }
+[data-theme="dark"] .offboard-pill { background: var(--primary-soft); color: #8ee0e6; }
+[data-theme="dark"] .offboard-pill.done { background: var(--success-bg); color: var(--success); }
+[data-theme="dark"] .offboard-pill.warn { background: var(--warning-bg); color: var(--warning); }
+[data-theme="dark"] .offboard-pill.neutral { background: var(--bg-subtle); color: var(--text-secondary); }
+[data-theme="dark"] .offboard-progress { background: var(--bg-subtle); }
 </style>
 <script>
 (function () {
