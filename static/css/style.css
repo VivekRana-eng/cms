@@ -113,14 +113,14 @@ textarea {
 .sidebar-brand {
     display: flex;
     align-items: center;
-    gap: 11px;
-    padding: 20px 20px 18px;
+    gap: 12px;
+    padding: 18px 20px;
     border-bottom: 1px solid var(--border-sidebar);
 }
 
 .brand-logo-wrap {
     background: transparent;
-    padding: 2px 0;
+    padding: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -128,7 +128,7 @@ textarea {
 }
 
 .brand-logo-img {
-    height: 36px;
+    height: 32px;
     width: auto;
     max-width: none;
     display: block;
@@ -151,14 +151,18 @@ textarea {
 .brand-text {
     display: flex;
     flex-direction: column;
-    line-height: 1.2;
+    justify-content: center;
+    border-left: 1px solid rgba(126, 160, 168, 0.28);
+    padding-left: 12px;
+    min-height: 26px;
+    line-height: 1;
 }
 
 .brand-name {
-    font-size: 20px;
-    font-weight: 700;
-    color: #fff;
-    letter-spacing: -0.015em;
+    font-size: 18px;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: 0.14em;
 }
 
 .brand-sub {
@@ -1407,13 +1411,14 @@ textarea {
 .modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.55);
-    backdrop-filter: blur(2px);
+    background: rgba(15, 23, 42, 0.6);
     display: none;
     align-items: center;
     justify-content: center;
     padding: 20px;
     z-index: 80;
+    transform: translateZ(0);
+    backface-visibility: hidden;
 }
 
 .modal-overlay.open {
@@ -1428,6 +1433,8 @@ textarea {
     box-shadow: var(--shadow-md);
     overflow: hidden;
     animation: modalPop 0.16s ease;
+    transform: translateZ(0);
+    backface-visibility: hidden;
 }
 
 .modal.modal-lg {
@@ -1574,13 +1581,10 @@ textarea {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 9px 16px;
-    border-radius: 12px;
-    background: rgba(13, 33, 40, 0.72);
-    border: 1px solid rgba(78, 205, 196, 0.24);
-    box-shadow: 0 8px 24px rgba(3, 12, 16, 0.30);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
 }
 
 .nexus-logo-badge img {

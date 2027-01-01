@@ -17,7 +17,7 @@ ONBOARDING_DOC_TEMPLATES: list[dict[str, str]] = [
         "key": "offer_letter",
         "title": "Offer Letter",
         "short_title": "Offer Letter",
-        "description": "Internship offer details, role, duration, type, and joining date.",
+        "description": "Engagement offer details, role, start date, hours, work mode, compensation, leaves, and notice.",
         "default_body": (
             "FXIII ENHANCE PRIVATE LIMITED (F13 Technologies)\n"
             "Regd. Add: 47, Rao Harnath Marg, Kapashera, New Delhi-110037\n"
@@ -27,47 +27,50 @@ ONBOARDING_DOC_TEMPLATES: list[dict[str, str]] = [
             "Date: {date}\n\n"
             "STRICTLY PRIVATE AND CONFIDENTIAL\n\n"
             "{intern_name}\n"
-            "New Delhi, India\n\n"
-            "Based on our recent discussion with you, we are pleased to extend you an offer for the role of AWS Cloud Intern "
-            "At FXIII ENHANCE PRIVATE LIMITED. (\"Company\") in New Delhi, India as per the below terms and conditions:\n\n"
-            "Role: AWS Cloud Intern\n"
-            "Internship Duration: 3 Months\n"
-            "Internship Type: Virtual/WFH/In office\n\n"
+            "{address}\n\n"
+            "As discussed with you, we are pleased to confirm your engagement as Policy Officer at FXIII ENHANCE PRIVATE LIMITED , "
+            "with effect from 1 January 2027, as per the terms and conditions below:\n\n"
+            "Role: {role}\n"
+            "Start date: {start_date}\n"
+            "Hours: {hours}\n"
+            "Work mode: {work_mode}\n"
+            "Compensation: {comp_monthly} INR (per month)\n"
+            "Annual compensation: {comp_annual} INR\n"
+            "Job type: {job_type}\n"
+            "Annual Leaves: {annual_leaves}\n"
+            "Notice: {notice_days} Days\n\n"
             "Please refer to:\n"
             "- Annexure I for the documentation to be submitted by you\n"
-            "- Terms of Internship\n\n"
-            "Your internship with F13 Technologies will be governed by the attached 'Terms of Internship'. You are required to "
-            "carefully read and understand these terms of internship as a part of accepting this offer. As further detailed in "
-            "the terms of the internship, this offer and your association with F13 are subject to the satisfactory completion of "
+            "- Terms of Association\n\n"
+            "Your Association with F13 Technologies will be governed by the attached 'Terms of Association'. You are required "
+            "to carefully read and understand these terms of Association as a part of accepting this offer. As further detailed "
+            "in the terms of Association, this offer and your association with F13 are subject to the satisfactory completion of "
             "verification and/or background or reference checks, which may occur at any time prior to or after your effective "
-            "start date. The joining date is [Enter Joining Date]\n\n"
+            "start date. The joining date is {start_date}.\n\n"
             "Additionally, on the date of joining the Company, you would be required to sign and agree to the terms and "
             "conditions of a service agreement. The clauses of this service agreement will not be applicable in cases where the "
             "Company may, in its sole discretion, elect to terminate your association.\n\n"
-            "After acceptance of the offer of internship or any time during the course of your internship with the Company, you "
-            "may be required to undergo a drug/alcohol/substance test based on the project you are deployed. This offer and your "
-            "internship with F13 are contingent upon you completing particular tests as per the requirements of the Company and "
-            "in the instance of failing these tests namely the drug/alcohol/substance test, The Company may, in its sole "
-            "discretion, elect to terminate or suspend your internship immediately. Please take note of this, that if any "
+            "After acceptance of the offer of Association or any time during the course of your Association with the Company, "
+            "you may be required to undergo a drug/alcohol/substance test based on the project you are deployed. This offer and "
+            "your Association with F13 are contingent upon you completing particular tests as per the requirements of the Company "
+            "and in the instance of failing these tests namely the drug/alcohol/substance test, the Company may, in its sole "
+            "discretion, elect to terminate or suspend your Association immediately. Please take note of this, that if any "
             "information so presented by you comes out to be false, the Company may terminate your association immediately.\n\n"
-            "The company may also ask you to attend a certain set of AWS modules and attain certificates for the same, the cost "
-            "of the same shall be borne by you and won't be refundable or transferable.\n\n"
             "In the event a government body/authority exercising its jurisdiction and statutory power/authority seeks "
             "information pertaining to any aspect of your association, the Company shall provide such information to the "
             "government body/authority without any notification to you. The foregoing shall be applicable to information "
-            "pertaining to your internship being shared in pursuance of statutory requirements/compliance. You may belong to "
+            "pertaining to your Association being shared in pursuance of statutory requirements/compliance. You may belong to "
             "this category and your details will be disclosed to these authorities.\n\n"
-            "To indicate your acceptance of this offer and Terms of Internship with F13, please confirm your "
+            "To indicate your acceptance of this offer and Terms of Association with F13, please confirm your "
             "acceptance/rejection by signing a copy of this and revert back to us within the timeframe as directed by the HR "
             "team. If we do not receive your response within the timeframe suggested by the HR team, the terms of this "
-            "Internship Offer will be deemed to have been rejected by you, unless otherwise communicated to you by the Company "
+            "Association Offer will be deemed to have been rejected by you, unless otherwise communicated to you by the Company "
             "in writing.\n\n"
             "Further, at the time of joining you are required to provide all documentation identified in Annexure-II along with "
-            "a signed copy of this offer letter, Non-Disclosure Agreement and Terms of Internship.\n\n"
+            "a signed copy of this offer letter, Non-Disclosure Agreement and Terms of Association.\n\n"
             "We look forward to hearing from you. We wish you a successful career ahead of you and look forward to you joining us.\n\n"
             "Authorised Signatory\n"
-            "FXIII ENHANCE PVT LTD\n\n"
-            "Intern's Signature: ______________________"
+            "FXIII ENHANCE PVT LTD"
         ),
     },
     {
@@ -712,14 +715,33 @@ def upgrade_legacy_doc_body(key: str, body: str, intern_name: str = "") -> tuple
     return body, True
 
 
-def render_master_doc(key: str, intern_name: str = "", today_str: str = "") -> str:
+def render_master_doc(
+    key: str,
+    intern_name: str = "",
+    today_str: str = "",
+    offer_details: dict[str, str] | None = None,
+) -> str:
     """Return a fresh sending-copy draft from the read-only master template."""
     tmpl = ONBOARDING_DOC_MAP.get(key)
     if not tmpl:
         return ""
     name_val = (intern_name or "").strip() or "[Intern Name]"
     date_val = today_str or date.today().strftime("%d %B, %Y")
-    return tmpl["default_body"].format(intern_name=name_val, date=date_val)
+    details = offer_details or {}
+    return tmpl["default_body"].format(
+        intern_name=name_val,
+        address=details.get("address") or "[Address]",
+        date=date_val,
+        role=details.get("role") or "[Role]",
+        start_date=details.get("start_date") or "[Start Date]",
+        hours=details.get("hours") or "Flexible",
+        work_mode=details.get("work_mode") or "Remote",
+        comp_monthly=details.get("comp_monthly") or "[Monthly INR]",
+        comp_annual=details.get("comp_annual") or "[Annual INR]",
+        job_type=details.get("job_type") or "Full-time",
+        annual_leaves=details.get("annual_leaves") or "0 Paid, 0 Unpaid",
+        notice_days=details.get("notice_days") or "30",
+    )
 
 
 def get_master_templates_for_ui() -> list[dict[str, str]]:
@@ -767,3 +789,178 @@ def build_sending_documents(
         "poster_url": JOINING_POSTER_URL if include_poster else "",
         "items": docs,
     }
+
+
+def build_onboarding_doc_pdf(
+    *,
+    doc_key: str,
+    banner_title: str,
+    intern_name: str,
+    parsed_blocks: list[dict[str, str]],
+    is_letterhead: bool = True,
+    signature: dict[str, Any] | None = None,
+) -> bytes:
+    """Render an onboarding document (with candidate signature if signed) to PDF bytes."""
+    import base64
+    import html as html_mod
+    from io import BytesIO
+    from pathlib import Path
+
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Image as RLImage
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    buf = BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=18 * mm,
+        rightMargin=18 * mm,
+        topMargin=(36 * mm if is_letterhead else 16 * mm),
+        bottomMargin=16 * mm,
+        title=banner_title or doc_key,
+    )
+
+    styles = getSampleStyleSheet()
+    teal = colors.HexColor("#408d93")
+    dark = colors.HexColor("#0f242b")
+    ink = colors.HexColor("#1e293b")
+    muted = colors.HexColor("#64748b")
+
+    s_banner = ParagraphStyle("f13_banner", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=12.5, leading=16, textColor=dark, alignment=TA_CENTER, spaceBefore=2, spaceAfter=10)
+    s_date = ParagraphStyle("f13_date", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=9.5, leading=13, textColor=ink, alignment=TA_RIGHT, spaceAfter=6)
+    s_heading = ParagraphStyle("f13_hd", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=10.5, leading=14, textColor=dark, spaceBefore=6, spaceAfter=4)
+    s_para = ParagraphStyle("f13_p", parent=styles["Normal"], fontName="Helvetica", fontSize=9.5, leading=14, textColor=ink, alignment=TA_LEFT, spaceAfter=4)
+    s_kv = ParagraphStyle("f13_kv", parent=s_para, spaceAfter=3)
+    s_bullet = ParagraphStyle("f13_bul", parent=s_para, leftIndent=14, firstLineIndent=-8, spaceAfter=3)
+    s_sig = ParagraphStyle("f13_sig", parent=styles["Normal"], fontName="Helvetica", fontSize=9, leading=12.5, textColor=ink)
+
+    static_img_dir = Path(__file__).resolve().parent / "static" / "img"
+
+    def _draw_letterhead(canvas_obj: Any, _doc_obj: Any) -> None:
+        if not is_letterhead:
+            return
+        canvas_obj.saveState()
+        page_w, page_h = A4
+        logo_path = static_img_dir / "f13-logo.png"
+        if logo_path.exists():
+            canvas_obj.drawImage(
+                str(logo_path),
+                18 * mm,
+                page_h - 24 * mm,
+                width=36 * mm,
+                height=13 * mm,
+                preserveAspectRatio=True,
+                mask="auto",
+            )
+        else:
+            canvas_obj.setFont("Helvetica-Bold", 11)
+            canvas_obj.setFillColor(dark)
+            canvas_obj.drawString(18 * mm, page_h - 18 * mm, "F13 TECHNOLOGIES")
+
+        right_x = page_w - 18 * mm
+        canvas_obj.setFont("Helvetica-Bold", 9.5)
+        canvas_obj.setFillColor(teal)
+        canvas_obj.drawRightString(right_x, page_h - 13 * mm, "FXIII ENHANCE PRIVATE LIMITED")
+        canvas_obj.setFont("Helvetica", 7.8)
+        canvas_obj.setFillColor(muted)
+        canvas_obj.drawRightString(right_x, page_h - 17 * mm, "Regd. Add: 47, Rao Harnath Marg, Kapashera, New Delhi-110037")
+        canvas_obj.drawRightString(right_x, page_h - 20.5 * mm, "CIN: U72900DL2018PTC337917 | GSTIN: 07AADCF4775B1ZS")
+        canvas_obj.drawRightString(right_x, page_h - 24 * mm, "Website: www.f13.tech | Email: info@f13.tech")
+
+        canvas_obj.setStrokeColor(teal)
+        canvas_obj.setLineWidth(0.75)
+        canvas_obj.line(18 * mm, page_h - 29 * mm, right_x, page_h - 29 * mm)
+        canvas_obj.restoreState()
+
+    story: list[Any] = []
+    story.append(Paragraph(html_mod.escape(banner_title or doc_key), s_banner))
+
+    for blk in parsed_blocks:
+        kind = blk.get("kind", "para")
+        if kind == "spacer":
+            story.append(Spacer(1, 5))
+        elif kind == "date_right":
+            story.append(Paragraph(html_mod.escape(blk.get("text", "")), s_date))
+        elif kind == "heading":
+            story.append(Paragraph(html_mod.escape(blk.get("text", "")), s_heading))
+        elif kind == "kv":
+            k = html_mod.escape(blk.get("key", ""))
+            v = html_mod.escape(blk.get("val", ""))
+            story.append(Paragraph(f"<b>{k}:</b> {v}", s_kv))
+        elif kind == "bullet":
+            story.append(Paragraph(f"&bull; {html_mod.escape(blk.get('text', ''))}", s_bullet))
+        elif kind == "check":
+            story.append(Paragraph(f"&#9744; {html_mod.escape(blk.get('text', ''))}", s_bullet))
+        else:
+            story.append(Paragraph(html_mod.escape(blk.get("text", "")), s_para))
+
+    story.append(Spacer(1, 14))
+
+    left_sig: list[Any] = []
+    auth_sig_path = static_img_dir / "authorised-sign.png"
+    if auth_sig_path.exists():
+        left_sig.append(RLImage(str(auth_sig_path), width=50 * mm, height=19 * mm, kind="proportional"))
+    else:
+        left_sig.append(Spacer(1, 18))
+    left_sig.append(Paragraph("<b>Authorised Signatory</b><br/>FXIII ENHANCE PVT LTD", s_sig))
+
+    right_sig: list[Any] = []
+    sig_data = str((signature or {}).get("signature_data") or "")
+    if sig_data.startswith("data:image/") and "," in sig_data:
+        try:
+            raw_img = base64.b64decode(sig_data.split(",", 1)[1])
+            right_sig.append(RLImage(BytesIO(raw_img), width=42 * mm, height=15 * mm, kind="proportional"))
+        except Exception:
+            right_sig.append(Spacer(1, 18))
+    else:
+        right_sig.append(Spacer(1, 18))
+
+    signed_name = str((signature or {}).get("signed_name") or intern_name or "").strip()
+    signed_at = str((signature or {}).get("signed_at") or "").strip()[:10]
+    right_lines = ["<b>Candidate's Signature</b>"]
+    if signed_name:
+        right_lines.append(html_mod.escape(signed_name))
+    if signed_at:
+        right_lines.append(f"<font color='#64748b'>Signed on {html_mod.escape(signed_at)}</font>")
+    right_sig.append(Paragraph("<br/>".join(right_lines), s_sig))
+
+    sig_table = Table([[left_sig, right_sig]], colWidths=[87 * mm, 87 * mm])
+    sig_table.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+    ]))
+    story.append(sig_table)
+
+    if doc_key == "offer_letter":
+        seal_path = static_img_dir / "f13-seal.png"
+        qr_path = static_img_dir / "f13-qr.png"
+        marks_row: list[Any] = []
+        col_widths: list[Any] = []
+        if seal_path.exists():
+            marks_row.append(RLImage(str(seal_path), width=26 * mm, height=26 * mm, kind="proportional"))
+            col_widths.append(28 * mm)
+        if qr_path.exists():
+            marks_row.append(RLImage(str(qr_path), width=18 * mm, height=18 * mm, kind="proportional"))
+            col_widths.append(20 * mm)
+        if marks_row:
+            used_w = sum(col_widths)
+            marks_row.append(Spacer(1, 1))
+            col_widths.append(174 * mm - used_w)
+            story.append(Spacer(1, 10))
+            marks_tbl = Table([marks_row], colWidths=col_widths)
+            marks_tbl.setStyle(TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(marks_tbl)
+
+    doc.build(story, onFirstPage=_draw_letterhead, onLaterPages=_draw_letterhead)
+    return buf.getvalue()

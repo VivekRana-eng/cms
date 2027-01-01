@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Offer Letter Generator</h1>
+        <p class="text-muted" style="margin:4px 0 0;font-size:13.5px;">Fill in candidate &amp; offer details to generate, edit, preview, and download an official F13 Offer Letter PDF.</p>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Offer &amp; Engagement Details</h2>
+            <p class="card-sub">Enter the details below and click <strong>Generate Offer Letter</strong>.</p>
+        </div>
+    </div>
+    <div class="card-body">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));gap:14px 16px;">
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-name">Candidate Name</label>
+                <input id="ol-name" type="text" class="input" placeholder="e.g. Rahul Sharma">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-address">Address</label>
+                <input id="ol-address" type="text" class="input" placeholder="e.g. New Delhi, India">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-role">Role</label>
+                <input id="ol-role" type="text" class="input" value="Human Resource Specialist" placeholder="e.g. Human Resource Specialist">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-start-date">Start Date</label>
+                <input id="ol-start-date" type="date" class="input">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-hours">Hours</label>
+                <select id="ol-hours" class="input">
+                    <option value="Flexible" selected>Flexible</option>
+                    <option value="Fixed">Fixed</option>
+                </select>
+            </div>
+            <div class="form-group" id="ol-hours-timing-col" style="margin-bottom:0;display:none;">
+                <label class="label" for="ol-hours-from">Timing (From – To)</label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <input id="ol-hours-from" type="time" class="input" value="10:00" aria-label="Timing From">
+                    <input id="ol-hours-to" type="time" class="input" value="19:00" aria-label="Timing To">
+                </div>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-work-model">Work Model</label>
+                <select id="ol-work-model" class="input">
+                    <option value="Remote" selected>Remote</option>
+                    <option value="WFO">WFO</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-comp-monthly">Compensation / Month (₹)</label>
+                <input id="ol-comp-monthly" type="number" min="0" step="1" class="input" placeholder="e.g. 25000">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-comp-annual">Compensation / Year (₹)</label>
+                <input id="ol-comp-annual" type="number" min="0" step="1" class="input" placeholder="e.g. 300000">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-job-type">Job Type</label>
+                <select id="ol-job-type" class="input">
+                    <option value="Full-time" selected>Full-time</option>
+                    <option value="Intern">Intern</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-leave-paid">Annual Leave (Paid / Unpaid)</label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <input id="ol-leave-paid" type="number" min="0" step="1" class="input" value="18" placeholder="Paid" title="Paid Leaves">
+                    <input id="ol-leave-unpaid" type="number" min="0" step="1" class="input" value="6" placeholder="Unpaid" title="Unpaid Leaves">
+                </div>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="label" for="ol-notice-days">Notice Period (Days)</label>
+                <input id="ol-notice-days" type="number" min="0" step="1" class="input" value="30" placeholder="e.g. 30">
+            </div>
+        </div>
+
+        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:flex-end;gap:12px;">
+            <span class="text-muted" id="ol-status" style="font-size:12.5px;"></span>
+            <button type="button" class="btn btn-primary" id="ol-generate-btn">Generate Offer Letter</button>
+        </div>
+    </div>
+</div>
+
+<!-- Generated Offer Letter (Edit, Preview, Download) -->
+<div class="card" id="ol-result-card" style="display:none;">
+    <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+            <h2 class="card-title">Generated Offer Letter</h2>
+            <p class="card-sub">Edit the text below if needed, then preview or download as PDF.</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="ol-preview-btn" style="display:inline-flex;align-items:center;gap:6px;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                </svg>
+                Preview
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="ol-download-btn" style="display:inline-flex;align-items:center;gap:6px;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+                </svg>
+                Download PDF
+            </button>
+        </div>
+    </div>
+    <div class="card-body">
+        <textarea
+            id="ol-generated-body"
+            class="textarea"
+            rows="20"
+            style="width:100%;font-family:var(--font-mono, monospace);font-size:13px;line-height:1.6;"
+            data-master-template="{{ offer_template | e }}"
+        ></textarea>
+    </div>
+</div>
+
+<!-- Formatted Preview Modal -->
+<div class="modal-overlay" id="ol-preview-modal" role="dialog" aria-modal="true" aria-labelledby="ol-preview-modal-title">
+    <div class="modal" style="max-width:900px;width:95%;">
+        <div class="modal-header">
+            <div>
+                <h3 id="ol-preview-modal-title" style="margin:0;">Offer Letter Preview</h3>
+                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">Official F13 letterhead preview with Authorised Signatory, Seal &amp; QR.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
+        </div>
+        <div class="modal-body" style="padding:12px 16px;">
+            <iframe
+                id="ol-preview-frame"
+                title="Offer Letter Preview"
+                style="width:100%;height:70vh;border:1px solid var(--border);border-radius:var(--radius-md);background:#e2e8f0;"
+            ></iframe>
+        </div>
+        <div class="modal-footer" style="justify-content:space-between;">
+            <button type="button" class="btn btn-primary btn-sm" id="ol-modal-download-btn">Download PDF</button>
+            <button type="button" class="btn btn-secondary" data-close-modal>Close</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    var nameInput = document.getElementById("ol-name");
+    var addressInput = document.getElementById("ol-address");
+    var roleInput = document.getElementById("ol-role");
+    var startDateInput = document.getElementById("ol-start-date");
+    var hoursSelect = document.getElementById("ol-hours");
+    var hoursTimingCol = document.getElementById("ol-hours-timing-col");
+    var hoursFromInput = document.getElementById("ol-hours-from");
+    var hoursToInput = document.getElementById("ol-hours-to");
+    var workModelSelect = document.getElementById("ol-work-model");
+    var compMonthlyInput = document.getElementById("ol-comp-monthly");
+    var compAnnualInput = document.getElementById("ol-comp-annual");
+    var jobTypeSelect = document.getElementById("ol-job-type");
+    var leavePaidInput = document.getElementById("ol-leave-paid");
+    var leaveUnpaidInput = document.getElementById("ol-leave-unpaid");
+    var noticeDaysInput = document.getElementById("ol-notice-days");
+
+    var generateBtn = document.getElementById("ol-generate-btn");
+    var statusEl = document.getElementById("ol-status");
+    var resultCard = document.getElementById("ol-result-card");
+    var bodyTa = document.getElementById("ol-generated-body");
+    var previewBtn = document.getElementById("ol-preview-btn");
+    var downloadBtn = document.getElementById("ol-download-btn");
+    var modalDownloadBtn = document.getElementById("ol-modal-download-btn");
+    var previewModal = document.getElementById("ol-preview-modal");
+    var previewFrame = document.getElementById("ol-preview-frame");
+    var annualManuallyEdited = false;
+
+    if (startDateInput && !startDateInput.value) {
+        startDateInput.value = new Date().toISOString().slice(0, 10);
+    }
+
+    function toggleHoursTiming() {
+        if (!hoursSelect || !hoursTimingCol) return;
+        hoursTimingCol.style.display = hoursSelect.value === "Fixed" ? "" : "none";
+    }
+    if (hoursSelect) {
+        hoursSelect.addEventListener("change", toggleHoursTiming);
+        toggleHoursTiming();
+    }
+
+    if (compAnnualInput) {
+        compAnnualInput.addEventListener("input", function () {
+            annualManuallyEdited = compAnnualInput.value.trim() !== "";
+        });
+    }
+    if (compMonthlyInput && compAnnualInput) {
+        compMonthlyInput.addEventListener("input", function () {
+            if (!annualManuallyEdited) {
+                var m = parseFloat(compMonthlyInput.value);
+                compAnnualInput.value = !isNaN(m) && m >= 0 ? String(Math.round(m * 12)) : "";
+            }
+        });
+    }
+
+    function formatOfferDate(isoStr) {
+        if (!isoStr) return "[Start Date]";
+        var d = new Date(isoStr + "T00:00:00");
+        if (isNaN(d.getTime())) return isoStr;
+        return d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+    }
+
+    function formatTime12(val) {
+        if (!val) return "";
+        var parts = val.split(":");
+        var h = parseInt(parts[0], 10);
+        var m = parts[1] || "00";
+        if (isNaN(h)) return val;
+        var ampm = h >= 12 ? "PM" : "AM";
+        var h12 = h % 12 || 12;
+        return h12 + ":" + m + " " + ampm;
+    }
+
+    function formatInr(val, fallback) {
+        var raw = (val || "").trim();
+        if (!raw) return fallback;
+        var num = Number(raw);
+        if (!isNaN(num)) return num.toLocaleString("en-IN");
+        return raw;
+    }
+
+    function buildOfferText() {
+        var master = bodyTa.getAttribute("data-master-template") || "";
+        // Strip top letterhead lines from the editable text (letterhead is rendered automatically)
+        master = master.replace(
+            /^FXIII ENHANCE PRIVATE LIMITED[^\n]*\nRegd\. Add:[^\n]*\nCIN:[^\n]*\nGSTIN:[^\n]*\nWebsite:[^\n]*\n/i,
+            ""
+        );
+        var hrsVal = hoursSelect ? hoursSelect.value : "Flexible";
+        if (hrsVal === "Fixed") {
+            var fromT = formatTime12(hoursFromInput ? hoursFromInput.value : "");
+            var toT = formatTime12(hoursToInput ? hoursToInput.value : "");
+            hrsVal = (fromT && toT) ? ("Fixed (" + fromT + " to " + toT + ")") : "Fixed";
+        }
+        var paidVal = (leavePaidInput && leavePaidInput.value.trim()) ? leavePaidInput.value.trim() : "0";
+        var unpaidVal = (leaveUnpaidInput && leaveUnpaidInput.value.trim()) ? leaveUnpaidInput.value.trim() : "0";
+        var annualLeavesStr = paidVal + " Paid, " + unpaidVal + " Unpaid";
+
+        return master
+            .replace(/\{intern_name\}/g, (nameInput && nameInput.value.trim()) || "[Candidate Name]")
+            .replace(/\{address\}/g, (addressInput && addressInput.value.trim()) || "[Address]")
+            .replace(/\{role\}/g, (roleInput && roleInput.value.trim()) || "[Role]")
+            .replace(/\{start_date\}/g, formatOfferDate(startDateInput ? startDateInput.value : ""))
+            .replace(/\{hours\}/g, hrsVal)
+            .replace(/\{work_mode\}/g, (workModelSelect && workModelSelect.value) || "Remote")
+            .replace(/\{comp_monthly\}/g, formatInr(compMonthlyInput ? compMonthlyInput.value : "", "[Monthly INR]"))
+            .replace(/\{comp_annual\}/g, formatInr(compAnnualInput ? compAnnualInput.value : "", "[Annual INR]"))
+            .replace(/\{job_type\}/g, (jobTypeSelect && jobTypeSelect.value) || "Full-time")
+            .replace(/\{annual_leaves\}/g, annualLeavesStr)
+            .replace(/\{notice_days\}/g, (noticeDaysInput && noticeDaysInput.value.trim()) || "30");
+    }
+
+    if (generateBtn) {
+        generateBtn.addEventListener("click", function () {
+            bodyTa.value = buildOfferText();
+            resultCard.style.display = "block";
+            if (statusEl) statusEl.textContent = "Offer letter generated!";
+            resultCard.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+    }
+
+    if (previewBtn) {
+        previewBtn.addEventListener("click", function () {
+            if (!previewModal || !previewFrame) return;
+            previewFrame.srcdoc = "<!doctype html><html><body style='font-family:sans-serif;padding:24px;color:#475569;'>Loading preview...</body></html>";
+            previewModal.classList.add("open");
+            fetch("/offer-letter-generator/preview", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    intern_name: (nameInput && nameInput.value.trim()) || "Candidate",
+                    body: bodyTa.value
+                })
+            }).then(function (r) { return r.text(); })
+              .then(function (html) { previewFrame.srcdoc = html; })
+              .catch(function () {
+                  previewFrame.srcdoc = "<!doctype html><html><body style='font-family:sans-serif;padding:24px;color:#b91c1c;'>Unable to load preview.</body></html>";
+              });
+        });
+    }
+
+    function downloadPdf() {
+        fetch("/offer-letter-generator/download", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                intern_name: (nameInput && nameInput.value.trim()) || "Candidate",
+                body: bodyTa.value
+            })
+        }).then(function (r) {
+            if (!r.ok) throw new Error("Download failed");
+            return r.blob();
+        }).then(function (blob) {
+            var nm = ((nameInput && nameInput.value.trim()) || "Candidate").replace(/[^A-Za-z0-9._-]+/g, "-");
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = "Offer-Letter-" + nm + ".pdf";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        }).catch(function () {
+            window.alert("Could not download Offer Letter PDF.");
+        });
+    }
+
+    if (downloadBtn) downloadBtn.addEventListener("click", downloadPdf);
+    if (modalDownloadBtn) modalDownloadBtn.addEventListener("click", downloadPdf);
+})();
+</script>
+{% endblock %}

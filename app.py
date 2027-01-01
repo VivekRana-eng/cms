@@ -30,6 +30,7 @@ from gmail_service import build_gmail_compose_url
 from onboarding_docs import (
     JOINING_POSTER_URL,
     ONBOARDING_DOC_TEMPLATES,
+    build_onboarding_doc_pdf,
     build_sending_documents,
     get_master_templates_for_ui,
     upgrade_legacy_doc_body,
@@ -2894,11 +2895,16 @@ def _parse_doc_blocks_for_print(raw_body: str, doc_title: str) -> list[dict[str,
 
         low = line.lower()
         # Skip duplicate top title / address / signature lines already rendered in letterhead/footer
+        if low == "strictly private and confidential":
+            continue
+
         if not blocks and (
             low == title_norm
             or low.startswith("fxiii enhance private limited")
             or low.startswith("fxiii enhance pvt ltd")
             or low.startswith("regd. add:")
+            or low.startswith("cin:")
+            or low.startswith("gstin:")
             or low.startswith("website: www.f13.tech")
             or low == "terms of internship"
             or low == "intern non-disclosure and confidentiality agreement"
@@ -2930,6 +2936,162 @@ def _parse_doc_blocks_for_print(raw_body: str, doc_title: str) -> list[dict[str,
         else:
             blocks.append({"kind": "para", "text": line})
     return blocks
+
+
+@app.get("/offer-letter-generator", response_class=HTMLResponse)
+def offer_letter_generator_page(request: Request) -> Response:
+    session, repo, refreshed = _resolve_auth(request)
+    if not session or not repo:
+        return _redirect_to_login()
+
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        return _redirect_with_flash(
+            "/",
+            "Only HR or Admin can access Offer Letter Generator.",
+            "error",
+            session=session,
+            refreshed=refreshed,
+        )
+
+    templates_ui = get_master_templates_for_ui()
+    offer_tmpl = next((t["default_body"] for t in templates_ui if t["key"] == "offer_letter"), "")
+    return _render(
+        request,
+        "offer_letter_generator.html",
+        {
+            "page_title": "Offer Letter Generator",
+            "active_nav": "offer_letter_generator",
+            "sidebar_categories": _load_sidebar_categories(repo),
+            "offer_template": offer_tmpl,
+        },
+        session=session,
+        repo=repo,
+        refreshed=refreshed,
+    )
+
+
+@app.post("/offer-letter-generator/preview", response_class=HTMLResponse)
+async def offer_letter_generator_preview(request: Request) -> Response:
+    session, repo, _ = _resolve_auth(request)
+    if not session or not repo:
+        raise HTTPException(status_code=401, detail="Please sign in.")
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        raise HTTPException(status_code=403, detail="Access denied.")
+
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+
+    intern_name = str(payload.get("intern_name") or "").strip() or "Candidate"
+    raw_body = str(payload.get("body") or "")
+    parsed_blocks = _parse_doc_blocks_for_print(raw_body, "Offer Letter")
+
+    return templates.TemplateResponse(
+        request=request,
+        name="onboarding_doc_print.html",
+        context={
+            "doc_key": "offer_letter",
+            "doc_title": "Offer Letter",
+            "short_title": "Offer Letter",
+            "banner_title": "STRICTLY PRIVATE AND CONFIDENTIAL",
+            "intern_name": intern_name,
+            "intern_email": "",
+            "is_edited": False,
+            "is_letterhead": True,
+            "parsed_blocks": parsed_blocks,
+        },
+    )
+
+
+@app.post("/offer-letter-generator/download")
+async def offer_letter_generator_download(request: Request) -> Response:
+    session, repo, _ = _resolve_auth(request)
+    if not session or not repo:
+        raise HTTPException(status_code=401, detail="Please sign in.")
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        raise HTTPException(status_code=403, detail="Access denied.")
+
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+
+    intern_name = str(payload.get("intern_name") or "").strip() or "Candidate"
+    raw_body = str(payload.get("body") or "")
+    parsed_blocks = _parse_doc_blocks_for_print(raw_body, "Offer Letter")
+    pdf_bytes = build_onboarding_doc_pdf(
+        doc_key="offer_letter",
+        banner_title="STRICTLY PRIVATE AND CONFIDENTIAL",
+        intern_name=intern_name,
+        parsed_blocks=parsed_blocks,
+        is_letterhead=True,
+        signature=None,
+    )
+    safe_slug = re.sub(r"[^A-Za-z0-9._-]+", "-", f"Offer-Letter-{intern_name}").strip("-") or "Offer-Letter"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_slug}.pdf"'},
+    )
+
+
+@app.post("/onboarding/preview-doc", response_class=HTMLResponse)
+async def onboarding_preview_doc(request: Request) -> Response:
+    """Render exact printable/portal A4 document preview for HR before sending."""
+    session, repo, _ = _resolve_auth(request)
+    if not session or not repo:
+        raise HTTPException(status_code=401, detail="Please sign in.")
+    cur_role, cur_perms, _ = _get_access(session, repo)
+    if not (cur_role in {"admin", "hr"} or cur_perms.get("can_manage_staff")):
+        raise HTTPException(status_code=403, detail="Access denied.")
+
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+
+    doc_key = str(payload.get("doc_key") or "offer_letter").strip()
+    tmpl = next((t for t in ONBOARDING_DOC_TEMPLATES if t["key"] == doc_key), None)
+    doc_title = str(payload.get("doc_title") or (tmpl["title"] if tmpl else doc_key)).strip()
+    short_title = str(tmpl["short_title"] if tmpl else doc_title)
+    is_letterhead = doc_key in {"offer_letter", "terms", "nda", "notice", "checklist"}
+    banner_map = {
+        "offer_letter": "STRICTLY PRIVATE AND CONFIDENTIAL",
+        "terms": "TERMS OF INTERNSHIP",
+        "nda": "Intern Non-Disclosure and Confidentiality Agreement",
+        "notice": "NOTICE",
+        "checklist": "DOCUMENTS TO BE SUBMITTED BY YOU",
+    }
+    intern_name = str(payload.get("intern_name") or "").strip() or "[Candidate Name]"
+    intern_email = str(payload.get("intern_email") or "").strip() or "candidate@example.com"
+    raw_body = str(payload.get("body") or "")
+    parsed_blocks = _parse_doc_blocks_for_print(raw_body, doc_title)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="onboarding_doc_print.html",
+        context={
+            "doc_key": doc_key,
+            "doc_title": doc_title,
+            "short_title": short_title,
+            "banner_title": banner_map.get(doc_key, doc_title),
+            "intern_name": intern_name,
+            "intern_email": intern_email,
+            "is_edited": False,
+            "is_letterhead": is_letterhead,
+            "parsed_blocks": parsed_blocks,
+        },
+    )
 
 
 @app.get("/onboarding/{candidate_id}/doc/{doc_key}", response_class=HTMLResponse)
@@ -2972,6 +3134,7 @@ def onboarding_doc_view(request: Request, candidate_id: str, doc_key: str) -> Re
         request=request,
         name="onboarding_doc_print.html",
         context={
+            "doc_key": doc_key,
             "doc_title": doc_title,
             "short_title": short_title,
             "banner_title": banner_map.get(doc_key, doc_title),
@@ -3257,6 +3420,7 @@ def onboarding_portal_doc_view(request: Request, token: str, doc_key: str) -> Re
         request=request,
         name="onboarding_doc_print.html",
         context={
+            "doc_key": doc_key,
             "doc_title": doc_title,
             "short_title": short_title,
             "banner_title": banner_map.get(doc_key, doc_title),
@@ -3267,6 +3431,51 @@ def onboarding_portal_doc_view(request: Request, token: str, doc_key: str) -> Re
             "parsed_blocks": parsed_blocks,
             "signature": sig,
         },
+    )
+
+
+@app.get("/onboarding/portal/{token}/doc/{doc_key}/download")
+def onboarding_portal_doc_download(token: str, doc_key: str) -> Response:
+    """Direct PDF download of a candidate's signed onboarding document."""
+    cand = _load_portal_candidate(token)
+    if not cand:
+        raise HTTPException(status_code=404, detail="Onboarding link is invalid or expired.")
+
+    dj = cand.get("documents_json") if isinstance(cand.get("documents_json"), dict) else {}
+    items = dj.get("items") if isinstance(dj.get("items"), dict) else {}
+    doc = items.get(doc_key) if isinstance(items, dict) else None
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found in this onboarding kit.")
+
+    signatures = dj.get("signatures") if isinstance(dj.get("signatures"), dict) else {}
+    sig = signatures.get(doc_key) if isinstance(signatures.get(doc_key), dict) else None
+
+    doc_title = str(doc.get("title") or doc_key)
+    is_letterhead = doc_key in {"offer_letter", "terms", "nda", "notice", "checklist"}
+    banner_map = {
+        "offer_letter": "STRICTLY PRIVATE AND CONFIDENTIAL",
+        "terms": "TERMS OF INTERNSHIP",
+        "nda": "Intern Non-Disclosure and Confidentiality Agreement",
+        "notice": "NOTICE",
+        "checklist": "DOCUMENTS TO BE SUBMITTED BY YOU",
+    }
+    raw_body, _ = upgrade_legacy_doc_body(
+        doc_key, str(doc.get("body") or ""), str(cand.get("full_name") or "")
+    )
+    parsed_blocks = _parse_doc_blocks_for_print(raw_body, doc_title)
+    pdf_bytes = build_onboarding_doc_pdf(
+        doc_key=doc_key,
+        banner_title=banner_map.get(doc_key, doc_title),
+        intern_name=str(cand.get("full_name") or ""),
+        parsed_blocks=parsed_blocks,
+        is_letterhead=is_letterhead,
+        signature=sig,
+    )
+    safe_slug = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{doc_title}-{cand.get('full_name') or ''}").strip("-") or doc_key
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_slug}.pdf"'},
     )
 
 

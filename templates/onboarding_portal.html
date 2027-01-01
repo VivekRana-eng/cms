@@ -431,6 +431,10 @@
 
     <main class="container">
         {% if progress.submitted %}
+        <script>
+        if ("scrollRestoration" in history) { history.scrollRestoration = "manual"; }
+        window.scrollTo(0, 0);
+        </script>
         <section style="max-width:660px;width:100%;margin:8px auto 0;background:#ffffff;border:1px solid #dbe9e7;border-radius:24px;overflow:hidden;box-shadow:0 10px 35px rgba(15,36,43,.07);">
             <div style="border-top:6px solid #179a9d;padding:22px 32px 6px;text-align:center;">
                 <img src="/static/img/f13-logo.png" alt="F13 Technologies" style="display:block;margin:0 auto;width:150px;height:auto;">
@@ -455,6 +459,34 @@
                     </a>
                     <p style="margin:10px 0 0;font-size:12px;color:#536a69;">Ready to share</p>
                 </div>
+
+                {% if docs_items %}
+                <div style="margin-top:24px;border:1px solid #dbe9e7;border-radius:16px;padding:20px 18px;text-align:left;background:#ffffff;">
+                    <h3 style="margin:0 0 6px;font-size:18px;color:#0f242b;">Your Signed Documents</h3>
+                    <p style="margin:0 0 14px;font-size:13px;color:#52696b;">Download or save a PDF copy of your signed onboarding documents for your records.</p>
+                    <div style="display:flex;flex-direction:column;gap:8px;">
+                        {% for dk, doc in docs_items.items() %}
+                        {% set sig = signatures.get(dk) if signatures else None %}
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid #e2ecea;border-radius:10px;background:#f8fbfb;">
+                            <div>
+                                <div style="font-weight:700;font-size:13.5px;color:#0f242b;">{{ doc.title or dk }}</div>
+                                <div style="font-size:12px;color:#52696b;">
+                                    {% if sig and sig.signed_name %}
+                                    Signed by <strong>{{ sig.signed_name }}</strong>{% if sig.signed_at %} on {{ sig.signed_at[:10] }}{% endif %}
+                                    {% else %}
+                                    Onboarding document
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <a href="/onboarding/portal/{{ token }}/doc/{{ dk }}/download" download style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:#179a9d;color:#ffffff;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;white-space:nowrap;">
+                                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+                                Download PDF
+                            </a>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
             </div>
             <div style="background:#f7faf9;padding:16px;text-align:center;color:#536a69;font-size:12px;border-top:1px solid #dfeae7;">F13 Technologies &nbsp;&bull;&nbsp; People &amp; Culture</div>
         </section>
@@ -1134,6 +1166,8 @@
                         submitBtn.textContent = "Submit";
                         return showAlert(submitAlert, res.data.error || "Could not submit.", "error");
                     }
+                    if ("scrollRestoration" in history) { history.scrollRestoration = "manual"; }
+                    window.scrollTo(0, 0);
                     window.location.reload();
                 }).catch(function () {
                     submitBtn.disabled = false;

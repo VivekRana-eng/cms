@@ -193,6 +193,12 @@
             text-align: left;
         }
 
+        .doc-kv-offer {
+            margin: 0 0 5px;
+            font-size: 13px;
+            text-align: left;
+        }
+
         .doc-check-item {
             display: flex;
             align-items: flex-start;
@@ -362,7 +368,11 @@
                         <span>{{ block.text }}</span>
                     </div>
                 {% elif block.kind == 'kv' %}
+                    {% if doc_key == 'offer_letter' %}
+                    <p class="doc-kv-offer"><strong>{{ block.key }}:</strong> {{ block.val }}</p>
+                    {% else %}
                     <p class="doc-kv"><strong>{{ block.key }}:</strong> {{ block.val }}</p>
+                    {% endif %}
                 {% elif block.kind == 'date_right' %}
                     <div class="doc-meta-right">{{ block.text }}</div>
                 {% else %}
@@ -372,7 +382,8 @@
 
             <div class="sig-row">
                 <div class="sig-block">
-                    <div class="sig-line"></div>
+                    <img src="/static/img/authorised-sign.png" alt="Authorised Signatory" style="height:68px;width:auto;display:block;margin-bottom:2px;">
+                    <div class="sig-line" style="height:4px;"></div>
                     <strong>Authorised Signatory</strong>
                     <span>FXIII ENHANCE PVT LTD</span>
                 </div>
@@ -441,6 +452,12 @@
                     {% endif %}
                 </div>
             </div>
+            {% if doc_key == 'offer_letter' %}
+            <div style="display:flex;align-items:center;justify-content:flex-start;gap:14px;margin-top:18px;">
+                <img src="/static/img/f13-seal.png" alt="FXIII Enhance Pvt. Ltd. Seal" style="width:92px;height:92px;object-fit:contain;display:block;">
+                <img src="/static/img/f13-qr.png" alt="Verification QR Code" style="width:68px;height:68px;object-fit:contain;display:block;">
+            </div>
+            {% endif %}
         </main>
 
         {% if is_letterhead %}

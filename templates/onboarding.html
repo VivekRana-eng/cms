@@ -414,29 +414,101 @@
         </div>
         <form action="/onboarding" method="post" enctype="multipart/form-data" id="onboarding-create-form" style="display:flex;flex-direction:column;min-height:0;flex:1;">
             <div class="modal-body" style="overflow-y:auto;">
-                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:16px;margin-bottom:18px;">
-                    <div class="form-group" style="margin-bottom:0;">
-                        <label class="label" for="cand-name">Employee Name</label>
-                        <input id="cand-name" name="full_name" type="text" class="input" placeholder="e.g. Rahul Sharma" required>
+                <!-- Offer & Engagement Details (used to generate Offer Letter & Kit) -->
+                <div style="border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);padding:14px 16px;margin-bottom:18px;">
+                    <div style="margin-bottom:12px;">
+                        <span class="label" style="margin:0;">Offer &amp; Engagement Details</span>
+                        <span class="text-muted" style="font-size:12px;display:block;margin-top:2px;">Fill in the candidate &amp; offer details below and click <strong>Generate</strong> to create all documents.</span>
                     </div>
-                    <div class="form-group" style="margin-bottom:0;">
-                        <label class="label" for="cand-email">Employee Email</label>
-                        <input id="cand-email" name="email" type="email" class="input" placeholder="employee@example.com" required>
+
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(230px, 1fr));gap:14px 16px;align-items:end;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-name">Employee Name</label>
+                            <input id="cand-name" name="full_name" type="text" class="input" placeholder="e.g. Rahul Sharma" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-email">Employee Email</label>
+                            <input id="cand-email" name="email" type="email" class="input" placeholder="employee@example.com" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-doc" style="white-space:nowrap;">
+                                <span>Extra Attachment</span>
+                                <span class="label-hint">Optional</span>
+                            </label>
+                            <input id="cand-doc" name="document" type="file" class="input" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-address">Address</label>
+                            <input id="cand-address" name="offer_address" type="text" class="input" placeholder="e.g. New Delhi, India">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-role">Role</label>
+                            <input id="cand-role" name="offer_role" type="text" class="input" placeholder="e.g. Human Resource Specialist" value="Human Resource Specialist">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-start-date">Start Date</label>
+                            <input id="cand-start-date" name="offer_start_date" type="date" class="input">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-hours">Hours</label>
+                            <select id="cand-hours" name="offer_hours" class="input">
+                                <option value="Flexible" selected>Flexible</option>
+                                <option value="Fixed">Fixed</option>
+                            </select>
+                        </div>
+                        <div class="form-group" id="cand-hours-timing-col" style="margin-bottom:0;display:none;">
+                            <label class="label" for="cand-hours-from">Timing (From – To)</label>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                                <input id="cand-hours-from" name="offer_hours_from" type="time" class="input" value="10:00" aria-label="Timing From">
+                                <input id="cand-hours-to" name="offer_hours_to" type="time" class="input" value="19:00" aria-label="Timing To">
+                            </div>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-work-model">Work Model</label>
+                            <select id="cand-work-model" name="offer_work_model" class="input">
+                                <option value="Remote" selected>Remote</option>
+                                <option value="WFO">WFO</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-comp-monthly">Compensation / Month (₹)</label>
+                            <input id="cand-comp-monthly" name="offer_comp_monthly" type="number" min="0" step="1" class="input" placeholder="e.g. 25000">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-comp-annual">Compensation / Year (₹)</label>
+                            <input id="cand-comp-annual" name="offer_comp_annual" type="number" min="0" step="1" class="input" placeholder="e.g. 300000">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-job-type">Job Type</label>
+                            <select id="cand-job-type" name="offer_job_type" class="input">
+                                <option value="Full-time" selected>Full-time</option>
+                                <option value="Intern">Intern</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-leave-paid">Annual Leave (Paid / Unpaid)</label>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                                <input id="cand-leave-paid" name="offer_leave_paid" type="number" min="0" step="1" class="input" value="18" placeholder="Paid" title="Paid Leaves">
+                                <input id="cand-leave-unpaid" name="offer_leave_unpaid" type="number" min="0" step="1" class="input" value="6" placeholder="Unpaid" title="Unpaid Leaves">
+                            </div>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="label" for="cand-notice-days">Notice Period (Days)</label>
+                            <input id="cand-notice-days" name="offer_notice_days" type="number" min="0" step="1" class="input" value="30" placeholder="e.g. 30">
+                        </div>
                     </div>
-                    <div class="form-group" style="margin-bottom:0;">
-                        <label class="label" for="cand-doc">
-                            <span>Extra Attachment</span>
-                            <span class="label-hint">Optional PDF/DOC</span>
-                        </label>
-                        <input id="cand-doc" name="document" type="file" class="input" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp">
+
+                    <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:flex-end;gap:10px;">
+                        <span class="text-muted" id="generate-docs-status" style="font-size:12px;"></span>
+                        <button type="button" class="btn btn-primary btn-sm" id="generate-docs-btn">Generate</button>
                     </div>
                 </div>
 
-                <!-- 5 Master Document Templates (editable per sending copy only) -->
-                <div style="margin-bottom:18px;">
+                <!-- 5 Generated Document Templates (hidden until Generate is clicked) -->
+                <div id="generated-docs-section" style="display:none;margin-bottom:18px;">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
                         <span class="label" style="margin:0;">Documents Included in This Onboarding Kit</span>
-                        <span class="text-muted" style="font-size:12px;">Click <strong>Edit Sending Copy</strong> on any document to customize it for this employee only.</span>
+                        <span class="text-muted" style="font-size:12px;">Click the preview icon on any document to inspect its generated content.</span>
                     </div>
 
                     <div style="display:flex;flex-direction:column;gap:10px;">
@@ -453,11 +525,17 @@
                                 <span class="badge badge-category" id="badge-{{ tmpl.key }}">Master Copy</span>
                                 <button
                                     type="button"
-                                    class="btn btn-secondary btn-sm"
+                                    class="btn btn-secondary btn-icon btn-sm"
                                     data-open-doc-modal="{{ tmpl.key }}"
                                     data-doc-title="{{ tmpl.title }}"
+                                    title="Preview {{ tmpl.title }}"
+                                    aria-label="Preview {{ tmpl.title }}"
+                                    style="width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;"
                                 >
-                                    Edit Sending Copy
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                    </svg>
                                 </button>
                             </div>
                             <textarea
@@ -488,33 +566,25 @@
     </div>
 </div>
 
-<!-- Sending Copy Popup Editor Modal -->
+<!-- Document Preview Popup Modal -->
 <div class="modal-overlay" id="doc-editor-modal" style="z-index:110;" role="dialog" aria-modal="true" aria-labelledby="doc-editor-modal-title">
-    <div class="modal" style="max-width:760px;width:92%;">
+    <div class="modal" style="max-width:900px;width:95%;">
         <div class="modal-header">
             <div>
-                <h3 id="doc-editor-modal-title" style="margin:0;">Edit Sending Copy</h3>
-                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">Changes apply ONLY to this intern's sending copy — master template stays untouched.</p>
+                <h3 id="doc-editor-modal-title" style="margin:0;">Document Preview</h3>
+                <p class="text-muted" style="font-size:12px;margin:2px 0 0;">Exact preview of how this document will appear to the candidate.</p>
             </div>
             <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close">×</button>
         </div>
-        <div class="modal-body">
-            <textarea
-                id="doc-editor-modal-textarea"
-                class="textarea"
-                rows="16"
-                style="width:100%;font-family:var(--font-mono, monospace);font-size:13px;line-height:1.6;"
-            ></textarea>
-            <div style="margin-top:10px;padding:10px 13px;border:1px solid #bfdbfe;background:#eff6ff;color:#1e40af;border-radius:8px;font-size:12px;line-height:1.5;">
-                Supported placeholders: <code>{intern_name}</code>, <code>{date}</code>. Changes here customize only this intern's sending copy.
-            </div>
+        <div class="modal-body" style="padding:12px 16px;">
+            <iframe
+                id="doc-preview-frame"
+                title="Document Preview"
+                style="width:100%;height:70vh;border:1px solid var(--border);border-radius:var(--radius-md);background:#e2e8f0;"
+            ></iframe>
         </div>
-        <div class="modal-footer" style="justify-content:space-between;">
-            <button type="button" class="btn btn-ghost btn-sm" id="doc-editor-modal-reset">Reset to Master</button>
-            <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
-                <button type="button" class="btn btn-primary" id="doc-editor-modal-save">Save Sending Copy</button>
-            </div>
+        <div class="modal-footer" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-secondary" data-close-modal>Close</button>
         </div>
     </div>
 </div>
@@ -1861,35 +1931,157 @@
         modal.classList.add("open");
     }
 
-    function fillNamePlaceholder(text, name) {
-        return text.replace(/\{intern_name\}/g, name || "[Intern Name]");
+    var nameInput = document.getElementById("cand-name");
+    var addressInput = document.getElementById("cand-address");
+    var roleInput = document.getElementById("cand-role");
+    var startDateInput = document.getElementById("cand-start-date");
+    var hoursSelect = document.getElementById("cand-hours");
+    var hoursTimingCol = document.getElementById("cand-hours-timing-col");
+    var hoursFromInput = document.getElementById("cand-hours-from");
+    var hoursToInput = document.getElementById("cand-hours-to");
+    var workModelSelect = document.getElementById("cand-work-model");
+    var compMonthlyInput = document.getElementById("cand-comp-monthly");
+    var compAnnualInput = document.getElementById("cand-comp-annual");
+    var jobTypeSelect = document.getElementById("cand-job-type");
+    var leavePaidInput = document.getElementById("cand-leave-paid");
+    var leaveUnpaidInput = document.getElementById("cand-leave-unpaid");
+    var noticeDaysInput = document.getElementById("cand-notice-days");
+    var generateBtn = document.getElementById("generate-docs-btn");
+    var generateStatus = document.getElementById("generate-docs-status");
+    var createForm = document.getElementById("onboarding-create-form");
+    var annualManuallyEdited = false;
+
+    if (startDateInput && !startDateInput.value) {
+        var todayIso = new Date().toISOString().slice(0, 10);
+        startDateInput.value = todayIso;
     }
 
-    var nameInput = document.getElementById("cand-name");
+    function toggleHoursTiming() {
+        if (!hoursSelect || !hoursTimingCol) return;
+        hoursTimingCol.style.display = hoursSelect.value === "Fixed" ? "" : "none";
+    }
+    if (hoursSelect) {
+        hoursSelect.addEventListener("change", toggleHoursTiming);
+        toggleHoursTiming();
+    }
+
+    if (compAnnualInput) {
+        compAnnualInput.addEventListener("input", function () {
+            annualManuallyEdited = compAnnualInput.value.trim() !== "";
+        });
+    }
+    if (compMonthlyInput && compAnnualInput) {
+        compMonthlyInput.addEventListener("input", function () {
+            if (!annualManuallyEdited) {
+                var m = parseFloat(compMonthlyInput.value);
+                compAnnualInput.value = !isNaN(m) && m >= 0 ? String(Math.round(m * 12)) : "";
+            }
+        });
+    }
+
+    function formatOfferDate(isoStr) {
+        if (!isoStr) return "[Start Date]";
+        var d = new Date(isoStr + "T00:00:00");
+        if (isNaN(d.getTime())) return isoStr;
+        return d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+    }
+
+    function formatTime12(val) {
+        if (!val) return "";
+        var parts = val.split(":");
+        var h = parseInt(parts[0], 10);
+        var m = parts[1] || "00";
+        if (isNaN(h)) return val;
+        var ampm = h >= 12 ? "PM" : "AM";
+        var h12 = h % 12 || 12;
+        return h12 + ":" + m + " " + ampm;
+    }
+
+    function formatInr(val, fallback) {
+        var raw = (val || "").trim();
+        if (!raw) return fallback;
+        var num = Number(raw);
+        if (!isNaN(num)) return num.toLocaleString("en-IN");
+        return raw;
+    }
+
+    function fillDocPlaceholders(text, name) {
+        var hrsVal = hoursSelect ? hoursSelect.value : "Flexible";
+        if (hrsVal === "Fixed") {
+            var fromT = formatTime12(hoursFromInput ? hoursFromInput.value : "");
+            var toT = formatTime12(hoursToInput ? hoursToInput.value : "");
+            hrsVal = (fromT && toT) ? ("Fixed (" + fromT + " to " + toT + ")") : "Fixed";
+        }
+        var paidVal = (leavePaidInput && leavePaidInput.value.trim()) ? leavePaidInput.value.trim() : "0";
+        var unpaidVal = (leaveUnpaidInput && leaveUnpaidInput.value.trim()) ? leaveUnpaidInput.value.trim() : "0";
+        var annualLeavesStr = paidVal + " Paid, " + unpaidVal + " Unpaid";
+
+        return text
+            .replace(/\{intern_name\}/g, name || "[Intern Name]")
+            .replace(/\{address\}/g, (addressInput && addressInput.value.trim()) || "[Address]")
+            .replace(/\{role\}/g, (roleInput && roleInput.value.trim()) || "[Role]")
+            .replace(/\{start_date\}/g, formatOfferDate(startDateInput ? startDateInput.value : ""))
+            .replace(/\{hours\}/g, hrsVal)
+            .replace(/\{work_mode\}/g, (workModelSelect && workModelSelect.value) || "Remote")
+            .replace(/\{comp_monthly\}/g, formatInr(compMonthlyInput ? compMonthlyInput.value : "", "[Monthly INR]"))
+            .replace(/\{comp_annual\}/g, formatInr(compAnnualInput ? compAnnualInput.value : "", "[Annual INR]"))
+            .replace(/\{job_type\}/g, (jobTypeSelect && jobTypeSelect.value) || "Full-time")
+            .replace(/\{annual_leaves\}/g, annualLeavesStr)
+            .replace(/\{notice_days\}/g, (noticeDaysInput && noticeDaysInput.value.trim()) || "30");
+    }
+
     var touched = {};
     var activeDocKey = null;
 
     var docModal = document.getElementById("doc-editor-modal");
     var docModalTitle = document.getElementById("doc-editor-modal-title");
+    var docPreviewFrame = document.getElementById("doc-preview-frame");
     var docModalTa = document.getElementById("doc-editor-modal-textarea");
     var docModalSave = document.getElementById("doc-editor-modal-save");
     var docModalReset = document.getElementById("doc-editor-modal-reset");
+    var emailInput = document.getElementById("cand-email");
 
-    document.querySelectorAll("textarea[data-doc-key]").forEach(function (ta) {
-        var master = ta.getAttribute("data-master-template") || "";
-        ta.value = fillNamePlaceholder(master, nameInput ? nameInput.value.trim() : "");
-    });
+    var generatedDocsSection = document.getElementById("generated-docs-section");
+
+    function generateAllDocuments(markGeneratedBadge) {
+        var nm = nameInput ? nameInput.value.trim() : "";
+        document.querySelectorAll("textarea[data-doc-key]").forEach(function (ta) {
+            var key = ta.getAttribute("data-doc-key");
+            if (!touched[key]) {
+                var master = ta.getAttribute("data-master-template") || "";
+                ta.value = fillDocPlaceholders(master, nm);
+                if (markGeneratedBadge) {
+                    var badge = document.getElementById("badge-" + key);
+                    if (badge) {
+                        badge.textContent = "Generated";
+                        badge.className = "badge badge-published";
+                    }
+                }
+            }
+        });
+        if (markGeneratedBadge) {
+            if (generatedDocsSection) generatedDocsSection.style.display = "block";
+            if (generateStatus) generateStatus.textContent = "All documents generated!";
+        }
+    }
+
+    generateAllDocuments(false);
+
+    if (generateBtn) {
+        generateBtn.addEventListener("click", function () {
+            generateAllDocuments(true);
+        });
+    }
+
+    if (createForm) {
+        createForm.addEventListener("submit", function () {
+            generateAllDocuments(false);
+        });
+    }
 
     if (nameInput) {
         nameInput.addEventListener("input", function () {
-            var nm = nameInput.value.trim();
-            document.querySelectorAll("textarea[data-doc-key]").forEach(function (ta) {
-                var key = ta.getAttribute("data-doc-key");
-                if (!touched[key]) {
-                    var master = ta.getAttribute("data-master-template") || "";
-                    ta.value = fillNamePlaceholder(master, nm);
-                }
-            });
+            generateAllDocuments(false);
         });
     }
 
@@ -1900,7 +2092,7 @@
             var badge = document.getElementById("badge-" + activeDocKey);
             if (hiddenTa && docModalTa) {
                 hiddenTa.value = docModalTa.value;
-                var masterFilled = fillNamePlaceholder(
+                var masterFilled = fillDocPlaceholders(
                     hiddenTa.getAttribute("data-master-template") || "",
                     nameInput ? nameInput.value.trim() : ""
                 ).trim();
@@ -1920,7 +2112,7 @@
             if (!activeDocKey) return;
             var hiddenTa = document.getElementById("doc-body-" + activeDocKey);
             if (hiddenTa && docModalTa) {
-                docModalTa.value = fillNamePlaceholder(
+                docModalTa.value = fillDocPlaceholders(
                     hiddenTa.getAttribute("data-master-template") || "",
                     nameInput ? nameInput.value.trim() : ""
                 );
@@ -2062,13 +2254,30 @@
         if (openDocBtn) {
             activeDocKey = openDocBtn.getAttribute("data-open-doc-modal");
             var hiddenTa = document.getElementById("doc-body-" + activeDocKey);
-            if (docModal && docModalTa && hiddenTa) {
+            var docTitleAttr = openDocBtn.getAttribute("data-doc-title") || "";
+            if (docModal && docPreviewFrame && hiddenTa) {
                 if (docModalTitle) {
-                    docModalTitle.textContent = "Edit Sending Copy — " + (openDocBtn.getAttribute("data-doc-title") || "");
+                    docModalTitle.textContent = "Preview — " + docTitleAttr;
                 }
-                docModalTa.value = hiddenTa.value;
+                docPreviewFrame.srcdoc = "<!doctype html><html><body style='font-family:sans-serif;padding:24px;color:#475569;'>Loading preview...</body></html>";
                 docModal.classList.add("open");
-                docModalTa.focus();
+                fetch("/onboarding/preview-doc", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        doc_key: activeDocKey,
+                        doc_title: docTitleAttr,
+                        intern_name: nameInput ? nameInput.value.trim() : "",
+                        intern_email: emailInput ? emailInput.value.trim() : "",
+                        body: hiddenTa.value
+                    })
+                }).then(function (res) {
+                    return res.text();
+                }).then(function (html) {
+                    docPreviewFrame.srcdoc = html;
+                }).catch(function () {
+                    docPreviewFrame.srcdoc = "<!doctype html><html><body style='font-family:sans-serif;padding:24px;color:#b91c1c;'>Unable to load preview.</body></html>";
+                });
             }
             return;
         }
