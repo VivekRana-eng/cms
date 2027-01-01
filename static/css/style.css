@@ -1574,14 +1574,17 @@ textarea {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 7px 14px;
-    border-radius: 10px;
-    background: #ffffff;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    padding: 9px 16px;
+    border-radius: 12px;
+    background: rgba(13, 33, 40, 0.72);
+    border: 1px solid rgba(78, 205, 196, 0.24);
+    box-shadow: 0 8px 24px rgba(3, 12, 16, 0.30);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
 }
 
 .nexus-logo-badge img {
-    height: 22px;
+    height: 34px;
     width: auto;
     display: block;
     object-fit: contain;
@@ -1638,8 +1641,8 @@ textarea {
 .nexus-left-corner .auth-nexus-title {
     margin: 0;
     font-family: "Nunito", "Inter", sans-serif;
-    font-size: clamp(58px, 6.4vw, 110px);
-    font-weight: 900;
+    font-size: clamp(48px, 5.2vw, 88px);
+    font-weight: 800;
     letter-spacing: 0.14em;
     line-height: 1;
     white-space: nowrap;
